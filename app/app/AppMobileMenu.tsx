@@ -46,6 +46,8 @@ const SECTIONS: { title: string; links: NavItem[] }[] = [
   },
 ];
 
+const LOGISTICS_PORTAL_URL = "https://www.314logistics.net/portal/signin";
+
 const ACCOUNT_LINKS: NavItem[] = [
   { href: "/app/setup", label: "Setup & Config" },
   { href: "/app/billing", label: "Billing" },
@@ -183,6 +185,21 @@ export default function AppMobileMenu({
                   </div>
                 );
               })}
+
+              <div className="space-y-1">
+                <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                  Transport
+                </p>
+                <a
+                  href={LOGISTICS_PORTAL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={close}
+                  className={linkClass}
+                >
+                  314 Logistics Portal
+                </a>
+              </div>
 
               {!viewOnly ? (
                 <div className="space-y-1 border-t border-border pt-4">

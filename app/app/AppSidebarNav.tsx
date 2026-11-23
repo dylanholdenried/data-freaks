@@ -19,6 +19,7 @@ import {
   CreditCard,
   Tag,
   Scale,
+  Truck,
 } from "lucide-react";
 import { navAccessState, requiredProductForHref, type PlanTier } from "@/lib/plan-access";
 import { isAdminOnlyNavHref, isViewerNavHref } from "@/lib/roles";
@@ -139,6 +140,8 @@ const SECTIONS: { title: string; links: NavItem[] }[] = [
   { title: "Acquire", links: ACQUIRE_LINKS },
 ];
 
+const LOGISTICS_PORTAL_URL = "https://www.314logistics.net/portal/signin";
+
 function lockTitle(href: string): string {
   const product = requiredProductForHref(href);
   if (product === "acquire") return "Requires Acquire addon";
@@ -219,6 +222,23 @@ export default function AppSidebarNav({
             </div>
           );
         })}
+
+        <div className="space-y-1.5">
+          <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--da-muted)]">
+            Transport
+          </p>
+          <div className="space-y-1">
+            <a
+              href={LOGISTICS_PORTAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={navLink}
+            >
+              <Truck className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">314 Logistics Portal</span>
+            </a>
+          </div>
+        </div>
       </div>
 
       {!viewOnly ? (
