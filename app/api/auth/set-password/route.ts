@@ -3,11 +3,11 @@ import { z } from "zod";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { clientIpFromRequest, rateLimit, tooManyResponseInit } from "@/lib/rate-limit";
 
-/** Without an emailed token, a password change needs a sign-in within this window. */
-const FRESH_SIGN_IN_MS = 10 * 60_000;
 import { createSupabaseRouteHandlerClient } from "@/lib/supabase/route-handler";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
+import { friendlyPasswordError } from "@/lib/auth/password-errors";
+import { isFreshSignIn } from "@/lib/auth/fresh-sign-in";
 
 const OTP_TYPES = new Set<EmailOtpType>([
   "recovery",
@@ -66,9 +66,21 @@ export async function POST(req: Request) {
 
     const supabase = createSupabaseRouteHandlerClient();
 
+    // True once this request proved inbox ownership by redeeming the emailed token.
+    let verifiedByLink = false;
+
     if (tokenHash) {
+      const {
+        data: { user: existing },
+      } = await supabase.auth.getUser();
+      const existingIsInvitee =
+        Boolean(existing?.email) && normalizeEmail(existing!.email!) === confirmedEmail;
+
       // Clear any leftover admin/owner session before establishing the invitee session.
-      await supabase.auth.signOut();
+      // Keep the invitee's own session: it is what lets them retry after a rejected password.
+      if (existing && !existingIsInvitee) {
+        await supabase.auth.signOut();
+      }
 
       const { data: verifyData, error: verifyError } = await supabase.auth.verifyOtp({
         type: otpType,
@@ -76,24 +88,30 @@ export async function POST(req: Request) {
       });
 
       if (verifyError || !verifyData.user?.email) {
-        return NextResponse.json(
-          {
-            error:
-              "This link has expired or is invalid. Ask your admin to send a new invite.",
-          },
-          { status: 401 }
-        );
-      }
-
-      if (normalizeEmail(verifyData.user.email) !== confirmedEmail) {
-        await supabase.auth.signOut();
-        return NextResponse.json(
-          {
-            error:
-              "Email does not match the account for this invite link. Check the address shown above and try again.",
-          },
-          { status: 400 }
-        );
+        // The token is one-time. If this same person already redeemed it moments ago
+        // (e.g. their first password was rejected as too weak), carry on with that
+        // fresh session instead of telling them the link is dead.
+        if (!(existingIsInvitee && isFreshSignIn(existing!.last_sign_in_at))) {
+          return NextResponse.json(
+            {
+              error:
+                "This link has expired or is invalid. Ask your admin to send a new invite.",
+            },
+            { status: 401 }
+          );
+        }
+      } else {
+        if (normalizeEmail(verifyData.user.email) !== confirmedEmail) {
+          await supabase.auth.signOut();
+          return NextResponse.json(
+            {
+              error:
+                "Email does not match the account for this invite link. Check the address shown above and try again.",
+            },
+            { status: 400 }
+          );
+        }
+        verifiedByLink = true;
       }
     }
 
@@ -122,12 +140,12 @@ export async function POST(req: Request) {
       );
     }
 
-    // No emailed token: only allow a password change right after a fresh sign-in
-    // (e.g. a reset link that came through as a code exchange). An old or stolen
-    // session can't silently change the password and lock the real owner out.
-    if (!tokenHash) {
-      const lastSignIn = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : 0;
-      if (!lastSignIn || Date.now() - lastSignIn > FRESH_SIGN_IN_MS) {
+    // Not verified by the emailed token in this request: only allow a password change
+    // right after a fresh sign-in (e.g. a retry after a rejected password, or a reset
+    // link that came through as a code exchange). An old or stolen session can't
+    // silently change the password and lock the real owner out.
+    if (!verifiedByLink) {
+      if (!isFreshSignIn(user.last_sign_in_at)) {
         return NextResponse.json(
           {
             error:
@@ -143,17 +161,29 @@ export async function POST(req: Request) {
     });
 
     if (updateError) {
+      // The emailed link is spent once verified, but this person stays signed in for a
+      // few minutes so they can pick another password. Tell the page to stop resending
+      // the dead token.
+      const linkUsed = Boolean(tokenHash);
       const msg = updateError.message ?? "";
       if (msg === "fetch failed" || /fetch failed/i.test(msg)) {
         return NextResponse.json(
           {
             error:
               "Could not reach Supabase to update your password. Try again in a moment.",
+            linkUsed,
           },
           { status: 503 }
         );
       }
-      return NextResponse.json({ error: updateError.message }, { status: 400 });
+      console.warn("set-password rejected", updateError.status, updateError.code);
+      const friendly = friendlyPasswordError(
+        updateError as { code?: string; message?: string; reasons?: string[] }
+      );
+      return NextResponse.json(
+        { error: friendly ?? updateError.message, linkUsed },
+        { status: 400 }
+      );
     }
 
     // Activate invited → active for this same auth user (service role).

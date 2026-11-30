@@ -172,6 +172,43 @@ export async function sendPasswordResetEmail(
   }
 }
 
+export type SignInLinkEmailInput = {
+  to: string;
+  firstName: string;
+  actionLink: string;
+};
+
+/** One-click sign-in ("magic link") from the login page. */
+export async function sendSignInLinkEmail(
+  input: SignInLinkEmailInput
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const resend = getResendClient();
+    const { error } = await resend.emails.send({
+      from: fromAddress(),
+      to: input.to,
+      subject: "Your DealerACQ sign-in link",
+      html: renderDealerAcqEmail({
+        title: "Sign in to DealerACQ",
+        bodyHtml: `
+          <p style="margin:0 0 12px;">Hi ${escapeHtml(input.firstName || "there")},</p>
+          <p style="margin:0 0 12px;">
+            Click below to sign in. The link works once and expires in about an hour.
+          </p>
+        `,
+        ctaLabel: "Sign in",
+        ctaHref: input.actionLink,
+        footerNote: "If you did not ask to sign in, you can ignore this email.",
+      }),
+      text: `Hi ${input.firstName || "there"},\n\nSign in to DealerACQ:\n${input.actionLink}\n\nIf you did not ask to sign in, ignore this email.\n\n© DealerACQ · dealeracq.com\n`,
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || "Failed to send sign-in link email" };
+  }
+}
+
 export type SignupRequestNotificationInput = {
   firstName: string;
   lastName: string;

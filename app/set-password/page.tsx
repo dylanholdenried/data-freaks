@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { archivo, ibmPlexMono, inter } from "@/lib/da-fonts";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import DealerAcqLogo from "@/components/brand/DealerAcqLogo";
+import { MIN_PASSWORD_LENGTH, PASSWORD_RULES_HINT } from "@/lib/auth/password-errors";
 
 const tickerItems = [
   ["2021 SILVERADO 1500 LT", "+$4,850", "21 DAYS", true],
@@ -142,8 +143,8 @@ export default function SetPasswordPage() {
       return;
     }
 
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
       return;
     }
     if (password !== confirm) {
@@ -170,6 +171,16 @@ export default function SetPasswordPage() {
 
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (body?.linkUsed) {
+          // The emailed token is spent, but the server kept this person signed in for a
+          // few minutes. Retry with that session instead of the dead token.
+          setTokenHash(null);
+          try {
+            sessionStorage.removeItem("da_invite_token");
+          } catch {
+            // ignore
+          }
+        }
         setError(
           typeof body.error === "string" ? body.error : `Could not save password (${res.status})`
         );
@@ -308,20 +319,24 @@ export default function SetPasswordPage() {
                         name="password"
                         type="password"
                         required
-                        minLength={8}
+                        minLength={MIN_PASSWORD_LENGTH}
                         autoComplete="new-password"
-                        placeholder="At least 8 characters"
+                        placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+                        aria-describedby="password-rules"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                       />
                     </label>
+                    <p id="password-rules" className="da-login-note" style={{ marginTop: "-0.25rem" }}>
+                      {PASSWORD_RULES_HINT}
+                    </p>
                     <label>
                       <span>Confirm password</span>
                       <input
                         name="confirm_password"
                         type="password"
                         required
-                        minLength={8}
+                        minLength={MIN_PASSWORD_LENGTH}
                         autoComplete="new-password"
                         placeholder="Re-enter password"
                         value={confirm}

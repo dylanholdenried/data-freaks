@@ -160,6 +160,12 @@ there is a record.
     4. Re-check monthly against new uploads.
 - [ ] 🚗 **"Site SRP" is never filled on vAuto uploads** (0% on both 11/28 and 11/30, before and after the library upgrade). The parser likely doesn't recognize the column name in Jim Butler's export. Check it against a real file.
 - [ ] 🧰 **Confirm Resend actually sends.** `RESEND_API_KEY` and `EMAIL_FROM` are set in Vercel. Send one test invite, then tick the Phase 3 Resend item.
+- [ ] 🔒 **Invite links died after a rejected password (found 11/30, Kinsey Bailey's company-email invite).** Fixed on branch `fix/invite-password-retry`, not live yet.
+  - What happened: set-password redeemed the one-time link *before* saving the password. Supabase blocked her password as a known-leaked one, the link was already spent, and every retry said "This link has expired or is invalid."
+  - Fix: a rejected password keeps her signed in for 10 minutes so she can pick another; a retry with the spent link falls back to that fresh session (`lib/auth/fresh-sign-in.ts`). Plain-English password errors (`lib/auth/password-errors.ts`), and the password rules are shown before typing.
+  - Also: magic links now come from our own email and land on `/sign-in-link` with a "Sign in" button (POST), like `/verify-email`. Supabase's built-in magic-link email pointed straight at its GET `/verify`, which a Microsoft link scanner opened 30 seconds after she requested one, likely burning it. The magic-link route only emails existing, non-disabled profiles, because `generateLink("magiclink")` would create a new user for an unknown address.
+  - Note: requesting a magic link replaces any pending invite/reset link for that person (Supabase keeps one link per user).
+  - After go-live: resend Kinsey's invite, confirm she gets in, and test one magic link end to end on www.dealeracq.com.
 
 ---
 
