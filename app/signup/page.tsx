@@ -148,12 +148,12 @@ export default function SignupPage() {
                 <div className="da-signup-success" role="status">
                   <div className="da-signup-success-mark">✓</div>
                   <p className="da-signup-success-title">
-                    Account created. Your access is currently pending.
+                    Check your email to confirm your address.
                   </p>
                   <p>
-                    We&apos;ve registered your request with the DealerACQ team. Once your dealer group
-                    is configured and approved, you&apos;ll be able to sign in at{" "}
-                    <a href="/login">/login</a> and access the sales log.
+                    We sent a confirmation link to the email you entered. Please click it. We can
+                    only review your request once your email is confirmed. After your dealer group is
+                    approved, you&apos;ll be able to sign in at <a href="/login">/login</a>.
                   </p>
                 </div>
               ) : (

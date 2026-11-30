@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { sendSignupRequestNotificationEmail } from "@/lib/email/resend";
-import { clientIpFromRequest, rateLimit } from "@/lib/rate-limit";
+import { sendEmailVerificationEmail, sendSignupRequestNotificationEmail } from "@/lib/email/resend";
+import { siteUrl } from "@/lib/email/layout";
+import { clientIpFromRequest, rateLimit, tooManyResponseInit } from "@/lib/rate-limit";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 const signupSchema = z.object({
@@ -17,18 +18,18 @@ const signupSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  // Service-role client: must use auth.admin.createUser (not auth.signUp).
+  // Service-role client: must use auth.admin APIs (not auth.signUp).
   // signUp attaches a user session on this client, so later inserts run as the
   // new user and hit profiles RLS (no public insert policy).
   const supabase = createSupabaseServiceClient();
 
   try {
     const ip = clientIpFromRequest(req);
-    const limited = rateLimit(`auth:signup:${ip}`, 5, 60 * 60_000);
+    const limited = await rateLimit(`auth:signup:ip:${ip}`, 5, 60 * 60_000);
     if (!limited.ok) {
       return NextResponse.json(
         { error: "Too many signup attempts. Try again later." },
-        { status: 429, headers: { "Retry-After": String(limited.retryAfterSec) } }
+        tooManyResponseInit(limited.retryAfterSec)
       );
     }
 
@@ -36,21 +37,34 @@ export async function POST(req: Request) {
     const parsed = signupSchema.parse(body);
     const email = parsed.email.trim().toLowerCase();
 
-    // 1) Create auth user without switching the service client session.
-    // Leave email unconfirmed until they verify — reduces abuse of open signup.
-    const { data: createData, error: createError } = await supabase.auth.admin.createUser({
+    const perEmail = await rateLimit(`auth:signup:email:${email}`, 3, 60 * 60_000);
+    if (!perEmail.ok) {
+      return NextResponse.json(
+        { error: "Too many signup attempts. Try again later." },
+        tooManyResponseInit(perEmail.retryAfterSec)
+      );
+    }
+
+    // 1) Create the auth user UNCONFIRMED and get a one-time verification token.
+    // generateLink(type "signup") creates the user without signing anyone in and
+    // without Supabase sending its own email; we email the link ourselves (step 4).
+    // An admin can't approve the request until the requester clicks it, which proves
+    // they own the inbox (no signing up as someone else's email).
+    const { data: linkData, error: createError } = await supabase.auth.admin.generateLink({
+      type: "signup",
       email,
       password: parsed.password,
-      email_confirm: false,
-      user_metadata: {
-        first_name: parsed.first_name,
-        last_name: parsed.last_name
-      }
+      options: {
+        data: {
+          first_name: parsed.first_name,
+          last_name: parsed.last_name,
+        },
+      },
     });
 
     if (createError) {
       // Generic on purpose: never confirm whether an email already has an account.
-      console.warn("POST /api/auth/signup createUser failed", createError.status, createError.code);
+      console.warn("POST /api/auth/signup generateLink failed", createError.status, createError.code);
       return NextResponse.json(
         {
           error:
@@ -60,9 +74,10 @@ export async function POST(req: Request) {
       );
     }
 
-    const user = createData.user;
-    if (!user) {
-      return NextResponse.json({ error: "User was not created" }, { status: 400 });
+    const user = linkData.user;
+    const verificationToken = linkData.properties?.hashed_token;
+    if (!user || !verificationToken) {
+      return NextResponse.json({ error: "We couldn't submit this request. Please try again." }, { status: 500 });
     }
 
     // 2) Create pending profile (no dealer_group_id yet) — service role bypasses RLS.
@@ -118,6 +133,19 @@ export async function POST(req: Request) {
         { error: "We couldn't submit this request. Please try again." },
         { status: 500 }
       );
+    }
+
+    // 4) Email the verification link. The token is checked on a button click (POST), not
+    // on page load, so corporate email scanners that pre-open links can't use it up.
+    const verifyUrl = `${siteUrl()}/verify-email?token_hash=${encodeURIComponent(verificationToken)}&type=signup`;
+    const verifyEmail = await sendEmailVerificationEmail({
+      to: email,
+      firstName: parsed.first_name,
+      actionLink: verifyUrl,
+    });
+    if (!verifyEmail.ok) {
+      // The request still exists; an admin can resend verification from the request page.
+      console.error("Signup verification email failed:", verifyEmail.error);
     }
 
     // Notify ops; never block signup on email delivery failure.

@@ -95,6 +95,44 @@ export async function sendInviteEmail(
   }
 }
 
+export type EmailVerificationInput = {
+  to: string;
+  firstName: string;
+  actionLink: string;
+};
+
+/** Sign-up email verification: proves the requester owns the inbox before an admin approves. */
+export async function sendEmailVerificationEmail(
+  input: EmailVerificationInput
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const resend = getResendClient();
+    const { error } = await resend.emails.send({
+      from: fromAddress(),
+      to: input.to,
+      subject: "Confirm your email for DealerACQ",
+      html: renderDealerAcqEmail({
+        title: "Confirm your email",
+        bodyHtml: `
+          <p style="margin:0 0 12px;">Hi ${escapeHtml(input.firstName || "there")},</p>
+          <p style="margin:0 0 12px;">
+            Thanks for requesting access to DealerACQ. Please confirm this is your email address.
+            We review requests only after the email is confirmed.
+          </p>
+        `,
+        ctaLabel: "Confirm my email",
+        ctaHref: input.actionLink,
+        footerNote: "If you did not request DealerACQ access, you can ignore this email.",
+      }),
+      text: `Hi ${input.firstName || "there"},\n\nConfirm your email for DealerACQ:\n${input.actionLink}\n\nIf you did not request access, ignore this email.\n\n© DealerACQ · dealeracq.com\n`,
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || "Failed to send verification email" };
+  }
+}
+
 export type PasswordResetEmailInput = {
   to: string;
   firstName: string;

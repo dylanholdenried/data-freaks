@@ -1,3 +1,33 @@
+/**
+ * Content Security Policy: which sources the browser may load scripts, styles, images
+ * and network requests from. Blocks injected third-party scripts, other sites framing
+ * DealerACQ (clickjacking), plugins, and form posts to other domains.
+ *
+ * - All Supabase traffic goes through our own /sb proxy, so connect-src stays 'self'.
+ * - Google Analytics (marketing pages only) needs googletagmanager + google-analytics.
+ * - 'unsafe-inline' for scripts/styles is required by Next.js 14 App Router inline
+ *   bootstrap scripts without per-request nonces; external scripts are still blocked.
+ * - Production only: `next dev` relies on eval for hot reload.
+ */
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://www.google-analytics.com https://www.googletagmanager.com",
+  "font-src 'self' data:",
+  "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "upgrade-insecure-requests",
+].join("; ");
+
+const isProd = process.env.NODE_ENV === "production";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -35,8 +65,10 @@ const nextConfig = {
           },
           {
             key: "Strict-Transport-Security",
-            value: "max-age=31536000; includeSubDomains",
+            value: "max-age=63072000; includeSubDomains; preload",
           },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          ...(isProd ? [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] : []),
         ],
       },
     ];

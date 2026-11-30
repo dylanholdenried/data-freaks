@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
-import { clientIpFromRequest, rateLimit } from "@/lib/rate-limit";
+import { clientIpFromRequest, rateLimit, tooManyResponseInit } from "@/lib/rate-limit";
 import { isPlatformStaff } from "@/lib/roles";
 import { loadActiveProfileRole } from "@/lib/mfa";
 import { createSupabaseRouteHandlerClient } from "@/lib/supabase/route-handler";
 
 export async function POST(req: Request) {
   const ip = clientIpFromRequest(req);
-  const limited = rateLimit(`auth:mfa-enroll:${ip}`, 10, 60_000);
+  const limited = await rateLimit(`auth:mfa-enroll:ip:${ip}`, 10, 60_000);
   if (!limited.ok) {
     return NextResponse.json(
       { error: "Too many MFA requests. Try again shortly." },
-      { status: 429, headers: { "Retry-After": String(limited.retryAfterSec) } }
+      tooManyResponseInit(limited.retryAfterSec)
     );
   }
 

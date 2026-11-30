@@ -372,6 +372,29 @@ export async function deleteStoreInGroup(formData: FormData) {
   revalidateGroup(dealer_group_id);
 }
 
+/**
+ * Security: when an admin invites an email that already has a sign-in account which was
+ * never confirmed (e.g. someone self-signed-up with that address and never clicked the
+ * link), the password on it may have been chosen by a stranger. Replace it with a random
+ * one before inviting. The real owner sets their own password from the invite email,
+ * which only reaches the real inbox. Confirmed accounts are left untouched.
+ */
+async function secureUnverifiedAccount(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  authUserId: string
+): Promise<void> {
+  const { data } = await service.auth.admin.getUserById(authUserId);
+  if (!data?.user || data.user.email_confirmed_at) return;
+  const { error } = await service.auth.admin.updateUserById(authUserId, {
+    password: randomBytes(24).toString("base64url"),
+    // The admin is vouching for this address and the invite link goes to that inbox.
+    email_confirm: true,
+  });
+  if (error) {
+    throw new Error(`Could not secure the existing unconfirmed account: ${error.message}`);
+  }
+}
+
 export async function createUserInGroup(formData: FormData) {
   await requireAdminServiceClient();
   const service = createSupabaseServiceClient();
@@ -427,6 +450,7 @@ export async function createUserInGroup(formData: FormData) {
     if (authError) {
       throw new Error(`Update auth user failed: ${authError.message}`);
     }
+    await secureUnverifiedAccount(service, userId);
 
     const { error: profileError } = await service
       .from("profiles")
@@ -470,6 +494,7 @@ export async function createUserInGroup(formData: FormData) {
           throw new Error(`Create auth user failed: ${authError.message}`);
         }
         userId = orphan.id;
+        await secureUnverifiedAccount(service, userId);
         const { error: profileError } = await service.from("profiles").insert({
           id: userId,
           user_id: userId,

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdminServiceClient } from "@/app/admin/admin-data";
-import { sendActivationEmail } from "@/lib/email/resend";
+import { sendActivationEmail, sendEmailVerificationEmail } from "@/lib/email/resend";
+import { siteUrl } from "@/lib/email/layout";
 import {
   DEFAULT_DEPARTMENTS,
   type ProvisionDraftPayload,
@@ -26,21 +27,85 @@ function parseAuthUserIdFromNotes(notes: string | null | undefined): string | nu
 }
 
 /**
- * Confirm Auth email when activating a signup so the user can sign in after provision.
- * Also lifts any login ban left over from a previous "disable" (activation = active).
+ * Security: a sign-up can only be approved after the requester has confirmed they own
+ * the email address (clicked the link we emailed). We never confirm it on their behalf,
+ * otherwise anyone could sign up as gm@realdealer.com and be approved into that group.
+ * Call BEFORE changing anything, so a refusal leaves the request untouched.
  */
+async function assertRequesterEmailConfirmed(
+  supabase: Awaited<ReturnType<typeof requireAdminServiceClient>>,
+  authUserId: string | null | undefined
+): Promise<void> {
+  if (!authUserId) {
+    throw new Error("No sign-in account found for this request.");
+  }
+  const { data, error } = await supabase.auth.admin.getUserById(authUserId);
+  if (error || !data?.user) {
+    throw new Error("Could not load this person's sign-in account.");
+  }
+  if (!data.user.email_confirmed_at) {
+    throw new Error(
+      "This person hasn't confirmed their email yet. Use “Resend confirmation email” and approve after they click it."
+    );
+  }
+}
+
+/** On approval: lift any login ban left over from a previous "disable" (activation = active). */
 async function confirmAuthEmailIfNeeded(
   supabase: Awaited<ReturnType<typeof requireAdminServiceClient>>,
   authUserId: string | null | undefined
 ): Promise<void> {
   if (!authUserId) return;
   const { error } = await supabase.auth.admin.updateUserById(authUserId, {
-    email_confirm: true,
     ban_duration: "none",
   });
   if (error) {
-    throw new Error(`Could not confirm auth email: ${error.message}`);
+    throw new Error(`Could not enable sign-in: ${error.message}`);
   }
+}
+
+/**
+ * Resend the sign-up confirmation email for a pending request (e.g. the first one went
+ * to spam or expired). Uses a one-time magic-link token, which confirms the address
+ * when clicked on /verify-email (it does not sign them in).
+ */
+export async function resendSignupConfirmation(
+  requestId: string
+): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const supabase = await requireAdminServiceClient();
+  const { data: request } = await supabase
+    .from("dealer_group_requests")
+    .select("id, email, first_name, requested_user_id, notes, status")
+    .eq("id", requestId)
+    .maybeSingle();
+  if (!request) return { ok: false, error: "Request not found" };
+
+  const authUserId = request.requested_user_id || parseAuthUserIdFromNotes(request.notes);
+  if (authUserId) {
+    const { data } = await supabase.auth.admin.getUserById(authUserId);
+    if (data?.user?.email_confirmed_at) {
+      return { ok: true, message: "Email is already confirmed — you can approve this request." };
+    }
+  }
+
+  const { data: link, error } = await supabase.auth.admin.generateLink({
+    type: "magiclink",
+    email: request.email.trim().toLowerCase(),
+  });
+  const token = link?.properties?.hashed_token;
+  if (error || !token) {
+    return { ok: false, error: "Could not create a confirmation link." };
+  }
+
+  const sent = await sendEmailVerificationEmail({
+    to: request.email,
+    firstName: request.first_name || "there",
+    actionLink: `${siteUrl()}/verify-email?token_hash=${encodeURIComponent(token)}&type=magiclink`,
+  });
+  if (!sent.ok) return { ok: false, error: `Email failed: ${sent.error}` };
+
+  revalidatePath("/admin/requests");
+  return { ok: true, message: "Confirmation email sent." };
 }
 
 function isExistingJoinRequest(request: {
@@ -405,6 +470,8 @@ export async function activateAutoGroup(requestId: string): Promise<{ redirectTo
     throw new Error("Group admin profile not found — save draft first");
   }
 
+  await assertRequesterEmailConfirmed(supabase, profile.user_id || profile.id || requestedUserId);
+
   const now = new Date().toISOString();
 
   const { error: groupError } = await supabase
@@ -601,6 +668,12 @@ export async function approveJoinExistingRequest(formData: FormData): Promise<{
   }
 
   const authUserId = profile.user_id || profile.id;
+
+  try {
+    await assertRequesterEmailConfirmed(supabase, authUserId);
+  } catch (err: any) {
+    return { saved: false, error: err?.message || "Email not confirmed" };
+  }
 
   // 1) Attach to the group first (status unchanged, so no access yet). The database only
   //    allows store grants inside the user's own group, so this must happen before step 2.

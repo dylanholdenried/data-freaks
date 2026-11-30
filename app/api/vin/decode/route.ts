@@ -21,8 +21,10 @@ export async function GET(req: Request) {
     }
 
     const ip = clientIpFromRequest(req);
-    const userLimit = rateLimit(`vin:decode:user:${user.id}`, 40, 60_000);
-    const ipLimit = rateLimit(`vin:decode:ip:${ip}`, 60, 60_000);
+    const [userLimit, ipLimit] = await Promise.all([
+      rateLimit(`vin:decode:user:${user.id}`, 40, 60_000),
+      rateLimit(`vin:decode:ip:${ip}`, 60, 60_000),
+    ]);
     if (!userLimit.ok || !ipLimit.ok) {
       const retryAfterSec = Math.max(userLimit.retryAfterSec, ipLimit.retryAfterSec);
       return NextResponse.json(

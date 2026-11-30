@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireAdminServiceClient } from "@/app/admin/admin-data";
-import { rejectDealerGroupRequest } from "@/app/admin/provision-actions";
+import { rejectDealerGroupRequest, resendSignupConfirmation } from "@/app/admin/provision-actions";
 import AssignExistingAccessModal from "@/app/admin/requests/AssignExistingAccessModal";
 import { revalidatePath } from "next/cache";
 
@@ -21,6 +21,9 @@ type RequestRow = {
   dealer_group_id: string | null;
   notes: string | null;
   request_mode: string | null;
+  requested_user_id: string | null;
+  /** Pending requests only: has the requester clicked the email confirmation link? */
+  email_confirmed?: boolean | null;
 };
 
 type GroupOption = { id: string; name: string };
@@ -43,7 +46,7 @@ async function getRequests() {
   const { data, error } = await supabase
     .from("dealer_group_requests")
     .select(
-      "id, first_name, last_name, email, dealer_group_name, number_of_stores, website, status, created_at, dealer_group_id, notes, request_mode"
+      "id, first_name, last_name, email, dealer_group_name, number_of_stores, website, status, created_at, dealer_group_id, notes, request_mode, requested_user_id"
     )
     .order("created_at", { ascending: false });
 
@@ -52,12 +55,36 @@ async function getRequests() {
     return [];
   }
 
-  return (data ?? []) as RequestRow[];
+  const rows = (data ?? []) as RequestRow[];
+
+  // For pending requests, look up whether the requester confirmed their email.
+  await Promise.all(
+    rows
+      .filter((r) => r.status === "pending")
+      .map(async (r) => {
+        const uid = r.requested_user_id || r.notes?.match(/auth_user_id=([0-9a-f-]{36})/i)?.[1];
+        if (!uid) {
+          r.email_confirmed = null;
+          return;
+        }
+        const { data: u } = await supabase.auth.admin.getUserById(uid);
+        r.email_confirmed = Boolean(u?.user?.email_confirmed_at);
+      })
+  );
+
+  return rows;
 }
 
 async function rejectRequest(id: string) {
   "use server";
   await rejectDealerGroupRequest(id);
+  revalidatePath("/admin/requests");
+}
+
+async function resendConfirmation(id: string) {
+  "use server";
+  const result = await resendSignupConfirmation(id);
+  if (!result.ok) throw new Error(result.error);
   revalidatePath("/admin/requests");
 }
 
@@ -109,6 +136,11 @@ function RequestsTable({
                 {r.first_name} {r.last_name}
               </div>
               <div className="text-xs text-muted-foreground">{r.email}</div>
+              {r.status === "pending" && r.email_confirmed !== undefined ? (
+                <Badge variant={r.email_confirmed ? "success" : "warning"} className="mt-1">
+                  {r.email_confirmed ? "Email confirmed" : "Email not confirmed"}
+                </Badge>
+              ) : null}
             </TableCell>
             <TableCell className="text-sm">{r.number_of_stores ?? "—"}</TableCell>
             <TableCell className="text-xs text-muted-foreground">{r.website ?? "—"}</TableCell>
@@ -146,6 +178,13 @@ function RequestsTable({
                   <Button asChild size="sm" variant="outline">
                     <Link href={`/admin/requests/${r.id}/provision`}>Start setup</Link>
                   </Button>
+                ) : null}
+                {r.status === "pending" && r.email_confirmed === false ? (
+                  <form action={resendConfirmation.bind(null, r.id)}>
+                    <Button size="sm" variant="outline" title="Email them a new confirmation link">
+                      Resend confirmation email
+                    </Button>
+                  </form>
                 ) : null}
                 {r.status === "pending" && (
                   <form action={rejectRequest.bind(null, r.id)}>

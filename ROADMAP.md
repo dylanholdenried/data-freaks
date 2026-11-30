@@ -115,12 +115,30 @@ there is a record.
   - **Next rotation:** create a new key in Supabase → replace it in Vercel → redeploy → update `.env.local` → delete the old key.
 - [ ] 🔒 Confirm with Dylan: `kinseybailey13@gmail.com` (View Only, Jim Butler) is a known person.
 
-### Batch 3: bigger features
-- [ ] 🔒 **Verify email ownership on sign-up.** Send a real verification link, and block approval until the email is confirmed. Never auto-confirm self-signups.
-- [ ] 🔒 **Admin invites of an existing unconfirmed account.** Reset or recreate the account instead of reusing a password someone else set.
-- [ ] 🔒 **Working rate limits with Upstash** for login, magic link, sign-up, set-password and MFA: per account and per IP, using Vercel's real client IP header. Dylan adds Upstash from the Vercel Marketplace.
-- [ ] 🔒 **Changing a password requires the reset link or re-login**, not just being logged in.
-- [ ] 🔒 **Add a Content Security Policy** and `frame-ancestors 'none'`, and add HSTS preload. (Easier now that fonts are self-hosted.)
+### Batch 3: bigger features (built and tested on branch `security/phase-2-batch-3`, **not live yet**)
+- [x] 🔒 **Verify email ownership on sign-up.**
+  - Sign-up uses `generateLink(signup)`, so the user is created unconfirmed, and our own Resend email links to `/verify-email`.
+  - The token is only checked when the "Confirm my email" button is clicked (a POST to `/api/auth/verify-email`), so email scanners can't use it up. The session isn't kept.
+  - Approval (`activateAutoGroup`, `approveJoinExistingRequest`) is refused until the email is confirmed. That check runs before anything changes, and the force-confirm is removed.
+  - Admin → Requests shows "Email confirmed / not confirmed" and a **Resend confirmation email** button.
+- [x] 🔒 **Admin invites of an existing unconfirmed account:** `secureUnverifiedAccount()` replaces the stranger-set password with a random one before inviting.
+- [x] 🔒 **Rate limits (`lib/rate-limit.ts`).** They use Upstash via REST when `UPSTASH_REDIS_REST_*` or `KV_REST_API_*` env vars exist, and fall back to in-memory otherwise.
+  - Login: 20/min per IP, and **5 wrong passwords per account per 15 min**.
+  - MFA: 10/min per IP, and **5 wrong codes per account per 15 min**.
+  - Magic link: 5/min per IP and 3 per email per 15 min (silent).
+  - Sign-up: 5/hour per IP and 3 per email.
+  - Set-password: 10/min per IP and 5 per email per 15 min.
+  - Verify-email: 10/min per IP.
+  - The client IP comes from `x-vercel-forwarded-for`.
+- [ ] 🧰 **Dylan: add Upstash for Redis** (free, us-east-1) from the Vercel Marketplace, connected to data-freaks-app (Production + Preview). Then redeploy.
+- [x] 🔒 **Changing a password needs the emailed link or a sign-in within the last 10 minutes.** The unused `setPasswordForSessionUser` server action is deleted.
+- [x] 🔒 **Content Security Policy** (production only):
+  - scripts from self plus Google Tag Manager; connections to self plus Google Analytics; no frames, no plugins, no outside form posts; `frame-ancestors 'none'`.
+  - HSTS is 2 years with `includeSubDomains; preload`, plus a Cross-Origin-Opener-Policy.
+  - Optional later: submit dealeracq.com at hstspreload.org. It's hard to undo, so only do it if every subdomain is HTTPS.
+- [ ] 🧰 **Test on the Vercel preview before go-live:**
+  - Dylan logs in and clicks through the app pages to check nothing is blocked by the CSP.
+  - Do one test sign-up with Dylan's own spare email → confirm → see the "Email confirmed" badge → reject and clean up.
 
 ### Found along the way
 - [x] 🔒 **Dealer group status is invisible and wrong for directly created groups.** Jim Butler was set to active 11/30 (live). Batch 1 adds: Create Auto Group makes groups active; a status badge on the group list and group page; and an **Access: Active/Disabled** control on the group page (`setAutoGroupAccess`). Bommarito stays pending until onboarding is done. Freak Auto is a test group.

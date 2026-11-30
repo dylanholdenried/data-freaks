@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { clientIpFromRequest, rateLimit } from "@/lib/rate-limit";
+import { clientIpFromRequest, failureLimit, rateLimit, tooManyResponseInit } from "@/lib/rate-limit";
 import { createSupabaseRouteHandlerClient } from "@/lib/supabase/route-handler";
 import { ownerAdminNeedsMfa, loadActiveProfileRole } from "@/lib/mfa";
 
@@ -9,20 +9,34 @@ const loginSchema = z.object({
   password: z.string().min(6)
 });
 
+/** Wrong passwords allowed per account before a 15-minute pause. */
+const ACCOUNT_FAILURES = 5;
+const ACCOUNT_WINDOW_MS = 15 * 60_000;
+
 export async function POST(req: Request) {
   try {
     const ip = clientIpFromRequest(req);
-    const limited = rateLimit(`auth:login:${ip}`, 20, 60_000);
+    const limited = await rateLimit(`auth:login:ip:${ip}`, 20, 60_000);
     if (!limited.ok) {
       return NextResponse.json(
-        { error: "Too many login attempts. Try again shortly." },
-        { status: 429, headers: { "Retry-After": String(limited.retryAfterSec) } }
+        { error: "Too many sign-in attempts. Please wait a minute and try again." },
+        tooManyResponseInit(limited.retryAfterSec)
       );
     }
 
     const supabase = createSupabaseRouteHandlerClient();
     const body = await req.json();
     const parsed = loginSchema.parse(body);
+
+    // Per-account: stops password guessing even when it comes from many IPs.
+    const accountKey = `auth:login:acct:${parsed.email}`;
+    const acct = await failureLimit.isBlocked(accountKey, ACCOUNT_FAILURES, ACCOUNT_WINDOW_MS);
+    if (!acct.ok) {
+      return NextResponse.json(
+        { error: "Too many incorrect attempts. Please wait 15 minutes, or reset your password." },
+        tooManyResponseInit(acct.retryAfterSec)
+      );
+    }
 
     const { error } = await supabase.auth.signInWithPassword({
       email: parsed.email,
@@ -50,6 +64,7 @@ export async function POST(req: Request) {
       // One generic message for every sign-in failure (wrong password, unknown email,
       // unconfirmed email...) so the response never reveals whether an account exists.
       console.warn("POST /api/auth/login rejected", error.status, error.code);
+      await failureLimit.recordFailure(accountKey, ACCOUNT_WINDOW_MS);
       return NextResponse.json({ error: "Incorrect email or password." }, { status: 400 });
     }
 
