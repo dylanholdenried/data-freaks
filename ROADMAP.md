@@ -113,7 +113,7 @@ there is a record.
   - Local `.env.local` updated and verified.
   - Old key deleted in Supabase.
   - **Next rotation:** create a new key in Supabase → replace it in Vercel → redeploy → update `.env.local` → delete the old key.
-- [ ] 🔒 Confirm with Dylan: `kinseybailey13@gmail.com` (View Only, Jim Butler) is a known person.
+- [x] 🔒 Confirm with Dylan: `kinseybailey13@gmail.com` (View Only, Jim Butler) is a known person. Dylan said delete (11/30): login, profile, Centralia access and her join request were removed. She had entered no data.
 
 ### Batch 3: bigger features (✅ LIVE on dealeracq.com since 2026-11-30, `dpl_6MxtQjHUuHBcfoAJ2k13kNGmqaRv`)
 - [x] 🔒 **Verify email ownership on sign-up.**

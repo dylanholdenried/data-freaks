@@ -74,6 +74,5 @@ Upstash Redis (rate limits), hosted on Vercel at https://www.dealeracq.com.
 - **Vercel runtime logs aren't visible through the MCP tool.** Verify behavior directly (requests, DB state, the Upstash Data Browser).
 
 ## Open loose ends (as of 2026-11-30)
-- Ask Dylan who `kinseybailey13@gmail.com` is (View Only at Jim Butler, last seen 9/25). Disable the account if unknown.
 - Confirm the next real deal matching an Acquire car auto-moves it to Pending Sale.
 - **Next:** Phase 3 (trust & operations) in `ROADMAP.md`. Then the product items, including the make/model catalog.
