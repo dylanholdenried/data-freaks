@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import {
   createStoreInGroup,
   deleteStoreInGroup,
+  setAutoGroupAccess,
   startStoreTrial90Days,
   updateAutoGroup,
   updateProfitCenterSettings,
@@ -30,6 +31,29 @@ type PageProps = {
   searchParams?: { activated?: string; emailError?: string; billingSaved?: string };
 };
 
+type GroupAccess = "active" | "disabled" | "pending" | "rejected";
+
+/** Effective access state from dealer_groups.status / is_active (matches accessible_store_ids()). */
+function groupAccessState(status: string | null | undefined, isActive: boolean | null | undefined): GroupAccess {
+  if (isActive === false || status === "disabled") return "disabled";
+  if (status === "rejected") return "rejected";
+  if (status === "pending") return "pending";
+  return "active";
+}
+
+function groupAccessLabel(access: GroupAccess): string {
+  switch (access) {
+    case "disabled":
+      return "Disabled — no access";
+    case "rejected":
+      return "Rejected — no access";
+    case "pending":
+      return "Pending (has access)";
+    default:
+      return "Active";
+  }
+}
+
 function toDateInputValue(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -42,7 +66,7 @@ async function getGroupDetail(id: string) {
 
   const { data: group, error: groupError } = await supabase
     .from("dealer_groups")
-    .select("id, name, plan, acquire_enabled, is_demo, created_at")
+    .select("id, name, plan, acquire_enabled, is_demo, created_at, status, is_active")
     .eq("id", id)
     .maybeSingle();
 
@@ -150,6 +174,7 @@ export default async function AdminGroupDetailPage({ params, searchParams }: Pag
   const acquireStores = stores.filter((s) => s.acquire_enabled);
   const derivedPlan =
     group.plan === "analyze" || analyzeStores.length > 0 ? "analyze" : "log";
+  const groupAccess = groupAccessState(group.status, group.is_active);
 
   return (
     <div className="space-y-6">
@@ -180,6 +205,9 @@ export default async function AdminGroupDetailPage({ params, searchParams }: Pag
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Badge variant={groupAccess === "active" ? "success" : "warning"}>
+            {groupAccessLabel(groupAccess)}
+          </Badge>
           {group.is_demo ? <Badge variant="outline">Demo</Badge> : null}
           <Badge variant="success" className="capitalize">
             {derivedPlan} (derived)
@@ -234,6 +262,40 @@ export default async function AdminGroupDetailPage({ params, searchParams }: Pag
           <p className="mt-3 text-xs text-muted-foreground">
             Group plan badge is derived from stores. Edit payment level per store below for trials
             and beta onboarding.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-semibold">Access</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form action={setAutoGroupAccess} className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="id" value={group.id} />
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground" htmlFor="group_access">
+                Group access
+              </label>
+              <select
+                id="group_access"
+                name="access"
+                defaultValue={groupAccess === "disabled" ? "disabled" : "active"}
+                className="flex h-10 w-48 rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="active">Active</option>
+                <option value="disabled">Disabled</option>
+              </select>
+            </div>
+            <Button type="submit" size="sm" variant="outline">
+              Save access
+            </Button>
+          </form>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Currently: <span className="font-medium text-foreground">{groupAccessLabel(groupAccess)}</span>.
+            {" "}Disabled immediately blocks every user in this group from the group&apos;s data
+            (platform admins keep access). To cut off a single store instead, set that store&apos;s
+            billing status to Canceled below.
           </p>
         </CardContent>
       </Card>

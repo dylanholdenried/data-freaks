@@ -13,6 +13,8 @@ type GroupRow = {
   plan: string;
   is_demo: boolean;
   created_at: string;
+  status: string | null;
+  is_active: boolean | null;
   store_count: number;
   user_count: number;
 };
@@ -21,7 +23,7 @@ async function getGroups(): Promise<GroupRow[]> {
   const supabase = await requireAdminServiceClient();
   const { data, error } = await supabase
     .from("dealer_groups")
-    .select("id, name, plan, is_demo, created_at")
+    .select("id, name, plan, is_demo, created_at, status, is_active")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -130,6 +132,15 @@ export default async function AdminGroupsPage() {
                     {g.is_demo ? (
                       <Badge variant="outline" className="mt-1">
                         Demo
+                      </Badge>
+                    ) : null}
+                    {g.is_active === false || g.status === "disabled" || g.status === "rejected" ? (
+                      <Badge variant="warning" className="ml-1 mt-1">
+                        Disabled
+                      </Badge>
+                    ) : g.status === "pending" ? (
+                      <Badge variant="outline" className="ml-1 mt-1">
+                        Pending
                       </Badge>
                     ) : null}
                   </TableCell>

@@ -37,11 +37,16 @@ there is a record.
   - `main` deployed (`dpl_C83KNMSgf2kDzBUvBp521ugMkk2e`, rollback candidate `dpl_GfFdrNHa4JVqjvWMAmXW1QWvw8SC`).
   - Security advisor shows no new findings; all remaining ones are Phase 2 items.
   - Open-redirect fix verified on www.dealeracq.com.
-- [ ] 🧰 **Dylan smoke test:**
-  - log in with MFA;
-  - enter one deal (checks the pending-sale fix);
-  - open Admin → Users.
-- [ ] 🧰 After go-live: upload one real vAuto export through Inventory Upload to confirm it on real data.
+- [x] 🧰 **Smoke test.**
+  - MFA login and Admin → Users: confirmed by Dylan.
+  - Real deal DHL1059 (Linn, 11/30, entered by jvan) saved correctly: department, salesperson, trade, created-by, history.
+- [x] 🐞 **Fix: Acquire "Pending Sale" auto-move broke in Phase 1** (live 11/30, `e1e8f738`).
+  - `findMatchingDeal` sorted by the nonexistent `deals.updated_at`, so it always failed silently. Phase 1's new safety check relied on it, so the auto-move stopped.
+  - Fixed to sort by `created_at`, and errors are now logged.
+  - Only DHL1059 was affected. It was moved Recon → Pending Sale by hand, with a history note.
+  - **Lesson:** test cross-feature side effects (deal → Acquire) end to end before go-live.
+- [ ] 🧰 **Confirm the auto-move on the next real deal that matches an Acquire car** (first one after the fix).
+- [x] 🧰 After go-live: real vAuto uploads for Linn and Centralia on 11/30. All 35 fields filled at the same rates as 11/28 (old library).
 - [ ] 🧰 Let Claude Code push to GitHub, or keep running the push commands by hand. The auto-mode safety check blocks `git push`.
 - [ ] 🧰 Small cleanup: `/app/*` pages log a harmless `Cannot read properties of null (reading 'id')` when a logged-out visitor is redirected (`user!.id` in page files). Add an early redirect.
 
@@ -109,6 +114,18 @@ there is a record.
 - [ ] 🔒 **Add a Content Security Policy** and `frame-ancestors 'none'`, and add HSTS preload. (Easier now that fonts are self-hosted.)
 
 ### Found along the way
+- [x] 🔒 **Dealer group status is invisible and wrong for directly created groups.** Jim Butler was set to active 11/30 (live). Batch 1 adds: Create Auto Group makes groups active; a status badge on the group list and group page; and an **Access: Active/Disabled** control on the group page (`setAutoGroupAccess`). Bommarito stays pending until onboarding is done. Freak Auto is a test group.
+  - `dealer_groups.status` defaults to `pending`. Only the sign-up activation wizard sets it to `active`.
+  - Groups created in Admin with "Create Auto Group" (Jim Butler, Freak, Bommarito) stay `pending` forever.
+  - The admin console never shows the status.
+  - Fix: set Jim Butler to active; make "Create Auto Group" create groups as active; show the group status on the admin group page, with an Active/Disabled control so "disabled groups lose access" can actually be used.
+- [ ] 🚗 **Vehicle make/model catalog completeness.**
+  - Today: 37 makes and 310 models. Hummer is missing, and roughly 30 inventory models may be missing (some are only naming variants like "F-250SD").
+  - Plan:
+    1. Measure exactly, by running the app's own matching logic over every deal and inventory unit.
+    2. Fill from NHTSA's free vPIC make/model list (the same source as the VIN decoder) for recent model years, limited to cars, trucks, SUVs and vans.
+    3. Add an admin screen to add, merge or hide makes and models.
+    4. Re-check monthly against new uploads.
 - [ ] 🚗 **"Site SRP" is never filled on vAuto uploads** (0% on both 11/28 and 11/30, before and after the library upgrade). The parser likely doesn't recognize the column name in Jim Butler's export. Check it against a real file.
 - [ ] 🧰 **Confirm Resend actually sends.** `RESEND_API_KEY` and `EMAIL_FROM` are set in Vercel. Send one test invite, then tick the Phase 3 Resend item.
 

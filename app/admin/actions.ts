@@ -60,6 +60,10 @@ export async function createAutoGroup(formData: FormData) {
       name,
       plan,
       is_demo: false,
+      // Created directly by an admin, so it's live right away. (The column defaults to
+      // "pending", which is meant for self-signup requests awaiting approval.)
+      status: "active",
+      is_active: true,
     })
     .select("id")
     .single();
@@ -70,6 +74,35 @@ export async function createAutoGroup(formData: FormData) {
 
   revalidateGroup(data.id);
   redirect(`/admin/groups/${data.id}`);
+}
+
+/**
+ * Turn a whole dealer group's access on or off.
+ * "disabled": every non-staff user in the group immediately loses access to the group's
+ * data (enforced in the database by accessible_store_ids()). "active": access restored.
+ * Platform staff keep access either way so they can manage and reactivate.
+ */
+export async function setAutoGroupAccess(formData: FormData) {
+  const supabase = await requireAdminServiceClient();
+
+  const id = String(formData.get("id") || "").trim();
+  const access = String(formData.get("access") || "").trim();
+  if (!id) throw new Error("Group id is required");
+  if (access !== "active" && access !== "disabled") {
+    throw new Error("Choose Active or Disabled");
+  }
+
+  const { error } = await supabase
+    .from("dealer_groups")
+    .update({ status: access, is_active: true, updated_at: new Date().toISOString() })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(`Update group access failed: ${error.message}`);
+  }
+
+  revalidateGroup(id);
+  revalidatePath("/admin/groups");
 }
 
 export async function updateAutoGroup(formData: FormData) {
