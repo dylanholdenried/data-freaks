@@ -97,7 +97,7 @@ there is a record.
   - default `EXECUTE` revoked from PUBLIC and anon.
 - [x] 🔒 **Future tables get no default access for `authenticated`.** New migrations must grant explicitly.
 - [x] 🔒 **Profiles: `user_id` NOT NULL, with a CHECK that `user_id = id`,** so the legacy `OR id = auth.uid()` matching is now exactly equivalent. Rewriting every helper isn't needed.
-- [ ] 🚀 **Go live** after Dylan approves: apply migration `20261130200000`, merge, deploy, re-run the permission suite and the security advisor.
+- [ ] 🚀 **Go live** after Dylan approves: migration `20261130175428` applied 11/30 (permission suite on live rules: 42/42);, merge, deploy, re-run the permission suite and the security advisor.
 
 ### Batch 2: settings Dylan switches on (with step-by-step guidance)
 - [ ] 🔒 **Turn on leaked-password protection** in Supabase Auth (HaveIBeenPwned check).
