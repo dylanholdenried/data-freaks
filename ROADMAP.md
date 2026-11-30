@@ -33,7 +33,8 @@ Items are ticked once built and tested. "Go live" at the bottom tracks when they
   - The redirect tests pass.
   - The database changes passed 22 tests on the live database inside a forced rollback (nothing saved).
   - **Found and fixed:** the live profile guard referenced a missing `is_impersonating` column, so every API profile update failed.
-- [ ] 🚀 **Go live** (after Dylan approves):
+- [x] 🧰 **Self-host the fonts.** Vercel builds started failing in Next's Google Fonts loader: Google's response to Vercel's build servers can't be parsed. That code is identical in 14.2.5 and 14.2.35, so production was only building from cache. The fonts now come from `lib/fonts` through `lib/da-fonts.ts` (same families and weights, no Google requests).
+- [ ] 🚀 **Go live** (Dylan approved 2026-11-30):
   - merge `security/phase-1` into `main` (Vercel deploys);
   - apply migration `20261130120000` to production;
   - re-run the Supabase security advisor;

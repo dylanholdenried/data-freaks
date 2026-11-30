@@ -1,26 +1,5 @@
-import { Archivo, IBM_Plex_Mono, Inter } from "next/font/google";
+import { archivo, ibmPlexMono, inter } from "@/lib/da-fonts";
 import DealerAcqLogo from "@/components/brand/DealerAcqLogo";
-
-const archivo = Archivo({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-da-display",
-  display: "swap",
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-da-body",
-  display: "swap",
-});
-
-const ibmPlexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-da-mono",
-  display: "swap",
-});
 
 const TICKER_ITEMS = [
   { label: "2021 SILVERADO 1500 LT · ", amount: "+$4,850", days: " · 21 DAYS", up: true },

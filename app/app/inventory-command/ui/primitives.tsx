@@ -1,21 +1,10 @@
 "use client";
 
-import { Inter, Barlow_Condensed } from "next/font/google";
+import { icDisplay, icSans } from "@/lib/da-fonts";
 import { cn } from "@/lib/utils";
 import { IC } from "@/lib/inventory-command/midmo";
 
-export const icSans = Inter({
-  subsets: ["latin"],
-  variable: "--ic-font-sans",
-  display: "swap",
-});
-
-export const icDisplay = Barlow_Condensed({
-  subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--ic-font-display",
-  display: "swap",
-});
+export { icDisplay, icSans };
 
 export function IcRoot({ children, className }: { children: React.ReactNode; className?: string }) {
   return (

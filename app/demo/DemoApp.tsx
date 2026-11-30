@@ -1,33 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Archivo, IBM_Plex_Mono, Inter } from "next/font/google";
+import { archivo, ibmPlexMono, inter } from "@/lib/da-fonts";
 import DealerAcqLogo from "@/components/brand/DealerAcqLogo";
 import { getAcqAutoGroupFixture, DEMO_TODAY } from "@/lib/demo/acq-auto-group";
 import { DemoDashboard } from "./DemoDashboard";
 import { DemoRegistry } from "./DemoRegistry";
 import { DemoProfitCenter } from "./DemoProfitCenter";
-
-const archivo = Archivo({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-da-display",
-  display: "swap",
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-da-body",
-  display: "swap",
-});
-
-const ibmPlexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-da-mono",
-  display: "swap",
-});
 
 type Tab = "dashboard" | "registry" | "profit";
 
