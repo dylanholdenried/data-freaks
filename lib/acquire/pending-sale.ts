@@ -75,39 +75,43 @@ export async function nudgePurchasesToPendingSale(
   return updated;
 }
 
-/** Find a deal for discrepancy compare (does not mutate). */
+/**
+ * Find the newest deal in a store matching a stock number or 17-char VIN (does not mutate).
+ * Note: deals has no updated_at column, so we order by created_at. Query errors are
+ * logged (not swallowed silently) so a bad query can't quietly disable the nudge again.
+ */
 export async function findMatchingDeal(
   supabase: SupabaseClient,
   opts: { storeId: string; stockNumber?: string | null; vin?: string | null }
 ) {
   const stock = (opts.stockNumber ?? "").trim();
   const vin = (opts.vin ?? "").trim();
+  const columns =
+    "id, status, stock_number, vin, sale_price, front_profit, back_profit, sale_date";
 
   if (stock) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("deals")
-      .select(
-        "id, status, stock_number, vin, sale_price, front_profit, back_profit, sale_date"
-      )
+      .select(columns)
       .eq("store_id", opts.storeId)
       .ilike("stock_number", stock)
-      .order("updated_at", { ascending: false })
+      .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (error) console.error("findMatchingDeal (stock)", error);
     if (data) return data;
   }
 
   if (vin.length === 17) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("deals")
-      .select(
-        "id, status, stock_number, vin, sale_price, front_profit, back_profit, sale_date"
-      )
+      .select(columns)
       .eq("store_id", opts.storeId)
       .ilike("vin", vin)
-      .order("updated_at", { ascending: false })
+      .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (error) console.error("findMatchingDeal (vin)", error);
     if (data) return data;
   }
 
