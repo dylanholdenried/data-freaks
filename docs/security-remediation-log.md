@@ -43,7 +43,7 @@ Source skill: [raroque/vibe-security-skill](https://github.com/raroque/vibe-secu
 
 ## 2026-08-10 — P0 Profile privileged-column lock (production)
 
-**What:** Applied migration `profiles_lock_privileged_columns` (also in repo as [`supabase/migrations/20260810180000_profiles_lock_privileged_columns.sql`](../supabase/migrations/20260810180000_profiles_lock_privileged_columns.sql)).
+**What:** Applied migration `profiles_lock_privileged_columns` (also in repo as [`supabase/migrations_archive/20260810180000_profiles_lock_privileged_columns.sql`](../supabase/migrations_archive/20260810180000_profiles_lock_privileged_columns.sql)).
 
 **Why:** Authenticated users could `UPDATE profiles SET role/status/dealer_group_id` and escalate to platform admin.
 
@@ -53,7 +53,7 @@ Source skill: [raroque/vibe-security-skill](https://github.com/raroque/vibe-secu
 
 ## 2026-08-10 — P1 Lock deal-import RPCs (production)
 
-**What:** Applied `lock_deal_import_rpcs` ([`20260810180100_lock_deal_import_rpcs.sql`](../supabase/migrations/20260810180100_lock_deal_import_rpcs.sql)):
+**What:** Applied `lock_deal_import_rpcs` ([`20260810180100_lock_deal_import_rpcs.sql`](../supabase/migrations_archive/20260810180100_lock_deal_import_rpcs.sql)):
 - Auth gate: `service_role` or `is_platform_admin()` required inside functions.
 - `EXECUTE` revoked from `anon`/`authenticated`/`PUBLIC`; granted to `service_role` only.
 
@@ -65,7 +65,7 @@ Source skill: [raroque/vibe-security-skill](https://github.com/raroque/vibe-secu
 
 ## 2026-08-10 — P1 Drop legacy `current_group_id()` policies (production)
 
-**What:** Applied `drop_legacy_current_group_id_policies` ([`20260810180200_...`](../supabase/migrations/20260810180200_drop_legacy_current_group_id_policies.sql)).
+**What:** Applied `drop_legacy_current_group_id_policies` ([`20260810180200_...`](../supabase/migrations_archive/20260810180200_drop_legacy_current_group_id_policies.sql)).
 - Dropped all `p_*` policies using `current_group_id()`.
 - Replaced `department_makes` with store-scoped `has_store_access` / `can_mutate_store` policies.
 
@@ -95,9 +95,9 @@ Source skill: [raroque/vibe-security-skill](https://github.com/raroque/vibe-secu
 **What:**
 - Rate limits on login (20/min), magic-link (5/min), set-password (10/min) via [`lib/rate-limit.ts`](../lib/rate-limit.ts).
 - Replaced `getSession()` → `getUser()` across app Server Actions / RSC pages (17 files).
-- Vehicle catalog RLS: authenticated read; platform-admin write ([`20260810180300_...`](../supabase/migrations/20260810180300_vehicle_catalog_and_anon_grants.sql)).
+- Vehicle catalog RLS: authenticated read; platform-admin write ([`20260810180300_...`](../supabase/migrations_archive/20260810180300_vehicle_catalog_and_anon_grants.sql)).
 - Revoked `anon` SELECT on sensitive tables (audit_logs, profiles, import tables, etc.).
-- Revoked `anon` EXECUTE on SECURITY DEFINER helpers ([`20260810180400_...`](../supabase/migrations/20260810180400_revoke_anon_security_definer_helpers.sql)).
+- Revoked `anon` EXECUTE on SECURITY DEFINER helpers ([`20260810180400_...`](../supabase/migrations_archive/20260810180400_revoke_anon_security_definer_helpers.sql)).
 - Security headers in [`next.config.mjs`](../next.config.mjs) (XFO, nosniff, Referrer-Policy, Permissions-Policy, HSTS).
 
 **Manual follow-up:**
@@ -114,7 +114,7 @@ Source skill: [raroque/vibe-security-skill](https://github.com/raroque/vibe-secu
 
 **Cause (Vercel runtime errors):** `canceling statement due to statement timeout` on `/app/profit-center`. After dropping legacy `current_group_id()` policies, `profit_center_deal_bundle` (SECURITY INVOKER) re-evaluated `has_store_access()` via RLS on ~4700 deal rows (+ trades/dsp).
 
-**What:** Applied `rls_perf_profit_center_hotfix` ([`20260810190000_rls_perf_profit_center_hotfix.sql`](../supabase/migrations/20260810190000_rls_perf_profit_center_hotfix.sql)):
+**What:** Applied `rls_perf_profit_center_hotfix` ([`20260810190000_rls_perf_profit_center_hotfix.sql`](../supabase/migrations_archive/20260810190000_rls_perf_profit_center_hotfix.sql)):
 - `profit_center_deal_bundle` → SECURITY DEFINER (still filters stores with `has_store_access` once first)
 - Optimized `is_platform_admin` / `has_store_access` / `can_mutate_store` with `(select auth.uid())`
 - Added platform-admin fast-path SELECT policies on deals/stores/trades/deal_salespeople
@@ -129,7 +129,7 @@ Source skill: [raroque/vibe-security-skill](https://github.com/raroque/vibe-secu
 
 **Cause:** Platform staff had a one-shot `is_platform_admin()` SELECT policy. `group_admin` still used per-row `has_store_access(store_id)` over ~4,481 Jim Butler deals.
 
-**What:** Applied `rls_accessible_store_ids_initplan` ([`20260813120000_rls_accessible_store_ids_initplan.sql`](../supabase/migrations/20260813120000_rls_accessible_store_ids_initplan.sql)):
+**What:** Applied `rls_accessible_store_ids_initplan` ([`20260813120000_rls_accessible_store_ids_initplan.sql`](../supabase/migrations_archive/20260813120000_rls_accessible_store_ids_initplan.sql)):
 - `accessible_store_ids()` computes the store set once (platform / group / assigned stores)
 - High-traffic SELECT policies use `store_id IN (SELECT accessible_store_ids())`
 
@@ -141,7 +141,7 @@ Source skill: [raroque/vibe-security-skill](https://github.com/raroque/vibe-secu
 
 **Why:** `store_admin` / `store_viewer` already used `accessible_store_ids()` on dashboard/registry tables. Remaining SELECTs (deal flags/events, department_makes, inventory) still called `has_store_access()` per row.
 
-**What:** Applied `rls_remaining_select_store_set` ([`20260813121000_rls_remaining_select_store_set.sql`](../supabase/migrations/20260813121000_rls_remaining_select_store_set.sql)).
+**What:** Applied `rls_remaining_select_store_set` ([`20260813121000_rls_remaining_select_store_set.sql`](../supabase/migrations_archive/20260813121000_rls_remaining_select_store_set.sql)).
 
 **Verify:** Open a deal as store_admin; open Inventory Command if on plan; View Only dashboard/registry/calendar.
 

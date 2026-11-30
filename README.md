@@ -21,9 +21,10 @@ Dealer-group focused sales log and acquisition-intelligence platform built with 
 2. **Configure Supabase**
 
    - Create a new Supabase project.
-   - In the SQL editor, run:
-     - `supabase/schema.sql`
-     - `supabase/demo_seed.sql`
+   - In the SQL editor, run the schema baseline
+     `supabase/migrations/20261130175428_baseline_production_schema.sql`,
+     then any later files in `supabase/migrations/` in name order.
+     (`supabase/demo_seed.sql` predates the baseline and has not been checked against it.)
    - In Supabase Auth settings:
      - Enable **email/password**, **magic link**, and **Google OAuth** (optional for now).
      - Require **email verification**.
@@ -98,7 +99,7 @@ Dealer-group focused sales log and acquisition-intelligence platform built with 
 ## Manual configuration you must do
 
 - **Supabase**
-  - Run `supabase/schema.sql` and `supabase/demo_seed.sql`.
+  - Run the files in `supabase/migrations/` in name order (see step 2 above).
   - Configure Auth (providers, email templates, redirect URLs).
   - Create at least one `profiles` row for a platform admin linked to an `auth.users` record.
   - When approving a dealer group request, manually:

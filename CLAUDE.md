@@ -35,6 +35,13 @@ Upstash Redis (rate limits), hosted on Vercel at https://www.dealeracq.com.
    3. Apply it with Supabase `apply_migration`.
    4. **Rename the file to the version Supabase recorded** (check `supabase_migrations.schema_migrations`).
    5. Re-run the permission suite and the security advisor.
+   6. **Update the recorded fingerprint:** run `supabase/tests/schema-fingerprint.sql` on production and paste the
+      numbers into `supabase/schema-fingerprint.json`. Then `npm run db:verify` (and `npm test`) must say MATCH everywhere.
+      A mismatch means the repo files and production have drifted: find it with `npm run db:verify -- --detail <kind>`.
+   - Never change the live schema by hand (dashboard or ad-hoc SQL) without a matching migration file.
+   - `supabase/migrations/` starts with one baseline (`20261130175428_baseline_production_schema.sql`, production as of
+     11/30). Older files are history only, in `supabase/migrations_archive/`. Production's own migration history table
+     still lists the 78 old versions; that's expected, since we apply with `apply_migration`, not `supabase db push`.
 4. **Permission suite:** `supabase/tests/permissions.sql`.
    - It runs 39 role checks with throwaway fixtures, all rolled back.
    - To test an unapplied migration, replace the `-- @@MIGRATION@@` line with `execute $mig$ ... $mig$;`.
@@ -50,9 +57,11 @@ Upstash Redis (rate limits), hosted on Vercel at https://www.dealeracq.com.
 7. **Test cross-feature side effects end to end before go-live.** For example, saving a deal moves the matching Acquire car to Pending Sale. A Phase 1 change once broke this silently.
 
 ## Gotchas learned the hard way
-- **The repo can't rebuild the DB.**
-  - Some tables were created by hand, and `supabase/schema.sql` is stale (marked DO NOT RUN).
-  - Inspect the live schema before writing SQL. Fixing this is a Phase 3 item.
+- **The repo can rebuild the DB (since 11/30), and `npm test` proves it.**
+  - `npm run db:verify` builds a scratch Postgres 17 (PGlite, pinned at 0.4.6 = Postgres 17.5 to match production 17.6;
+    newer PGlite versions are Postgres 18/19, so don't upgrade it casually) and compares fingerprints.
+  - The scratch DB only stubs the parts of Supabase our schema uses (roles, `auth.users`, `auth.uid()/role()/jwt()`).
+  - Still inspect the live schema before writing SQL.
 - **`deals` has no `updated_at` column.** Order by `created_at`.
 - **`profiles.user_id` is NOT NULL and must equal `id`** (CHECK constraint).
   - Profiles can only be created by the server (service role) or directly in the DB.
