@@ -103,11 +103,16 @@ there is a record.
   - Verified on www.dealeracq.com: generic auth errors; analytics only on marketing pages; all pages load.
   - Security advisor: GraphQL, `search_path` and `current_group_id` warnings gone. Remaining items are by design (server-only tables, helper functions that only reveal the caller's own access) or Batch 2 (leaked-password protection).
 
-### Batch 2: settings Dylan switches on (with step-by-step guidance)
-- [ ] 🔒 **Turn on leaked-password protection** in Supabase Auth (HaveIBeenPwned check).
-- [ ] 🔒 **Turn on email confirmation** in Supabase Auth (currently auto-confirm).
-- [ ] 🔒 **Delete the unused `IMPERSONATION_SECRET` env var from Vercel** (after Batch 1 is live).
-- [ ] 🔒 **Make `SUPABASE_SERVICE_ROLE_KEY` a "Sensitive" variable in Vercel.** Vercel flags it as a readable secret. Consider rotating it at the same time, and limit it to the Production target if previews don't need it.
+### Batch 2: settings Dylan switches on (✅ done 2026-11-30, except the last item)
+- [x] 🔒 **Leaked-password protection on** (HaveIBeenPwned). The advisor warning is gone. Also set: minimum password length 8 (matches the app), and "letters and digits" required for new passwords.
+- [x] 🔒 **Email confirmation on.** Auto-confirm is now off (verified via the public auth settings). All 28 existing users were already confirmed. "Secure password change" and "Require current password" stay off until Batch 3 handles them in the app.
+- [x] 🔒 **`IMPERSONATION_SECRET` deleted from Vercel.**
+- [x] 🔒 **Master key rotated and hidden.**
+  - A new Supabase secret key (`vercel_production_nov_2026`) is stored in Vercel as a **Secret** (Production + Preview), and the readable-secret flag is gone.
+  - Production redeployed (`dpl_E4nrGKd2MJfE6koCmuFGyo1VUho3`), and Admin → Users confirmed working.
+  - Local `.env.local` updated and verified.
+  - Old key deleted in Supabase.
+  - **Next rotation:** create a new key in Supabase → replace it in Vercel → redeploy → update `.env.local` → delete the old key.
 - [ ] 🔒 Confirm with Dylan: `kinseybailey13@gmail.com` (View Only, Jim Butler) is a known person.
 
 ### Batch 3: bigger features
