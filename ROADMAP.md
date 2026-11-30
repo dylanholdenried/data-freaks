@@ -169,9 +169,13 @@ there is a record.
 - [ ] 🧰 **Error alerts** (Sentry or similar), so problems are known before dealers report them.
 - [ ] 🧰 **A staging copy of the app** with its own database and fake data. Changes get tested there first.
 - [ ] 🧰 **Project files match the live database.** Export the live schema into the repo, and from then on make every database change through tracked migration files only (`supabase db push`).
-- [ ] 🧰 **Automated tests** for the core math (gross, pace, roll-ups, imports, Profit Center).
-- [ ] 🧰 **Automatic checks on every change** (GitHub Actions: type check, lint, tests, build).
-- [ ] 🧰 **Set up ESLint** (it has never been configured).
+- [x] 🧰 **Automated tests** for the core math (gross, pace, roll-ups, imports, Profit Center). Batch A, 11/30: Vitest, 66 tests in `lib/**/*.test.ts`, run with `npm test`.
+  - Covers: pace and working days (6 PM Central cutoff, overrides, past/future months); Profit Center totals, averages, lost gross, trade hold, price bands, finance books, filters; Acquire gross, all-in cost, 10% commission, redaction; vAuto CSV import and inventory math; deal-import CSV parse/validate; department roll-ups; truck class.
+  - The three old hand-run `verify-*.ts` scripts were turned into tests.
+- [x] 🧰 **Automatic checks on every change** (GitHub Actions: type check, lint, tests, build). `.github/workflows/checks.yml` runs on every push and pull request, with placeholder env values (never real secrets, never the production DB).
+- [x] 🧰 **Set up ESLint** (it has never been configured). `.eslintrc.json` uses `next/core-web-vitals`: 0 errors, 11 warnings. `next build` now also runs lint, so a lint *error* blocks a deploy.
+- [ ] 🚗 **Clean up the 11 React hook warnings** from ESLint (`react-hooks/exhaustive-deps` in Calendar, Cohort, Compare and the demo pages). These can occasionally show a stale number until the next refresh. Each fix changes page behavior slightly, so test each page.
+- [ ] 🚗 **Profit Center price bands drop sale prices with cents in the gaps** (found by the new tests). For example, $5,000.50 falls between the "$0–$5,000" and "$5,001–$10,000" bands and shows as "(No sale price)". Fix: compare against the next band's start instead of an inclusive whole-dollar max.
 - [ ] 🧰 **Set up Resend for activation emails:**
   - Create a Resend account and verify a sending domain.
   - Add `RESEND_API_KEY` and `EMAIL_FROM` (e.g. `DealerACQ <onboarding@dealeracq.com>`) to Vercel (Production + Preview) and `.env.local`.
@@ -212,7 +216,7 @@ there is a record.
 - [ ] 🚗 **Dealers upload their own data:** inventory exports and deal history, with guidance and validation.
 - [ ] 🚗 **Self-serve onboarding checklist:** stores → departments → salespeople → first upload → invite team.
 - [ ] 🚗 **The demo runs the real app on demo data** (replacing the separate demo copy).
-- [ ] 🚗 **Remove dead code** (`ArchivedSalesSections.tsx`) and stray files (`.DS_Store`), and add `tsconfig.tsbuildinfo` to `.gitignore`.
+- [ ] 🚗 **Remove dead code** (`ArchivedSalesSections.tsx`) and stray files (`.DS_Store`), and add `tsconfig.tsbuildinfo` to `.gitignore` (the `.gitignore` part was done in Phase 3 Batch A).
 
 ## Product: automate the data (vAuto + AutoMate first)
 

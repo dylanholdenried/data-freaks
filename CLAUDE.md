@@ -26,7 +26,8 @@ Upstash Redis (rate limits), hosted on Vercel at https://www.dealeracq.com.
 
 ## How we ship (follow this every time)
 1. **Make a new branch** per change (e.g. `security/...`, `fix/...`).
-2. **Verify locally:** `npx tsc --noEmit` and `npx next build` (a fresh build).
+2. **Verify locally:** `npm run typecheck`, `npm run lint` (0 errors), `npm test`, and `npx next build` (a fresh build).
+   GitHub Actions (`.github/workflows/checks.yml`) runs the same four on every push. Add tests next to new math (`lib/**/*.test.ts`).
    The CSP only applies in production mode, so test it with `next build && next start`.
 3. **Database changes:**
    1. Write a migration in `supabase/migrations/`.
