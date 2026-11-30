@@ -10,9 +10,7 @@ there is a record.
 
 ---
 
-## Phase 1: Security fixes (built and tested on branch `security/phase-1`, **not live yet**)
-
-Items are ticked once built and tested. "Go live" at the bottom tracks when they reach dealeracq.com.
+## Phase 1: Security fixes (✅ LIVE on dealeracq.com since 2026-11-30)
 
 - [x] 🔒 **1. Lock down the anonymous "pending sale" function.** `maybeNudgeAcquirePendingSale` now requires a signed-in, active, non-View-Only user with access to that store, who can see a matching deal. The actor comes from the session. Deal entry is unchanged.
 - [x] 🔒 **2. Admin hierarchy and account-takeover loophole.**
@@ -34,12 +32,17 @@ Items are ticked once built and tested. "Go live" at the bottom tracks when they
   - The database changes passed 22 tests on the live database inside a forced rollback (nothing saved).
   - **Found and fixed:** the live profile guard referenced a missing `is_impersonating` column, so every API profile update failed.
 - [x] 🧰 **Self-host the fonts.** Vercel builds started failing in Next's Google Fonts loader: Google's response to Vercel's build servers can't be parsed. That code is identical in 14.2.5 and 14.2.35, so production was only building from cache. The fonts now come from `lib/fonts` through `lib/da-fonts.ts` (same families and weights, no Google requests).
-- [ ] 🚀 **Go live** (Dylan approved 2026-11-30):
-  - merge `security/phase-1` into `main` (Vercel deploys);
-  - apply migration `20261130160905` to production;
-  - re-run the Supabase security advisor;
-  - smoke-test login with MFA, deal entry, and the admin users screens.
+- [x] 🚀 **Went live 2026-11-30.**
+  - Migration `20261130160905` applied and verified.
+  - `main` deployed (`dpl_C83KNMSgf2kDzBUvBp521ugMkk2e`, rollback candidate `dpl_GfFdrNHa4JVqjvWMAmXW1QWvw8SC`).
+  - Security advisor shows no new findings; all remaining ones are Phase 2 items.
+  - Open-redirect fix verified on www.dealeracq.com.
+- [ ] 🧰 **Dylan smoke test:**
+  - log in with MFA;
+  - enter one deal (checks the pending-sale fix);
+  - open Admin → Users.
 - [ ] 🧰 After go-live: upload one real vAuto export through Inventory Upload to confirm it on real data.
+- [ ] 🧰 Let Claude Code push to GitHub, or keep running the push commands by hand. The auto-mode safety check blocks `git push`.
 - [ ] 🧰 Small cleanup: `/app/*` pages log a harmless `Cannot read properties of null (reading 'id')` when a logged-out visitor is redirected (`user!.id` in page files). Add an early redirect.
 
 ---
