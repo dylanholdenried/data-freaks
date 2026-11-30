@@ -437,6 +437,26 @@ begin
   end;
   perform pg_temp.trusted();
 
+  -- W16 signed-in users hold no table-level rights beyond reading and writing rows
+  --     (no TRUNCATE, which would skip RLS; no TRIGGER, REFERENCES or MAINTAIN)
+  select count(*) into n
+    from pg_class c
+    join pg_namespace ns on ns.oid = c.relnamespace
+    cross join lateral aclexplode(c.relacl) a
+   where ns.nspname = 'public'
+     and a.grantee = 'authenticated'::regrole
+     and a.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN');
+  select count(*) into m
+    from pg_default_acl d
+    cross join lateral aclexplode(d.defaclacl) a
+   where d.defaclrole = 'postgres'::regrole
+     and d.defaclnamespace = 'public'::regnamespace
+     and d.defaclobjtype = 'r'
+     and a.grantee = 'authenticated'::regrole
+     and a.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN');
+  if n = 0 and m = 0 then pass := pass + 1; r := r || E'\nPASS W16 signed-in users cannot empty tables or add triggers';
+  else fail := fail + 1; r := r || E'\nFAIL W16 signed-in users hold ' || n || ' extra table rights (+' || m || ' for future tables)'; end if;
+
   -- ── PROFILES / ROLES ────────────────────────────────────────────────────────
   -- P01 nobody can create a profile through the API
   begin

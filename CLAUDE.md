@@ -43,7 +43,7 @@ Upstash Redis (rate limits), hosted on Vercel at https://www.dealeracq.com.
      11/30). Older files are history only, in `supabase/migrations_archive/`. Production's own migration history table
      still lists the 78 old versions; that's expected, since we apply with `apply_migration`, not `supabase db push`.
 4. **Permission suite:** `supabase/tests/permissions.sql`.
-   - It runs 39 role checks with throwaway fixtures, all rolled back.
+   - It runs 40 role checks with throwaway fixtures, all rolled back.
    - To test an unapplied migration, replace the `-- @@MIGRATION@@` line with `execute $mig$ ... $mig$;`.
    - Every line must say PASS.
 5. **Claude's `git push` is blocked by the auto-mode safety check.**
