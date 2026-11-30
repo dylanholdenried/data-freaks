@@ -25,7 +25,10 @@ function parseAuthUserIdFromNotes(notes: string | null | undefined): string | nu
   return match?.[1] ?? null;
 }
 
-/** Confirm Auth email when activating a signup so the user can sign in after provision. */
+/**
+ * Confirm Auth email when activating a signup so the user can sign in after provision.
+ * Also lifts any login ban left over from a previous "disable" (activation = active).
+ */
 async function confirmAuthEmailIfNeeded(
   supabase: Awaited<ReturnType<typeof requireAdminServiceClient>>,
   authUserId: string | null | undefined
@@ -33,6 +36,7 @@ async function confirmAuthEmailIfNeeded(
   if (!authUserId) return;
   const { error } = await supabase.auth.admin.updateUserById(authUserId, {
     email_confirm: true,
+    ban_duration: "none",
   });
   if (error) {
     throw new Error(`Could not confirm auth email: ${error.message}`);

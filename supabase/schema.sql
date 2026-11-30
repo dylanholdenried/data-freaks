@@ -1,5 +1,10 @@
--- Data Freaks Supabase schema
--- Run this in your Supabase SQL editor or as an initial migration.
+-- ⚠️  DO NOT RUN THIS FILE AGAINST THE LIVE DATABASE. ⚠️
+-- This is the original V1 schema (Data Freaks, March 2026). It is out of date and
+-- would undo later security fixes. Production has moved on through supabase/migrations
+-- and hand-made changes. A fresh schema export will replace this file (see ROADMAP.md,
+-- Phase 3: "Project files match the live database").
+--
+-- Data Freaks Supabase schema (historical reference only)
 
 -- ===========================
 -- ENUMS
@@ -597,14 +602,9 @@ before update on public.profiles
 for each row
 execute function public.profiles_protect_privileged_columns();
 
+-- profiles_insert_own removed (2026-11-30): it let any signed-in user create a profile
+-- with any role. Profiles are created only by the server (service_role).
 drop policy if exists "profiles_insert_own" on public.profiles;
-create policy "profiles_insert_own"
-on public.profiles
-for insert
-with check (
-  auth.uid() = user_id
-  or auth.uid() = id
-);
 
 drop policy if exists "profiles_platform_admin_all" on public.profiles;
 create policy "profiles_platform_admin_all"

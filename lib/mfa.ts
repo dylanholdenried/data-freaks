@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
-import { isOwnerAdmin } from "@/lib/roles";
+import { isPlatformStaff } from "@/lib/roles";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 export const MFA_PATH = "/mfa";
@@ -18,17 +18,22 @@ export async function getAuthenticatorLevel(supabase: SupabaseClient) {
   };
 }
 
+/**
+ * Platform staff (owner_admin and platform_admin) must use MFA (AAL2).
+ * Both roles can see every dealer group, so a password alone is not enough.
+ * (Name kept for existing call sites.)
+ */
 export async function ownerAdminNeedsMfa(
   supabase: SupabaseClient,
   role: string | null | undefined
 ): Promise<boolean> {
-  if (!isOwnerAdmin(role)) return false;
+  if (!isPlatformStaff(role)) return false;
   const { currentLevel } = await getAuthenticatorLevel(supabase);
   return currentLevel !== "aal2";
 }
 
 /**
- * Redirect owner_admin to /mfa until the session is AAL2 (password + TOTP).
+ * Redirect platform staff (owner_admin / platform_admin) to /mfa until the session is AAL2 (password + TOTP).
  * Other roles are unchanged. Call after getUser() in layouts / admin gates.
  */
 export async function redirectOwnerAdminIfMfaRequired(
@@ -54,7 +59,7 @@ export async function loadActiveProfileRole(
   return profile.role ?? null;
 }
 
-/** For /mfa: signed-in owner_admin who still needs enrollment or TOTP. */
+/** For /mfa: signed-in platform staff who still need enrollment or TOTP. */
 export async function requireOwnerAdminMfaPage(): Promise<{
   supabase: SupabaseClient;
   user: User;
@@ -70,7 +75,7 @@ export async function requireOwnerAdminMfaPage(): Promise<{
   }
 
   const role = await loadActiveProfileRole(supabase, user.id);
-  if (!isOwnerAdmin(role)) {
+  if (!isPlatformStaff(role)) {
     redirect("/app");
   }
 

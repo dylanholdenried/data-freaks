@@ -12,6 +12,7 @@ import {
   type AutoGroupUserRole,
 } from "@/lib/roles";
 import { generatePasswordSetupLink } from "@/lib/auth/password-setup-link";
+import { syncAuthLoginLock } from "@/lib/auth/account-lock";
 
 type AppRole = AutoGroupUserRole;
 type UserStatus = "invited" | "requested" | "active" | "disabled";
@@ -132,8 +133,7 @@ export async function updateAdminUser(formData: FormData) {
   const service = createSupabaseServiceClient();
 
   const id = String(formData.get("id") || "").trim();
-  const user_id = String(formData.get("user_id") || "").trim();
-  if (!id || !user_id) {
+  if (!id) {
     return { saved: false as const, error: "User id is required" };
   }
 
@@ -141,6 +141,9 @@ export async function updateAdminUser(formData: FormData) {
   if (!target) {
     return { saved: false as const, error: "User not found" };
   }
+  // Security: the auth account to change always comes from the database row,
+  // never from a form field (a forged user_id could retarget another account).
+  const user_id = target.user_id || target.id;
 
   const gate = canEditTarget(actorRole, target, actorId);
   if (!gate.ok) {
@@ -185,6 +188,11 @@ export async function updateAdminUser(formData: FormData) {
 
     if (profileError) {
       return { saved: false as const, error: `Update profile failed: ${profileError.message}` };
+    }
+
+    const lock = await syncAuthLoginLock(service, user_id, status);
+    if (!lock.ok) {
+      return { saved: false as const, error: `Saved, but login lock update failed: ${lock.error}` };
     }
 
     revalidateUserPaths(id, target.dealer_group_id);
@@ -246,6 +254,11 @@ export async function updateAdminUser(formData: FormData) {
 
   await syncUserStoreAccess(service, user_id, dealer_group_id, role, storeIds);
 
+  const lock = await syncAuthLoginLock(service, user_id, status);
+  if (!lock.ok) {
+    return { saved: false as const, error: `Saved, but login lock update failed: ${lock.error}` };
+  }
+
   revalidateUserPaths(id, dealer_group_id);
   if (previousGroupId && previousGroupId !== dealer_group_id) {
     revalidatePath(`/admin/groups/${previousGroupId}`);
@@ -282,7 +295,15 @@ export async function disableAdminUser(formData: FormData) {
     return { saved: false as const, error: `Disable user failed: ${error.message}` };
   }
 
+  // Block sign-in too (data access already ends via RLS once status is disabled).
+  const lock = await syncAuthLoginLock(service, target.user_id || target.id, "disabled");
   revalidateUserPaths(id, target.dealer_group_id);
+  if (!lock.ok) {
+    return {
+      saved: false as const,
+      error: `User disabled (no data access), but blocking sign-in failed: ${lock.error}`,
+    };
+  }
   return { saved: true as const, message: "User disabled" };
 }
 
@@ -347,6 +368,10 @@ export async function resendAdminUserInvite(formData: FormData) {
   // Keep them in invited until they complete set-password (unless already active)
   if (target.status === "disabled") {
     await service.from("profiles").update({ status: "invited" }).eq("id", id);
+    const lock = await syncAuthLoginLock(service, target.user_id || target.id, "invited");
+    if (!lock.ok) {
+      return { saved: false as const, error: `Invite sent, but unblocking sign-in failed: ${lock.error}` };
+    }
   }
 
   revalidateUserPaths(id, target.dealer_group_id);

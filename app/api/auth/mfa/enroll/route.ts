@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { clientIpFromRequest, rateLimit } from "@/lib/rate-limit";
-import { isOwnerAdmin } from "@/lib/roles";
+import { isPlatformStaff } from "@/lib/roles";
 import { loadActiveProfileRole } from "@/lib/mfa";
 import { createSupabaseRouteHandlerClient } from "@/lib/supabase/route-handler";
 
@@ -23,8 +23,8 @@ export async function POST(req: Request) {
   }
 
   const role = await loadActiveProfileRole(supabase, user.id);
-  if (!isOwnerAdmin(role)) {
-    return NextResponse.json({ error: "MFA setup is only required for the owner account." }, { status: 403 });
+  if (!isPlatformStaff(role)) {
+    return NextResponse.json({ error: "MFA setup is only required for platform admin accounts." }, { status: 403 });
   }
 
   const factors = await supabase.auth.mfa.listFactors();

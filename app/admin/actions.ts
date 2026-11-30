@@ -8,6 +8,7 @@ import { requireAdminServiceClient } from "@/app/admin/admin-data";
 import { sendInviteEmail, sendPasswordResetEmail } from "@/lib/email/resend";
 import { isPlatformStaff, isStoreScopedRole, type AutoGroupUserRole } from "@/lib/roles";
 import { generatePasswordSetupLink } from "@/lib/auth/password-setup-link";
+import { syncAuthLoginLock } from "@/lib/auth/account-lock";
 
 type PlanTier = "log" | "analyze";
 type AppRole = AutoGroupUserRole;
@@ -410,6 +411,11 @@ export async function createUserInGroup(formData: FormData) {
     if (profileError) {
       throw new Error(`Update profile failed: ${profileError.message}`);
     }
+
+    const lock = await syncAuthLoginLock(service, userId, effectiveStatus);
+    if (!lock.ok) {
+      throw new Error(`Login lock update failed: ${lock.error}`);
+    }
   } else {
     createdNewAccount = true;
     const password = randomBytes(24).toString("base64url");
@@ -516,7 +522,6 @@ export async function updateUserInGroup(formData: FormData) {
   const service = createSupabaseServiceClient();
 
   const id = String(formData.get("id") || "").trim();
-  const user_id = String(formData.get("user_id") || "").trim();
   const current_dealer_group_id = String(formData.get("current_dealer_group_id") || "").trim();
   const dealer_group_id = String(formData.get("dealer_group_id") || "").trim();
   const email = String(formData.get("email") || "").trim().toLowerCase();
@@ -530,8 +535,8 @@ export async function updateUserInGroup(formData: FormData) {
     .map((v) => String(v).trim())
     .filter(Boolean);
 
-  if (!id || !user_id || !current_dealer_group_id || !dealer_group_id || !email) {
-    throw new Error("User id, auth id, email, and group are required");
+  if (!id || !current_dealer_group_id || !dealer_group_id || !email) {
+    throw new Error("User id, email, and group are required");
   }
   if (role !== "group_admin" && role !== "store_admin" && role !== "store_viewer") {
     throw new Error("Invalid role");
@@ -547,7 +552,7 @@ export async function updateUserInGroup(formData: FormData) {
 
   const { data: existing } = await service
     .from("profiles")
-    .select("role, dealer_group_id")
+    .select("id, user_id, role, dealer_group_id")
     .eq("id", id)
     .eq("dealer_group_id", current_dealer_group_id)
     .maybeSingle();
@@ -558,6 +563,9 @@ export async function updateUserInGroup(formData: FormData) {
   if (isPlatformStaff(existing.role)) {
     throw new Error("Cannot edit platform admins from Auto Groups");
   }
+  // Security: the auth account to change always comes from the database row,
+  // never from a form field (a forged user_id could retarget another account).
+  const user_id: string = existing.user_id || existing.id;
 
   if (movingGroups) {
     const { data: targetGroup } = await service
@@ -599,6 +607,11 @@ export async function updateUserInGroup(formData: FormData) {
 
   // When moving groups, ignore store checkboxes from the old page (wrong store ids).
   await syncUserStoreAccess(service, user_id, dealer_group_id, role, movingGroups ? [] : storeIds);
+
+  const lock = await syncAuthLoginLock(service, user_id, status);
+  if (!lock.ok) {
+    throw new Error(`Saved, but login lock update failed: ${lock.error}`);
+  }
 
   revalidateGroup(current_dealer_group_id);
   revalidateUser(id);
@@ -674,7 +687,7 @@ export async function disableUserInGroup(formData: FormData) {
 
   const { data: existing } = await service
     .from("profiles")
-    .select("role")
+    .select("id, user_id, role")
     .eq("id", id)
     .eq("dealer_group_id", dealer_group_id)
     .maybeSingle();
@@ -694,6 +707,14 @@ export async function disableUserInGroup(formData: FormData) {
 
   if (error) {
     throw new Error(`Disable user failed: ${error.message}`);
+  }
+
+  // Block sign-in too (data access already ends via RLS once status is disabled).
+  const lock = await syncAuthLoginLock(service, existing.user_id || existing.id, "disabled");
+  if (!lock.ok) {
+    revalidateGroup(dealer_group_id);
+    revalidateUser(id);
+    throw new Error(`User disabled (no data access), but blocking sign-in failed: ${lock.error}`);
   }
 
   revalidateGroup(dealer_group_id);

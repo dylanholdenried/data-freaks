@@ -11,6 +11,30 @@ const OTP_TYPES = new Set<EmailOtpType>([
   "email_change",
 ]);
 
+const DEFAULT_NEXT = "/set-password";
+
+/**
+ * Only allow same-site paths for ?next=. Rejects protocol-relative ("//evil.com"),
+ * backslash ("/\evil.com"), control characters, and anything that resolves to
+ * another origin. Prevents open redirects to phishing pages after sign-in.
+ */
+function safeNextPath(raw: string | null, origin: string): string {
+  const value = (raw ?? "").trim();
+  if (!value) return DEFAULT_NEXT;
+  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
+    return DEFAULT_NEXT;
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f\\]/.test(value)) return DEFAULT_NEXT;
+  try {
+    const resolved = new URL(value, origin);
+    if (resolved.origin !== origin) return DEFAULT_NEXT;
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return DEFAULT_NEXT;
+  }
+}
+
 /**
  * Supabase Auth redirect target for invite / recovery / magic links.
  *
@@ -27,8 +51,7 @@ export async function GET(request: NextRequest) {
   const code = url.searchParams.get("code");
   const tokenHash = url.searchParams.get("token_hash");
   const typeRaw = url.searchParams.get("type") || "recovery";
-  const nextRaw = url.searchParams.get("next") || "/set-password";
-  const next = nextRaw.startsWith("/") ? nextRaw : "/set-password";
+  const next = safeNextPath(url.searchParams.get("next"), url.origin);
   const isSetPassword = next === "/set-password" || next.startsWith("/set-password?");
 
   const otpType = OTP_TYPES.has(typeRaw as EmailOtpType)

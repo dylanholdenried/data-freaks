@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
-import { assertNotImpersonating } from "@/lib/impersonation";
+import { assertNotImpersonating, isImpersonating } from "@/lib/impersonation";
 import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { assertStoreAccess } from "@/lib/store-access";
-import { canMutateAcquire } from "@/lib/roles";
+import { canMutateAcquire, canMutateAppData } from "@/lib/roles";
 import { computeIsIncoming } from "@/lib/acquire/incoming";
 import {
   ACQ_EXIT_STRATEGIES,
@@ -19,7 +19,7 @@ import {
   type AcqPurchaseStage,
   type AcqSourceType,
 } from "@/lib/acquire/types";
-import { nudgePurchasesToPendingSale } from "@/lib/acquire/pending-sale";
+import { findMatchingDeal, nudgePurchasesToPendingSale } from "@/lib/acquire/pending-sale";
 import {
   buildPriceHistoryEvents,
   type PriceHistoryEvent,
@@ -558,6 +558,17 @@ export async function updateAcquirePurchaseStage(
   }
 }
 
+/**
+ * After a Sales Registry deal is saved, move a matching active Acquire purchase to
+ * pending_sale. Called from the deal forms (client) and createDeal (server).
+ *
+ * Security: this is a public server-action endpoint, and the update itself needs the
+ * service-role client (dealer users cannot write acq_purchases). So before touching
+ * anything we require: a signed-in, active user who can edit app data, is not
+ * impersonating, has access to the store, and can see a matching deal in that store
+ * through their own RLS-scoped client. The actor is always taken from the session.
+ * `actorProfileId` from callers is ignored (kept in the type for compatibility).
+ */
 export async function maybeNudgeAcquirePendingSale(opts: {
   storeId: string;
   stockNumber?: string | null;
@@ -565,8 +576,37 @@ export async function maybeNudgeAcquirePendingSale(opts: {
   actorProfileId?: string | null;
 }): Promise<void> {
   try {
+    const storeId = String(opts?.storeId ?? "").trim();
+    const stockNumber = opts?.stockNumber ? String(opts.stockNumber) : null;
+    const vin = opts?.vin ? String(opts.vin) : null;
+    if (!storeId || (!stockNumber?.trim() && !vin?.trim())) return;
+    if (await isImpersonating()) return;
+
+    const supabase = createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("id, dealer_group_id, role, status")
+      .or(profileMatchAuthUserId(user.id))
+      .maybeSingle();
+    if (!profile || profile.status !== "active" || !canMutateAppData(profile.role)) return;
+    if (!(await assertStoreAccess(supabase, profile, storeId))) return;
+
+    // Only act when the caller can actually see a matching deal in this store.
+    const deal = await findMatchingDeal(supabase, { storeId, stockNumber, vin });
+    if (!deal) return;
+
     const service = createSupabaseServiceClient();
-    const n = await nudgePurchasesToPendingSale(service, opts);
+    const n = await nudgePurchasesToPendingSale(service, {
+      storeId,
+      stockNumber,
+      vin,
+      actorProfileId: profile.id,
+    });
     if (n > 0) revalidateAcquire();
   } catch (e) {
     console.error("maybeNudgeAcquirePendingSale", e);
