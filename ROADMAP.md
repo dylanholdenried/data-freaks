@@ -19,7 +19,7 @@ Items are ticked once built and tested. "Go live" at the bottom tracks when they
   - The user-edit forms use the user ID from the database, never the hidden form field.
   - Owner admin rows can't be changed through the app or API, only directly in the database.
   - Only owner admins (with MFA) can change platform admin accounts.
-  - Enforced in the app and in the database (migration `20261130120000`).
+  - Enforced in the app and in the database (migration `20261130160905`).
 - [x] 🔒 **3. Close the login-link open redirect.** `safeNextPath()` in `app/auth/callback/route.ts`. Tested: `//evil`, `/\evil`, `https://evil` and encoded variants all stay on-site.
 - [x] 🔒 **4. Remove the risky profile rules from the repo.**
   - The insert policy is dropped, and a database guard blocks any profile creation except by the server.
@@ -36,7 +36,7 @@ Items are ticked once built and tested. "Go live" at the bottom tracks when they
 - [x] 🧰 **Self-host the fonts.** Vercel builds started failing in Next's Google Fonts loader: Google's response to Vercel's build servers can't be parsed. That code is identical in 14.2.5 and 14.2.35, so production was only building from cache. The fonts now come from `lib/fonts` through `lib/da-fonts.ts` (same families and weights, no Google requests).
 - [ ] 🚀 **Go live** (Dylan approved 2026-11-30):
   - merge `security/phase-1` into `main` (Vercel deploys);
-  - apply migration `20261130120000` to production;
+  - apply migration `20261130160905` to production;
   - re-run the Supabase security advisor;
   - smoke-test login with MFA, deal entry, and the admin users screens.
 - [ ] 🧰 After go-live: upload one real vAuto export through Inventory Upload to confirm it on real data.
