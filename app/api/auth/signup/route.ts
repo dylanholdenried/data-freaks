@@ -49,7 +49,15 @@ export async function POST(req: Request) {
     });
 
     if (createError) {
-      return NextResponse.json({ error: createError.message }, { status: 400 });
+      // Generic on purpose: never confirm whether an email already has an account.
+      console.warn("POST /api/auth/signup createUser failed", createError.status, createError.code);
+      return NextResponse.json(
+        {
+          error:
+            "We couldn't submit this request. If you already have a DealerACQ account, sign in or reset your password instead.",
+        },
+        { status: 400 }
+      );
     }
 
     const user = createData.user;
@@ -75,7 +83,7 @@ export async function POST(req: Request) {
       // Roll back orphaned auth user so retry can succeed
       await supabase.auth.admin.deleteUser(user.id).catch(() => undefined);
       return NextResponse.json(
-        { error: `Profile insert failed: ${profileError.message}` },
+        { error: "We couldn't submit this request. Please try again." },
         { status: 500 }
       );
     }
@@ -107,7 +115,7 @@ export async function POST(req: Request) {
       await supabase.from("profiles").delete().eq("user_id", user.id);
       await supabase.auth.admin.deleteUser(user.id).catch(() => undefined);
       return NextResponse.json(
-        { error: `Request insert failed: ${requestError.message}` },
+        { error: "We couldn't submit this request. Please try again." },
         { status: 500 }
       );
     }

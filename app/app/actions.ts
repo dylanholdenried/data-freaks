@@ -6,12 +6,12 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { assertStoreAccess } from "@/lib/store-access";
-import { assertCanMutateAppData, clearImpersonationCookie } from "@/lib/impersonation";
+import { assertCanMutateAppData, clearLegacyImpersonationCookie } from "@/lib/view-only";
 import { isPlatformStaff } from "@/lib/roles";
 
 export async function signOut() {
   const supabase = createSupabaseServerClient();
-  await clearImpersonationCookie();
+  await clearLegacyImpersonationCookie();
   await supabase.auth.signOut();
   redirect("/");
 }
@@ -26,6 +26,7 @@ export async function createStore(formData: FormData) {
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, dealer_group_id, role")
+    .eq("status", "active")
     .or(profileMatchAuthUserId(user.id))
     .maybeSingle();
 
@@ -57,6 +58,7 @@ export async function createSalesperson(formData: FormData) {
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, dealer_group_id, role")
+    .eq("status", "active")
     .or(profileMatchAuthUserId(user.id))
     .maybeSingle();
 
@@ -85,6 +87,7 @@ export async function createSource(formData: FormData) {
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, dealer_group_id, role")
+    .eq("status", "active")
     .or(profileMatchAuthUserId(user.id))
     .maybeSingle();
 
@@ -138,6 +141,7 @@ export async function toggleCalendarDay(storeId: string, date: string, isWorking
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, dealer_group_id, role")
+    .eq("status", "active")
     .or(profileMatchAuthUserId(user.id))
     .maybeSingle();
 
@@ -189,6 +193,7 @@ export async function createDeal(formData: FormData) {
   const { data: profile } = await supabase
     .from("profiles")
     .select("id,dealer_group_id,role")
+    .eq("status", "active")
     .or(profileMatchAuthUserId(user.id))
     .maybeSingle();
 

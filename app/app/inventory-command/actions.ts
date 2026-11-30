@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
-import { assertNotImpersonating } from "@/lib/impersonation";
 import { getEffectiveEntitlements } from "@/lib/entitlements";
 import { canAccessInventoryCommand } from "@/lib/plan-access";
 import { getAccessibleStores } from "@/lib/store-access";
@@ -66,7 +65,6 @@ export async function setInventoryAcqSourceAction(input: {
   source: string | null;
 }): Promise<{ ok: true; updated: number } | Fail> {
   try {
-    await assertNotImpersonating();
     const ctx = await requireReader(input.storeId);
     if (!ctx.ok) return ctx;
     if (!isPlatformStaff(ctx.profile.role)) {
@@ -166,7 +164,6 @@ export async function setWriteDownBbManualAction(input: {
   enteredOn?: string;
 }): Promise<{ ok: true } | Fail> {
   try {
-    await assertNotImpersonating();
     const ctx = await requireReader(input.storeId);
     if (!ctx.ok) return ctx;
 

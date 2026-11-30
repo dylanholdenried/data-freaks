@@ -7,7 +7,7 @@ import {
   isFiDepartment,
   type CalendarDay,
 } from "@/lib/dashboard/pace";
-import { isAppViewOnly } from "@/lib/impersonation";
+import { isAppViewOnly } from "@/lib/view-only";
 import { departmentsVisibleForPeriod } from "@/lib/departments/rollup";
 import SelectAutoGroupEmptyState from "../SelectAutoGroupEmptyState";
 import CalendarClient from "./CalendarClient";

@@ -138,7 +138,8 @@ export async function POST(req: Request) {
       .maybeSingle();
 
     if (profileError) {
-      return NextResponse.json({ error: profileError.message }, { status: 500 });
+      console.error("set-password profile lookup", profileError);
+      return NextResponse.json({ error: "Could not update password. Please try again." }, { status: 500 });
     }
     if (!profile) {
       return NextResponse.json({ error: "Profile not found" }, { status: 404 });
@@ -152,7 +153,8 @@ export async function POST(req: Request) {
         .eq("status", "invited");
 
       if (activateError) {
-        return NextResponse.json({ error: activateError.message }, { status: 500 });
+        console.error("set-password activate", activateError);
+        return NextResponse.json({ error: "Password saved, but your account could not be activated. Contact your admin." }, { status: 500 });
       }
     } else if (profile.status === "disabled") {
       return NextResponse.json(
@@ -167,10 +169,6 @@ export async function POST(req: Request) {
     if (err?.name === "ZodError") {
       return NextResponse.json({ error: "Invalid email or password." }, { status: 400 });
     }
-    const message =
-      err?.message === "fetch failed"
-        ? "Could not reach the server. Try again."
-        : err?.message ?? "Could not update password.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Could not update password. Please try again." }, { status: 500 });
   }
 }

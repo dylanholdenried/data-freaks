@@ -47,7 +47,10 @@ export async function POST(req: Request) {
           { status: 503 }
         );
       }
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      // One generic message for every sign-in failure (wrong password, unknown email,
+      // unconfirmed email...) so the response never reveals whether an account exists.
+      console.warn("POST /api/auth/login rejected", error.status, error.code);
+      return NextResponse.json({ error: "Incorrect email or password." }, { status: 400 });
     }
 
     const {
@@ -60,13 +63,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, next });
   } catch (err: any) {
     console.error("POST /api/auth/login", err);
-    const message =
-      typeof err?.message === "string" && err.message.includes("Missing NEXT_PUBLIC")
-        ? err.message
-        : err?.message === "fetch failed" || err?.cause?.code === "ECONNREFUSED"
-          ? "Could not reach Supabase. Check NEXT_PUBLIC_SUPABASE_URL in .env.local and your network."
-          : err?.message ?? "Login failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (err instanceof z.ZodError) {
+      return NextResponse.json({ error: "Incorrect email or password." }, { status: 400 });
+    }
+    // Details stay in the server log; the browser gets a generic message.
+    return NextResponse.json({ error: "Sign-in failed. Please try again." }, { status: 500 });
   }
 }
 

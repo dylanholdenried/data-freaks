@@ -4,7 +4,7 @@ import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { getAccessibleStores } from "@/lib/store-access";
-import { isAppViewOnly } from "@/lib/impersonation";
+import { isAppViewOnly } from "@/lib/view-only";
 import { isStoreViewer } from "@/lib/roles";
 import DealsClient from "./DealsClient";
 import SelectAutoGroupEmptyState from "../SelectAutoGroupEmptyState";

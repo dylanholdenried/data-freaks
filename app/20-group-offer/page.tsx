@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { archivo, ibmPlexMono, inter } from "@/lib/da-fonts";
+import GoogleAnalytics from "@/components/analytics/GoogleAnalytics";
 import { AppTour } from "./components/AppTour";
 import { BottomCta } from "./components/BottomCta";
 import { Faq } from "./components/Faq";
@@ -23,6 +24,7 @@ export default function TwentyGroupOfferPage() {
       <Thesis />
       <Faq />
       <BottomCta />
+      <GoogleAnalytics />
     </div>
   );
 }

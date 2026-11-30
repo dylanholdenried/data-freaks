@@ -82,6 +82,7 @@ export async function loadTradesRange(opts: {
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, dealer_group_id, role")
+    .eq("status", "active")
     .or(profileMatchAuthUserId(user.id))
     .maybeSingle();
 

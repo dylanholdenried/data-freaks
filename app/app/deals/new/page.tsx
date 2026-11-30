@@ -2,7 +2,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { getAccessibleStores } from "@/lib/store-access";
-import { isAppViewOnly } from "@/lib/impersonation";
+import { isAppViewOnly } from "@/lib/view-only";
 import { redirect } from "next/navigation";
 import NewDealForm from "./NewDealForm";
 import SelectAutoGroupEmptyState from "../../SelectAutoGroupEmptyState";

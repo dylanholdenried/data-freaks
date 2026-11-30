@@ -90,7 +90,7 @@ export default function LoginPage() {
         throw new Error("Failed to send magic link");
       }
 
-      alert("Magic link sent. Check your email.");
+      alert("If that email has a DealerACQ account, a sign-in link is on its way. Check your inbox.");
     } catch (err: any) {
       console.error(err);
       setError(err.message ?? "Something went wrong.");

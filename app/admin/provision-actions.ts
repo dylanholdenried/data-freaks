@@ -602,17 +602,27 @@ export async function approveJoinExistingRequest(formData: FormData): Promise<{
 
   const authUserId = profile.user_id || profile.id;
 
+  // 1) Attach to the group first (status unchanged, so no access yet). The database only
+  //    allows store grants inside the user's own group, so this must happen before step 2.
+  const { error: groupAttachError } = await supabase
+    .from("profiles")
+    .update({ role, dealer_group_id: dealerGroupId })
+    .eq("id", profile.id);
+  if (groupAttachError) {
+    return { saved: false, error: `Update profile failed: ${groupAttachError.message}` };
+  }
+
+  // 2) Store access (validated against the group).
   try {
     await syncJoinStoreAccess(supabase, authUserId, dealerGroupId, role, storeIds);
   } catch (err: any) {
     return { saved: false, error: err?.message || "Could not assign store access" };
   }
 
+  // 3) Activate.
   const { error: profileUpdateError } = await supabase
     .from("profiles")
     .update({
-      role,
-      dealer_group_id: dealerGroupId,
       status: "active",
       onboarding_welcome_seen_at: null,
       onboarding_checklist: {},

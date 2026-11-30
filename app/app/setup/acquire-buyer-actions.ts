@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
-import { isAppViewOnly } from "@/lib/impersonation";
+import { isAppViewOnly } from "@/lib/view-only";
 
 export type AcqBuyerResult =
   | { ok: true; buyer: { id: string; name: string; active: boolean } }
@@ -23,6 +23,7 @@ export async function createAcquireBuyer(name: string): Promise<AcqBuyerResult> 
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, dealer_group_id, role")
+    .eq("status", "active")
     .or(profileMatchAuthUserId(user.id))
     .maybeSingle();
 
@@ -68,6 +69,7 @@ export async function toggleAcquireBuyer(
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, dealer_group_id, role")
+    .eq("status", "active")
     .or(profileMatchAuthUserId(user.id))
     .maybeSingle();
 
@@ -76,12 +78,19 @@ export async function toggleAcquireBuyer(
     return { ok: false, error: "View only — changes are not allowed." };
   }
 
-  const { error } = await supabase
+  const dealerGroupId = await getEffectiveDealerGroupId(profile);
+  if (!dealerGroupId) return { ok: false, error: "No auto group selected." };
+
+  // Scoped to the caller's group as well as RLS (defense in depth).
+  const { data: updated, error } = await supabase
     .from("acq_buyers")
     .update({ active: !currentlyActive, updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("dealer_group_id", dealerGroupId)
+    .select("id");
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: "Could not update this buyer." };
+  if (!updated?.length) return { ok: false, error: "Buyer not found or not allowed." };
 
   revalidatePath("/app/setup");
   revalidatePath("/app/acquire/purchases");

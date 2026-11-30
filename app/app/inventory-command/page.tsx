@@ -6,7 +6,7 @@ import {
 import { getEffectiveEntitlements } from "@/lib/entitlements";
 import { getAccessibleStores } from "@/lib/store-access";
 import { canAccessInventoryCommand } from "@/lib/plan-access";
-import { isAppViewOnly } from "@/lib/impersonation";
+import { isAppViewOnly } from "@/lib/view-only";
 import { isPlatformStaff, isStoreViewer } from "@/lib/roles";
 import { redirect } from "next/navigation";
 import type {

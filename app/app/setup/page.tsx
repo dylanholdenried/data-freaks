@@ -4,7 +4,7 @@ import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { getAccessibleStores } from "@/lib/store-access";
 import { getCentralTimeParts } from "@/lib/dashboard/pace";
 import { isPlatformStaff, isStoreViewer } from "@/lib/roles";
-import { isAppViewOnly } from "@/lib/impersonation";
+import { isAppViewOnly } from "@/lib/view-only";
 import { redirect } from "next/navigation";
 import SetupClient from "./SetupClient";
 import SelectAutoGroupEmptyState from "../SelectAutoGroupEmptyState";

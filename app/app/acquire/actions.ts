@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
-import { assertNotImpersonating, isImpersonating } from "@/lib/impersonation";
 import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { assertStoreAccess } from "@/lib/store-access";
 import { canMutateAcquire, canMutateAppData } from "@/lib/roles";
@@ -90,7 +89,6 @@ type AcquireMutatorOk = {
 };
 
 async function requireAcquireMutator(): Promise<AcquireMutatorOk | { ok: false; error: string }> {
-  await assertNotImpersonating();
   const supabase = createSupabaseServerClient();
   const {
     data: { user },
@@ -564,8 +562,8 @@ export async function updateAcquirePurchaseStage(
  *
  * Security: this is a public server-action endpoint, and the update itself needs the
  * service-role client (dealer users cannot write acq_purchases). So before touching
- * anything we require: a signed-in, active user who can edit app data, is not
- * impersonating, has access to the store, and can see a matching deal in that store
+ * anything we require: a signed-in, active user who can edit app data,
+ * has access to the store, and can see a matching deal in that store
  * through their own RLS-scoped client. The actor is always taken from the session.
  * `actorProfileId` from callers is ignored (kept in the type for compatibility).
  */
@@ -580,7 +578,6 @@ export async function maybeNudgeAcquirePendingSale(opts: {
     const stockNumber = opts?.stockNumber ? String(opts.stockNumber) : null;
     const vin = opts?.vin ? String(opts.vin) : null;
     if (!storeId || (!stockNumber?.trim() && !vin?.trim())) return;
-    if (await isImpersonating()) return;
 
     const supabase = createSupabaseServerClient();
     const {

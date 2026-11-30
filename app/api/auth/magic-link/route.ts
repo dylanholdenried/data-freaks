@@ -25,6 +25,8 @@ export async function POST(req: Request) {
     const { error } = await supabase.auth.signInWithOtp({
       email: parsed.email,
       options: {
+        // Magic links are for existing accounts only; never create a user here.
+        shouldCreateUser: false,
         emailRedirectTo: process.env.NEXT_PUBLIC_SITE_URL
           ? `${process.env.NEXT_PUBLIC_SITE_URL}/app`
           : undefined
@@ -32,17 +34,17 @@ export async function POST(req: Request) {
     });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      // Same response whether or not the account exists (no account enumeration).
+      console.warn("POST /api/auth/magic-link not sent", error.status, error.code);
     }
 
     return NextResponse.json({ ok: true });
   } catch (err: any) {
     console.error("POST /api/auth/magic-link", err);
-    const message =
-      typeof err?.message === "string" && err?.message.includes("Missing NEXT_PUBLIC")
-        ? err.message
-        : err?.message ?? "Invalid request";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (err instanceof z.ZodError) {
+      return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
+    }
+    return NextResponse.json({ error: "Could not send the sign-in link. Please try again." }, { status: 500 });
   }
 }
 

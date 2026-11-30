@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import { assertStoreAccess } from "@/lib/store-access";
-import { isAppViewOnly } from "@/lib/impersonation";
+import { isAppViewOnly } from "@/lib/view-only";
 import { isPlatformStaff } from "@/lib/roles";
 import {
   DEPARTMENT_NAME_MAX,
@@ -69,6 +69,7 @@ async function requireDepartmentManager(storeId: string): Promise<Ctx | { error:
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, dealer_group_id, role")
+    .eq("status", "active")
     .or(profileMatchAuthUserId(user.id))
     .maybeSingle();
 

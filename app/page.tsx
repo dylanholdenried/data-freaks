@@ -1,5 +1,6 @@
 import { archivo, ibmPlexMono, inter } from "@/lib/da-fonts";
 import DealerAcqLogo from "@/components/brand/DealerAcqLogo";
+import GoogleAnalytics from "@/components/analytics/GoogleAnalytics";
 
 const TICKER_ITEMS = [
   { label: "2021 SILVERADO 1500 LT · ", amount: "+$4,850", days: " · 21 DAYS", up: true },
@@ -249,6 +250,7 @@ export default function LandingPage() {
           <span>BUY THE RIGHT CARS. PROVE IT WITH DATA.</span>
         </div>
       </footer>
+      <GoogleAnalytics />
     </div>
   );
 }

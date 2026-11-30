@@ -8,7 +8,7 @@ import { getEffectiveEntitlements } from "@/lib/entitlements";
 import { getAccessibleStores } from "@/lib/store-access";
 import { canAccessPricingDiscipline } from "@/lib/plan-access";
 import { isPlatformStaff, isStoreViewer } from "@/lib/roles";
-import { isAppViewOnly } from "@/lib/impersonation";
+import { isAppViewOnly } from "@/lib/view-only";
 import {
   ACTIVE_DATE_PRESETS,
   resolveDateRange,

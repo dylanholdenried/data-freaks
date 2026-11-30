@@ -5,7 +5,6 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import { assertStoreAccess } from "@/lib/store-access";
-import { assertNotImpersonating } from "@/lib/impersonation";
 import { canMutateAppData } from "@/lib/roles";
 import { isPreOwnedDepartment } from "@/lib/buy-box/sale-books";
 
@@ -40,15 +39,6 @@ export async function updateDealSaleBooks(
 
   if (!user) {
     return { ok: false, error: "You must be signed in." };
-  }
-
-  try {
-    await assertNotImpersonating();
-  } catch {
-    return {
-      ok: false,
-      error: "View only access — changes are not allowed while viewing as another user",
-    };
   }
 
   const { data: profile } = await supabase

@@ -4,7 +4,7 @@ import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { getAccessibleStores } from "@/lib/store-access";
 import { getCentralTimeParts } from "@/lib/dashboard/pace";
-import { isAppViewOnly } from "@/lib/impersonation";
+import { isAppViewOnly } from "@/lib/view-only";
 import { departmentsVisibleForPeriod } from "@/lib/departments/rollup";
 import DashboardClient from "./DashboardClient";
 import SelectAutoGroupEmptyState from "../SelectAutoGroupEmptyState";

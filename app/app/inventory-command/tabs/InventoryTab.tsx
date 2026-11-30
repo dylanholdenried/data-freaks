@@ -98,8 +98,13 @@ function avgOf(nums: Array<number | null | undefined>): number | null {
 
 function csvCell(v: unknown): string {
   if (v == null) return "";
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  // Numbers (including negatives like -1200) are safe as-is.
+  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
+  let s = String(v);
+  // Formula-injection guard: text starting with = + - @ (or tab/CR) would run as a
+  // formula when the file is opened in Excel/Sheets. Prefix with ' so it stays text.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 function Pill({

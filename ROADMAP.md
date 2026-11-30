@@ -49,34 +49,68 @@ there is a record.
 
 ## Phase 2: Security, before the first paying customer
 
-- [ ] 🔒 **"View as user" truly read-only.** Rebuild impersonation so it never logs in as the user for real. It should be view-only, time-limited, and logged every time (logged *before* access, failing closed).
-- [ ] 🔒 **Verify email ownership on sign-up.** Send a real verification link, and block approval until the email is confirmed. Never auto-confirm self-signups.
-- [ ] 🔒 **Admin invites of an existing unconfirmed account.** Reset or recreate the account instead of reusing a password someone else set.
-- [ ] 🔒 **Working rate limits on Vercel** (Upstash/Vercel KV or Vercel firewall rules) for login, magic link, sign-up, set-password and MFA. Use Vercel's real client IP header.
-- [ ] 🔒 **Google Analytics on marketing pages only.** Remove it from `/login`, `/set-password`, `/auth/*`, `/mfa`, `/app/*` and `/admin/*`, and remove the hard-coded default ID.
-- [ ] 🔒 **View Only users must not edit Black Book values** (`inv_write_down_bb_manual` policy → `can_mutate_store`).
-- [ ] 🔒 **Acquire buyer list.** Only group admins (and owner admins with MFA) can manage it, not store admins.
-- [ ] 🔒 **Records can't link to another group's data.** A database check that a deal's department, source and salespeople belong to the same store. Add store scoping to the `createDeal` and `toggleAcquireBuyer` writes.
-- [ ] 🔒 **Suspended or canceled groups and stores lose access** (`accessible_store_ids()` checks status).
-- [ ] 🔒 **Store access grants must stay inside the user's own group** (database check on `user_store_access`).
-- [ ] 🔒 **Only platform staff can add to the global vehicle catalog** (`ensure_vehicle_model`).
-- [ ] 🔒 **Deal "created by" history can't be faked** (`log_deal_created` uses the session user).
-- [ ] 🔒 **Tighten `dealer_group_requests` inserts** (no naming arbitrary group IDs).
-- [ ] 🔒 **Every action checks the user is active** (shared `requireActiveProfile()` helper).
-- [ ] 🔒 **Changing a password requires the reset link or re-login**, not just being logged in.
-- [ ] 🔒 **Generic error messages.** Don't reveal whether an account exists, and don't echo database errors.
+**Decisions (2026-11-30):**
+- Remove "view as user" instead of rebuilding it, and prove permissions with an automated test suite.
+- Canceled or deactivated groups and stores **lose access immediately**.
+- Rate limits use **Upstash via the Vercel Marketplace**.
+- Ship in **3 batches**, each tested and approved before going live.
+
+### Batch 1: database and code fixes (built and tested on branch `security/phase-2-batch-1`, **not live yet**)
+
+**Test results:**
+- Permission suite before Batch 1: 28 pass, 11 fail (the gaps below).
+- After Batch 1: **41/41 pass**, including real-user checks (a Jim Butler View Only user and a group admin keep the same stores).
+
+**Items:**
+- [x] 🔒 **"View as user" (impersonation) removed.**
+  - `lib/impersonation.ts`, `app/admin/impersonation-actions.ts` and the banner are deleted. `lib/view-only.ts` keeps the View Only checks.
+  - A leftover cookie is cleared on sign-out.
+  - The `IMPERSONATION_SECRET` env var is no longer used (remove it from Vercel in Batch 2).
+- [x] 🧰 **Permission test suite** (`supabase/tests/permissions.sql`), with 39 checks plus 2 real-data checks.
+  - It builds throwaway groups, stores, users and deals.
+  - It simulates every role, plus canceled stores, disabled groups and disabled users.
+  - Everything rolls back.
+  - Re-run it after every security change.
+- [x] 🔒 **Canceled or deactivated groups and stores lose access immediately.** `accessible_store_ids()` requires an active store, `billing_status` ≠ canceled, an active group, and a status other than rejected or disabled. "pending" is kept, because Jim Butler shows as pending.
+- [x] 🔒 **View Only users can't edit Black Book values** (policy → `can_mutate_store`).
+- [x] 🔒 **Acquire buyer list.** Only group admins can manage it, plus platform staff through their own policy.
+- [x] 🔒 **Records can't link to another store's data.** Triggers check a deal's department and F&I manager and the deal's salespeople. `toggleAcquireBuyer` is scoped to the group. (Deals have no acquisition-source foreign key.)
+- [x] 🔒 **Store access grants stay inside the user's own group** (trigger). The join-request approval order was changed so the group is set before access is granted.
+- [x] 🔒 **Vehicle catalog.** `ensure_vehicle_model` now requires an active group or store admin, or platform staff, and blocks View Only users. (Changed from "platform staff only", which would have broken deal entry.)
+- [x] 🔒 **Deal "created by" can't be faked.** A trigger sets `entered_by` from the session, and `log_deal_created` prefers `auth.uid()`.
+- [x] 🔒 **`dealer_group_requests`.** It was already closed to API users (no policies, so only the server can write). Verified by test W12.
+- [x] 🔒 **Inactive users are refused by actions.** Profile lookups in the app actions, Profit Center, Trades, Acquire-buyer and department actions now require `status = 'active'`. RLS also requires it.
+- [x] 🔒 **Google Analytics on marketing pages only** (`/`, `/20-group-offer`, `/demo`). The hard-coded ID is removed, and the URL sent to Google has its query string stripped.
+- [x] 🔒 **Generic error messages.**
+  - Login, magic link, sign-up and set-password no longer reveal whether an account exists or show database errors.
+  - Magic links never create users (`shouldCreateUser: false`).
+- [x] 🔒 **Exported CSVs are safe from formula injection** (Inventory tab export).
+- [x] 🔒 **Database hygiene:**
+  - `search_path` set on `list_price_enforced_from`;
+  - unused `current_group_id()` dropped;
+  - unused `pg_graphql` dropped;
+  - default `EXECUTE` revoked from PUBLIC and anon.
+- [x] 🔒 **Future tables get no default access for `authenticated`.** New migrations must grant explicitly.
+- [x] 🔒 **Profiles: `user_id` NOT NULL, with a CHECK that `user_id = id`,** so the legacy `OR id = auth.uid()` matching is now exactly equivalent. Rewriting every helper isn't needed.
+- [ ] 🚀 **Go live** after Dylan approves: apply migration `20261130200000`, merge, deploy, re-run the permission suite and the security advisor.
+
+### Batch 2: settings Dylan switches on (with step-by-step guidance)
 - [ ] 🔒 **Turn on leaked-password protection** in Supabase Auth (HaveIBeenPwned check).
 - [ ] 🔒 **Turn on email confirmation** in Supabase Auth (currently auto-confirm).
-- [ ] 🔒 **Add a Content Security Policy** and `frame-ancestors 'none'`, and add HSTS preload.
-- [ ] 🔒 **Exported CSVs are safe from formula injection** (neutralize leading `= + - @`).
-- [ ] 🔒 **Database hygiene from the Supabase advisor:**
-  - set `search_path` on `list_price_enforced_from`;
-  - remove the legacy `current_group_id()` function if it's unused;
-  - review GraphQL exposure (turn off `pg_graphql` if it's not used);
-  - revoke `EXECUTE` from `PUBLIC` by default on new functions.
-- [ ] 🔒 **Stop granting full table access to `authenticated` by default** on future tables.
-- [ ] 🔒 **Remove the legacy `OR id = auth.uid()` profile matching** once all profiles have `user_id` (make `user_id` NOT NULL).
+- [ ] 🔒 **Delete the unused `IMPERSONATION_SECRET` env var from Vercel** (after Batch 1 is live).
+- [ ] 🔒 **Make `SUPABASE_SERVICE_ROLE_KEY` a "Sensitive" variable in Vercel.** Vercel flags it as a readable secret. Consider rotating it at the same time, and limit it to the Production target if previews don't need it.
 - [ ] 🔒 Confirm with Dylan: `kinseybailey13@gmail.com` (View Only, Jim Butler) is a known person.
+
+### Batch 3: bigger features
+- [ ] 🔒 **Verify email ownership on sign-up.** Send a real verification link, and block approval until the email is confirmed. Never auto-confirm self-signups.
+- [ ] 🔒 **Admin invites of an existing unconfirmed account.** Reset or recreate the account instead of reusing a password someone else set.
+- [ ] 🔒 **Working rate limits with Upstash** for login, magic link, sign-up, set-password and MFA: per account and per IP, using Vercel's real client IP header. Dylan adds Upstash from the Vercel Marketplace.
+- [ ] 🔒 **Changing a password requires the reset link or re-login**, not just being logged in.
+- [ ] 🔒 **Add a Content Security Policy** and `frame-ancestors 'none'`, and add HSTS preload. (Easier now that fonts are self-hosted.)
+
+### Found along the way
+- [ ] 🚗 **"Site SRP" is never filled on vAuto uploads** (0% on both 11/28 and 11/30, before and after the library upgrade). The parser likely doesn't recognize the column name in Jim Butler's export. Check it against a real file.
+- [ ] 🧰 **Confirm Resend actually sends.** `RESEND_API_KEY` and `EMAIL_FROM` are set in Vercel. Send one test invite, then tick the Phase 3 Resend item.
 
 ---
 

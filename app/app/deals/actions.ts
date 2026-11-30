@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import { assertStoreAccess } from "@/lib/store-access";
-import { assertNotImpersonating } from "@/lib/impersonation";
 import { canReopenDeal, isPlatformStaff } from "@/lib/roles";
 import {
   classifyStockMatches,
@@ -34,12 +33,6 @@ export async function reopenDeal(
 
   if (!user) {
     return { ok: false, error: "You must be signed in to reopen a deal." };
-  }
-
-  try {
-    await assertNotImpersonating();
-  } catch {
-    return { ok: false, error: "View only access — changes are not allowed while viewing as another user" };
   }
 
   const { data: profile } = await supabase
@@ -155,12 +148,6 @@ export async function setDealListPriceOverride(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "You must be signed in." };
-
-  try {
-    await assertNotImpersonating();
-  } catch {
-    return { ok: false, error: "Changes are not allowed while viewing as another user." };
-  }
 
   const { data: profile } = await supabase
     .from("profiles")
