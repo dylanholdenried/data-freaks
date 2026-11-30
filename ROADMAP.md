@@ -169,6 +169,7 @@ there is a record.
 - [ ] 🧰 **Error alerts** (Sentry or similar), so problems are known before dealers report them.
 - [ ] 🧰 **A staging copy of the app** with its own database and fake data. Changes get tested there first.
 - [ ] 🧰 **Project files match the live database.** Export the live schema into the repo, and from then on make every database change through tracked migration files only (`supabase db push`).
+- **Batch A (ESLint, tests, GitHub checks) is live and verified, 11/30.** The Vercel production deploy is READY; the first GitHub "Checks" run passed all four steps (type check, lint, tests, build); live pages and security headers are OK.
 - [x] 🧰 **Automated tests** for the core math (gross, pace, roll-ups, imports, Profit Center). Batch A, 11/30: Vitest, 66 tests in `lib/**/*.test.ts`, run with `npm test`.
   - Covers: pace and working days (6 PM Central cutoff, overrides, past/future months); Profit Center totals, averages, lost gross, trade hold, price bands, finance books, filters; Acquire gross, all-in cost, 10% commission, redaction; vAuto CSV import and inventory math; deal-import CSV parse/validate; department roll-ups; truck class.
   - The three old hand-run `verify-*.ts` scripts were turned into tests.
