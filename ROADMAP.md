@@ -60,7 +60,7 @@ there is a record.
 - Rate limits use **Upstash via the Vercel Marketplace**.
 - Ship in **3 batches**, each tested and approved before going live.
 
-### Batch 1: database and code fixes (built and tested on branch `security/phase-2-batch-1`, **not live yet**)
+### Batch 1: database and code fixes (✅ LIVE on dealeracq.com since 2026-11-30)
 
 **Test results:**
 - Permission suite before Batch 1: 28 pass, 11 fail (the gaps below).
@@ -97,7 +97,11 @@ there is a record.
   - default `EXECUTE` revoked from PUBLIC and anon.
 - [x] 🔒 **Future tables get no default access for `authenticated`.** New migrations must grant explicitly.
 - [x] 🔒 **Profiles: `user_id` NOT NULL, with a CHECK that `user_id = id`,** so the legacy `OR id = auth.uid()` matching is now exactly equivalent. Rewriting every helper isn't needed.
-- [ ] 🚀 **Go live** after Dylan approves: migration `20261130175428` applied 11/30 (permission suite on live rules: 42/42);, merge, deploy, re-run the permission suite and the security advisor.
+- [x] 🚀 **Went live 2026-11-30.**
+  - Migration `20261130175428` applied. The permission suite passes 42/42 on the live rules, including real-user checks.
+  - Deployed `dpl_3oXVUVPxqKL3qW82D6q6MLjvDU3D`.
+  - Verified on www.dealeracq.com: generic auth errors; analytics only on marketing pages; all pages load.
+  - Security advisor: GraphQL, `search_path` and `current_group_id` warnings gone. Remaining items are by design (server-only tables, helper functions that only reveal the caller's own access) or Batch 2 (leaked-password protection).
 
 ### Batch 2: settings Dylan switches on (with step-by-step guidance)
 - [ ] 🔒 **Turn on leaked-password protection** in Supabase Auth (HaveIBeenPwned check).
