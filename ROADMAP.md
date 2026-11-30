@@ -115,7 +115,7 @@ there is a record.
   - **Next rotation:** create a new key in Supabase → replace it in Vercel → redeploy → update `.env.local` → delete the old key.
 - [ ] 🔒 Confirm with Dylan: `kinseybailey13@gmail.com` (View Only, Jim Butler) is a known person.
 
-### Batch 3: bigger features (built and tested on branch `security/phase-2-batch-3`, **not live yet**)
+### Batch 3: bigger features (✅ LIVE on dealeracq.com since 2026-11-30, `dpl_6MxtQjHUuHBcfoAJ2k13kNGmqaRv`)
 - [x] 🔒 **Verify email ownership on sign-up.**
   - Sign-up uses `generateLink(signup)`, so the user is created unconfirmed, and our own Resend email links to `/verify-email`.
   - The token is only checked when the "Confirm my email" button is clicked (a POST to `/api/auth/verify-email`), so email scanners can't use it up. The session isn't kept.
@@ -130,15 +130,20 @@ there is a record.
   - Set-password: 10/min per IP and 5 per email per 15 min.
   - Verify-email: 10/min per IP.
   - The client IP comes from `x-vercel-forwarded-for`.
-- [ ] 🧰 **Dylan: add Upstash for Redis** (free, us-east-1) from the Vercel Marketplace, connected to data-freaks-app (Production + Preview). Then redeploy.
+- [x] 🧰 **Upstash for Redis added** (`dealeracq-ratelimit`, free, us-east-1). The `KV_REST_API_*` variables are Sensitive (Production + Preview). Verified live: a test account's failure count of 5 shows in the Upstash Data Browser.
 - [x] 🔒 **Changing a password needs the emailed link or a sign-in within the last 10 minutes.** The unused `setPasswordForSessionUser` server action is deleted.
 - [x] 🔒 **Content Security Policy** (production only):
   - scripts from self plus Google Tag Manager; connections to self plus Google Analytics; no frames, no plugins, no outside form posts; `frame-ancestors 'none'`.
   - HSTS is 2 years with `includeSubDomains; preload`, plus a Cross-Origin-Opener-Policy.
   - Optional later: submit dealeracq.com at hstspreload.org. It's hard to undo, so only do it if every subdomain is HTTPS.
-- [ ] 🧰 **Test on the Vercel preview before go-live:**
-  - Dylan logs in and clicks through the app pages to check nothing is blocked by the CSP.
-  - Do one test sign-up with Dylan's own spare email → confirm → see the "Email confirmed" badge → reject and clean up.
+- [x] 🧰 **Tested.**
+  - The preview click-through by Dylan was fine.
+  - Live checks: headers sent, pages load, and the 6th wrong password is blocked.
+  - A live test sign-up was created unconfirmed, then confirmed via the email link 26s later, with no access until approval. The test request, profile and account were then deleted.
+- [ ] 💡 **Optional lockout upgrade** (offered 11/30, not chosen for now):
+  - escalate after repeated lockouts (for example, 3 in 24h means locked for the day);
+  - email the account owner when their account gets locked, with a reset link.
+  - Decided against forcing a password reset after 5 failures, because it would let anyone trigger resets for a known email.
 
 ### Found along the way
 - [x] 🔒 **Dealer group status is invisible and wrong for directly created groups.** Jim Butler was set to active 11/30 (live). Batch 1 adds: Create Auto Group makes groups active; a status badge on the group list and group page; and an **Access: Active/Disabled** control on the group page (`setAutoGroupAccess`). Bommarito stays pending until onboarding is done. Freak Auto is a test group.
