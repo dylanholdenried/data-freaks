@@ -81,6 +81,10 @@ Upstash Redis (rate limits), hosted on Vercel at https://www.dealeracq.com.
 - **Email links use `NEXT_PUBLIC_SITE_URL`** (the production domain), so sign-up and invite flows can only be tested end to end on the live site.
 - **Sign-ups must confirm their email (`/verify-email`) before an admin can approve them.**
 - **Vercel runtime logs aren't visible through the MCP tool.** Verify behavior directly (requests, DB state, the Upstash Data Browser).
+- **Error reporting is Sentry (`@sentry/nextjs` 11), off unless `NEXT_PUBLIC_SENTRY_DSN` is set.**
+  - Sentry 11 collects cookies, headers, bodies, query strings and server variable values by default. `lib/sentry/scrub.ts` turns all of that off. Never loosen it: no dealer or customer data may reach Sentry.
+  - Import `withSentryConfig` from `@sentry/nextjs/config` (the main entry no longer exports it).
+- **SQL files are LF-only (`.gitattributes`).** A Windows CRLF checkout changes function bodies and breaks the schema fingerprint.
 
 ## Open loose ends (as of 2026-11-30)
 - Confirm the next real deal matching an Acquire car auto-moves it to Pending Sale.

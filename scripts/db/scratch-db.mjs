@@ -50,7 +50,8 @@ export async function buildScratchDb() {
   const db = await PGlite.create({ extensions: { pgcrypto, uuid_ossp } });
   await db.exec(SUPABASE_STUB);
   for (const file of migrationFiles()) {
-    const sql = readFileSync(join(MIGRATIONS_DIR, file), "utf8");
+    // Normalize line endings so a Windows checkout builds the same function bodies as production.
+    const sql = readFileSync(join(MIGRATIONS_DIR, file), "utf8").replace(/\r\n/g, "\n");
     try {
       await db.exec(sql);
     } catch (err) {

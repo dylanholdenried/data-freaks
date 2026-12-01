@@ -1,3 +1,5 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
+
 /**
  * Content Security Policy: which sources the browser may load scripts, styles, images
  * and network requests from. Blocks injected third-party scripts, other sites framing
@@ -33,6 +35,8 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   experimental: {
+    // Loads instrumentation.ts (server-side error reporting). Built in from Next 15.
+    instrumentationHook: true,
     // Always refetch dynamic page data on client navigation. Deals are logged by
     // many users at once, so reusing a cached RSC payload shows stale registries.
     staleTimes: {
@@ -75,4 +79,16 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+// Error reporting (Sentry). Without NEXT_PUBLIC_SENTRY_DSN nothing is sent anywhere.
+// Browser reports go through our own /monitoring route, so the CSP needs no new domain.
+export default withSentryConfig(nextConfig, {
+  tunnelRoute: "/monitoring",
+  silent: true,
+  telemetry: false,
+  // Readable stack traces need a Sentry auth token at build time; optional.
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  webpack: { treeshake: { removeDebugLogging: true, removeTracing: true } },
+});

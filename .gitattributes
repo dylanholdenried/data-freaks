@@ -1,0 +1,4 @@
+# Database files must be byte-identical on every machine: the schema fingerprint
+# hashes function bodies, and Windows line endings would change them.
+*.sql text eol=lf
+supabase/schema-fingerprint.json text eol=lf
