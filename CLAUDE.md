@@ -84,6 +84,7 @@ Upstash Redis (rate limits), hosted on Vercel at https://www.dealeracq.com.
 - **Error reporting is Sentry (`@sentry/nextjs` 11), off unless `NEXT_PUBLIC_SENTRY_DSN` is set.**
   - Sentry 11 collects cookies, headers, bodies, query strings and server variable values by default. `lib/sentry/scrub.ts` turns all of that off. Never loosen it: no dealer or customer data may reach Sentry.
   - Import `withSentryConfig` from `@sentry/nextjs/config` (the main entry no longer exports it).
+  - Keep `app/sentry-tunnel/route.ts`. Without it, Vercel builds (only there) generate an untyped `route.js` and fail the type check. Reproduce Vercel builds locally with `VERCEL=1 VERCEL_ENV=production npx next build`.
 - **SQL files are LF-only (`.gitattributes`).** A Windows CRLF checkout changes function bodies and breaks the schema fingerprint.
 
 ## Open loose ends (as of 2026-11-30)
