@@ -9,6 +9,8 @@ import { canAccessAcquire } from "@/lib/plan-access";
 import { canMutateAcquire, isPlatformStaff } from "@/lib/roles";
 import { parseStoreIdsParam } from "@/lib/acquire/store-labels";
 import { syncAcquireOverlaysForStoresLatest } from "@/lib/acquire/sync-inventory";
+import { ctmKey, loadLatestCtmByStock } from "@/lib/acquire/latest-ctm";
+import { isOnHand } from "@/lib/acquire/source-scorecard";
 import { daysInStep, stageEnteredAtByPurchase } from "@/lib/acquire/cost";
 import { redactReportedEconomics } from "@/lib/acquire/reported";
 import type { InboundTransferCredit } from "@/lib/acquire/monthly-volume";
@@ -165,6 +167,21 @@ export default async function AcquirePurchasesPage({
     purchases = purchases.map((p) => redactReportedEconomics(p));
   }
 
+  // Source scorecard: current cost to market for on-hand cars.
+  if (purchases.some(isOnHand)) {
+    try {
+      const ctmByStock = await loadLatestCtmByStock(supabase, storeIds);
+      if (ctmByStock.size) {
+        purchases = purchases.map((p) => {
+          const key = isOnHand(p) ? ctmKey(p.store_id, p.stock_number) : null;
+          return key && ctmByStock.has(key) ? { ...p, live_ctm: ctmByStock.get(key)! } : p;
+        });
+      }
+    } catch (e) {
+      console.error("Acquire latest CTM", e);
+    }
+  }
+
   let inboundTransferCredits: InboundTransferCredit[] = [];
   try {
     const service = createSupabaseServiceClient();
@@ -207,6 +224,7 @@ export default async function AcquirePurchasesPage({
       vehicleMakes={(makeRows ?? []) as { id: string; name: string }[]}
       vehicleModels={(modelRows ?? []) as { id: string; name: string; make_id: string }[]}
       initialStoreIds={initialStoreIds}
+      initialView={searchParams.view === "sources" ? "sources" : "cards"}
       purchases={purchases}
       inboundTransferCredits={inboundTransferCredits}
       canEdit={canMutateAcquire(profile.role)}

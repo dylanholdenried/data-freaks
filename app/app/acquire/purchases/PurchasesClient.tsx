@@ -37,6 +37,11 @@ import PurchaseFlipOverlay from "./PurchaseFlipOverlay";
 import AddPurchaseModal from "./AddPurchaseModal";
 import BulkUploadModal from "./BulkUploadModal";
 import PurchasesVolumeChart from "./PurchasesVolumeChart";
+import SourceScorecard from "./SourceScorecard";
+import {
+  matchesScorecardFilter,
+  type ScorecardFilter,
+} from "@/lib/acquire/source-scorecard";
 import type { VehicleCatalogMake, VehicleCatalogModel } from "./AcquireVehicleFields";
 import { Search, X } from "lucide-react";
 
@@ -46,6 +51,7 @@ export default function PurchasesClient({
   vehicleMakes,
   vehicleModels,
   initialStoreIds,
+  initialView = "cards",
   purchases,
   inboundTransferCredits,
   canEdit,
@@ -56,6 +62,7 @@ export default function PurchasesClient({
   vehicleMakes: VehicleCatalogMake[];
   vehicleModels: VehicleCatalogModel[];
   initialStoreIds: string[];
+  initialView?: "cards" | "sources";
   purchases: AcqPurchase[];
   inboundTransferCredits: InboundTransferCredit[];
   canEdit: boolean;
@@ -67,8 +74,16 @@ export default function PurchasesClient({
     initialStoreIds.length ? initialStoreIds : allIds
   );
   const [pill, setPill] = useState<
-    AcqPurchaseStage | "on_hold" | "needs_transport" | "action_items" | "missing_inventory"
+    | AcqPurchaseStage
+    | "on_hold"
+    | "needs_transport"
+    | "action_items"
+    | "missing_inventory"
+    | "source_filter"
   >("frontline");
+  const [view, setView] = useState<"cards" | "sources">(initialView);
+  /** Set when a Source scorecard row or age bucket is clicked. */
+  const [sourceFilter, setSourceFilter] = useState<ScorecardFilter | null>(null);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flipOrigin, setFlipOrigin] = useState<CardOriginRect | null>(null);
@@ -148,6 +163,9 @@ export default function PurchasesClient({
         if (pill === "missing_inventory") {
           return isMissingFromInventoryExport(p);
         }
+        if (pill === "source_filter") {
+          return sourceFilter ? matchesScorecardFilter(p, sourceFilter) : false;
+        }
         if (pill === "on_hold") {
           if (!p.on_hold) return false;
         } else if (pill === "needs_transport") {
@@ -175,7 +193,8 @@ export default function PurchasesClient({
     if (
       (pill === "action_items" ||
         pill === "frontline" ||
-        pill === "missing_inventory") &&
+        pill === "missing_inventory" ||
+        pill === "source_filter") &&
       !q
     ) {
       // Action items / Frontline / Missing inventory: oldest inventory age first
@@ -195,7 +214,7 @@ export default function PurchasesClient({
 
     // Default: longest time in current step first
     return list.sort((a, b) => (b.days_in_step ?? -1) - (a.days_in_step ?? -1));
-  }, [storePurchases, pill, query]);
+  }, [storePurchases, pill, query, sourceFilter]);
 
   const actionItemVehicleCount = useMemo(
     () => storePurchases.filter((p) => countAcquireActionItems(p) > 0).length,
@@ -270,11 +289,55 @@ export default function PurchasesClient({
   function onStoresChange(next: string[]) {
     setSelectedStoreIds(next);
     setSelectedId(null);
-    const qs = storesQueryString(next, allIds);
+    const params = new URLSearchParams(storesQueryString(next, allIds));
+    if (view === "sources") params.set("view", "sources");
+    const qs = params.toString();
     router.replace(qs ? `/app/acquire/purchases?${qs}` : "/app/acquire/purchases");
   }
 
   const defaultCreateStoreId = selectedStoreIds[0] ?? allIds[0] ?? "";
+
+  function changeView(next: "cards" | "sources") {
+    setView(next);
+    const params = new URLSearchParams(storesQueryString(selectedStoreIds, allIds));
+    if (next === "sources") params.set("view", "sources");
+    const qs = params.toString();
+    router.replace(qs ? `/app/acquire/purchases?${qs}` : "/app/acquire/purchases", { scroll: false });
+  }
+
+  function drillIntoSource(filter: ScorecardFilter) {
+    setSourceFilter(filter);
+    setQuery("");
+    setPill("source_filter");
+    changeView("cards");
+    requestAnimationFrame(() =>
+      document.getElementById("acq-collection")?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+  }
+
+  const viewToggle = (
+    <div className="mb-4 inline-flex rounded-lg border p-0.5" style={{ borderColor: IC.border, background: IC.rowAlt }}>
+      {(
+        [
+          ["cards", "Cards"],
+          ["sources", "By Source"],
+        ] as const
+      ).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => changeView(id)}
+          className="rounded-md px-3 py-1.5 text-xs font-semibold"
+          style={{
+            background: view === id ? IC.blue : "transparent",
+            color: view === id ? "#fff" : IC.muted,
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <IcRoot className={`${icSans.variable} ${icDisplay.variable}`}>
@@ -423,16 +486,54 @@ export default function PurchasesClient({
         />
       </div>
 
+      {view === "sources" ? (
+        <IcPanel title="By source" note="Sold performance and current inventory per acquisition source">
+          {viewToggle}
+          <SourceScorecard purchases={storePurchases} onDrillDown={drillIntoSource} />
+        </IcPanel>
+      ) : (
       <IcPanel
         title="Collection"
         note={
-          pill === "action_items" && !query.trim()
+          pill === "source_filter" && sourceFilter && !query.trim()
+            ? `${filtered.length} on hand from ${sourceFilter.label} · oldest first`
+            : pill === "action_items" && !query.trim()
             ? `${filtered.length} with open action items · oldest first`
             : pill === "missing_inventory" && !query.trim()
               ? `${filtered.length} missing from inventory · oldest first`
               : `${filtered.length} cards`
         }
       >
+        {viewToggle}
+        {pill === "source_filter" && sourceFilter ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold"
+              style={{ background: `${IC.blue}26`, color: IC.blue, border: `1px solid ${IC.blue}66` }}
+            >
+              Source: {sourceFilter.label}
+              <button
+                type="button"
+                onClick={() => {
+                  setSourceFilter(null);
+                  setPill("frontline");
+                }}
+                aria-label="Clear source filter"
+                className="rounded-full hover:bg-white/10"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </span>
+            <button
+              type="button"
+              onClick={() => changeView("sources")}
+              className="text-[11px] font-semibold hover:underline"
+              style={{ color: IC.muted }}
+            >
+              ← Back to By Source
+            </button>
+          </div>
+        ) : null}
         <div id="acq-collection" className="mb-4 space-y-3">
           <div>
             <p
@@ -628,6 +729,7 @@ export default function PurchasesClient({
           </div>
         )}
       </IcPanel>
+      )}
 
       {selected && flipOrigin ? (
         <PurchaseFlipOverlay

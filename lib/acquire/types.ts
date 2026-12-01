@@ -263,6 +263,11 @@ export type AcqPurchase = {
    */
   days_in_step?: number | null;
   /**
+   * Cost to market (%) from the latest inventory upload. Enriched on the
+   * purchases page for the Source scorecard — not a DB column.
+   */
+  live_ctm?: number | null;
+  /**
    * ISO timestamp when the purchase entered its current stage. Enriched on
    * the purchases page for Time in Step (DDHHMM) — not a DB column.
    */

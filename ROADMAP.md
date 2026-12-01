@@ -260,6 +260,14 @@ there is a record.
   - DealerACQ-run (our team buys, the dealer approves and watches).
 - [ ] 🚗 **A "buy list" per store,** generated from Profit Center and Sold vs. Stock ("cars to buy this week").
 - [ ] 🚗 **Dealers can edit their own Acquire pipeline** in dealer-run mode (today only platform staff can).
+- [ ] 🚗 **Source scorecard ("By Source" on Acquire › Purchases)** — built on branch `feat/acquire-source-scorecard`, not live yet.
+  - One row per source (Auction / Rental / Private / Outside Dealer / Wholesaler), expandable to sellers, same grouping as Performance › Sources.
+  - Sold half (30/60/90/180/All, default 90 days): sold, avg front/back/total, turn, wholesale % and loss, recon vs estimate.
+  - On-hand half (unsold pipeline, excludes Demo): units, $ tied up, avg age and age buckets from purchase date, % over 60, avg CTM (latest inventory upload), avg MMR water, book drift since purchase, aged water (60+), recon vs estimate, days supply.
+  - Arbitration % and unwind % of cars bought in the window; Buy / Caution / Pause verdict (Caution: >25% over 60 days or avg water worse than −$1,000; Pause: both; under 5 cars = small sample).
+  - Clicking a unit count or age bucket opens those cars as cards. Performance › Sources links to it. No database change.
+  - [ ] Dylan reviews it locally, then go-live.
+  - Left out on purpose (Dylan, 12/1): trend arrow, data-coverage note, CSV export.
 
 ## Product: speed & code quality
 

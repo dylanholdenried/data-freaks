@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
+import Link from "next/link";
 import type {
   AcqKpiRollup,
   SourceTreeRow,
@@ -137,7 +138,10 @@ export default function SourcesTab({ rows }: { rows: SourceTreeRow[] }) {
         <h2>Acquisition sources</h2>
         <p>
           Expand a source to see sellers (OVE, Smart Auction, etc.). Retail
-          averages exclude wholesale.
+          averages exclude wholesale.{" "}
+          <Link href="/app/acquire/purchases?view=sources" className="underline">
+            See what each source still has in inventory →
+          </Link>
         </p>
       </div>
 
