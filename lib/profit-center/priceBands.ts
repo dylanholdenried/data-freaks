@@ -25,11 +25,19 @@ export const PRICE_BANDS: PriceBand[] = [
   { id: "100000+", label: "$100,000+", min: 100000.01, max: null },
 ];
 
+/**
+ * Each band runs from its own start up to (not including) the next band's
+ * start, so prices with cents never fall in the gap between whole-dollar
+ * labels (e.g. $5,000.50 stays in "$0 – $5,000"). Whole-dollar prices land
+ * exactly where the labels say.
+ */
 export function priceBandForSalePrice(salePrice: number | null): PriceBand | null {
-  if (salePrice == null || !Number.isFinite(salePrice)) return null;
-  for (const band of PRICE_BANDS) {
-    if (salePrice < band.min) continue;
-    if (band.max == null || salePrice <= band.max) return band;
+  if (salePrice == null || !Number.isFinite(salePrice) || salePrice < PRICE_BANDS[0]!.min) {
+    return null;
+  }
+  for (let i = 0; i < PRICE_BANDS.length; i++) {
+    const next = PRICE_BANDS[i + 1];
+    if (!next || salePrice < next.min) return PRICE_BANDS[i]!;
   }
   return null;
 }

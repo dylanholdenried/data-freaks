@@ -200,7 +200,7 @@ there is a record.
 - [x] 🧰 **Automatic checks on every change** (GitHub Actions: type check, lint, tests, build). `.github/workflows/checks.yml` runs on every push and pull request, with placeholder env values (never real secrets, never the production DB).
 - [x] 🧰 **Set up ESLint** (it has never been configured). `.eslintrc.json` uses `next/core-web-vitals`: 0 errors, 11 warnings. `next build` now also runs lint, so a lint *error* blocks a deploy.
 - [ ] 🚗 **Clean up the 11 React hook warnings** from ESLint (`react-hooks/exhaustive-deps` in Calendar, Cohort, Compare and the demo pages). These can occasionally show a stale number until the next refresh. Each fix changes page behavior slightly, so test each page.
-- [ ] 🚗 **Profit Center price bands drop sale prices with cents in the gaps** (found by the new tests). For example, $5,000.50 falls between the "$0–$5,000" and "$5,001–$10,000" bands and shows as "(No sale price)". Fix: compare against the next band's start instead of an inclusive whole-dollar max.
+- [x] 🚗 **Profit Center price bands drop sale prices with cents in the gaps** (found by the new tests). For example, $5,000.50 falls between the "$0–$5,000" and "$5,001–$10,000" bands and shows as "(No sale price)". Fixed 12/1 on `fix/price-band-cents`: each band now runs up to the next band's start; whole-dollar prices are unchanged (tested for every dollar $0–$120,000), plus 8 cents cases. Preventive: production had 241 deals with cents but none in a gap, and no inventory prices with cents.
 - [ ] 🧰 **Set up Resend for activation emails:**
   - Create a Resend account and verify a sending domain.
   - Add `RESEND_API_KEY` and `EMAIL_FROM` (e.g. `DealerACQ <onboarding@dealeracq.com>`) to Vercel (Production + Preview) and `.env.local`.

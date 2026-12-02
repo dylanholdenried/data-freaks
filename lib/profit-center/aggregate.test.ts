@@ -172,6 +172,31 @@ describe("price bands", () => {
     expect(priceBandForSalePrice(price)?.id).toBe(band);
   });
 
+  it.each([
+    [5000.5, "0-5000"],
+    [5000.99, "0-5000"],
+    [10000.01, "5001-10000"],
+    [60000.75, "50001-60000"],
+    [74999.995, "60001-75000"],
+    [99999.99, "75000-100000"],
+    [100000.005, "75000-100000"],
+    [100000.01, "100000+"],
+  ])("cents never fall between bands: $%d → %s", (price, band) => {
+    expect(priceBandForSalePrice(price)?.id).toBe(band);
+  });
+
+  it("every whole-dollar price from $0 to $120,000 lands in the band its label says", () => {
+    for (let price = 0; price <= 120000; price += 1) {
+      const band = priceBandForSalePrice(price);
+      expect(band, `$${price}`).not.toBeNull();
+      expect(price >= band!.min && (band!.max == null || price <= band!.max), `$${price}`).toBe(true);
+    }
+  });
+
+  it("negative prices have no band", () => {
+    expect(priceBandForSalePrice(-1)).toBeNull();
+  });
+
   it("no sale price → no band", () => {
     expect(priceBandForSalePrice(null)).toBeNull();
   });
