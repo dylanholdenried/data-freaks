@@ -2,9 +2,9 @@
 
 import { spread, type TaggedUnit } from "@/lib/inventory-command/acq-source";
 import { fmtMoney, fmtNum, fmtPct } from "@/lib/inventory-command/format";
-import { ageTone, IC, photoTone, pomTone } from "@/lib/inventory-command/midmo";
+import { ageTone, IC, photoTone } from "@/lib/inventory-command/midmo";
 import { IcTable, type IcCol } from "./IcTable";
-import { ctmTone, spreadTone } from "./SourceHealthTable";
+import { ctmTone, priceBandTone, spreadTone } from "./SourceHealthTable";
 
 export type UnitColumnDef = {
   key: string;
@@ -91,7 +91,7 @@ export const UNIT_COLUMNS: UnitColumnDef[] = [
     defaultOn: true,
     right: true,
     value: (u) => u.pom,
-    color: (u) => pomTone(u.pom),
+    color: (u) => priceBandTone(u.pom),
     render: (u) => fmtPct(u.pom, 1),
   },
   {

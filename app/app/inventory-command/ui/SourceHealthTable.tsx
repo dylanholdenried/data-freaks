@@ -1,6 +1,6 @@
 "use client";
 
-import type { SourceHealthRow } from "@/lib/inventory-command/acq-source";
+import { priceBand, type SourceHealthRow } from "@/lib/inventory-command/acq-source";
 import { INV_TARGETS } from "@/lib/inventory-command/config";
 import { fmtMoney, fmtNum, fmtPct } from "@/lib/inventory-command/format";
 import {
@@ -41,6 +41,15 @@ const PRICE_BANDS: {
   { key: "band96to100", label: "96–100%", color: IC.yellow },
   { key: "bandGt100", label: ">100%", color: IC.red },
 ];
+
+/** Color for one car's adjusted % of market, matching the band columns (<96 green, 96–100 yellow, >100 red). */
+export function priceBandTone(pom: number | null | undefined): string {
+  const band = priceBand(pom);
+  if (band === "lt96") return IC.green;
+  if (band === "96to100") return IC.yellow;
+  if (band === "gt100") return IC.red;
+  return IC.text;
+}
 
 function bandTitle(count: number, base: number, label: string): string {
   if (base === 0) return "No cars with a % of market";

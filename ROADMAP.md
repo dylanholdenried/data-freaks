@@ -277,11 +277,17 @@ there is a record.
   - Pills (all three on by default, at least one stays on) choose which cars every column counts, including No Price, Stale, Avg % Mkt, In/Out 30d, Sold and Days Supply. Wholesale cars are now in this table, and the "All inventory" car list below follows the pills too (clicking a source shows all its selected cars, wholesale included); its Disposition filter reads All selected / Prime / Subprime / Wholesale and the column says "Prime" instead of "Retail". The KPI boxes stay prime + subprime (Dylan, 12/2).
   - Sold uses the deal's sale disposition; In/Out looks up the car's latest upload on or before the move (all arrivals and 94% of exits match). Unmatched ones only count when all three pills are on.
   - [ ] **Gap (looked into 12/2):** 138 of 586 Pre-Owned deals closed in the last 90 days have no sale disposition, so Sold / Days Supply undercount when the pills are narrowed.
-    - 95 are Audi Kirkwood, which has no inventory uploads and isn't on Inventory Command, so they don't affect this table.
+    - 95 are Audi Kirkwood, which has no inventory uploads and isn't on Inventory Command. Leave them alone (Dylan, 12/2).
     - The real gap is 43 (Linn 23, Centralia 20; about 1 in 10 of those stores' deals). 34 are Jim Butler Transfers sold the day they arrived (new stock number, never in the receiving store's upload); the rest were sold before their first upload.
-    - A group-wide VIN lookup in `resolve_inventory_pricing` would recover only 14 (needs a migration). The other 29 were never in any upload.
+    - Traced every one 12/2 (full VIN, last-8 VIN and stock # across every upload in the group, any date):
+      - 15 are in an upload: 13 at the sending store under its old stock #, 2 (CP2776, CP2780) at Centralia the day *after* the sale. The deal was saved before that upload and is never looked up again.
+      - 17 were sold before 10/12, when uploads started saving VINs; a transfer's new stock # can't be matched to the sending store.
+      - 11 sold after 10/12 were never in any upload; they came from stores that don't upload (only Centralia, Linn and Kia ever have; Kia 5 times, last 11/13).
+    - Possible fix (needs a migration): look the car up by VIN across the group's stores, and look again when later uploads arrive. Labels 15 of 43 now and most future transfers.
     - Finance type is not a usable stand-in: 191 of 473 prime-inventory deals in 180 days were financed subprime.
-    - Open: Dylan decides whether to leave it, add the VIN lookup, or ask for prime/subprime on the deal form when there's no upload match.
+    - Open: Dylan decides whether to add the VIN lookup.
+  - [ ] **Found 12/2: sold cars still in today's uploads.** 9 cars match a closed deal by VIN and have been in stock since before that sale, so they're still counted as inventory: Linn DHL1017 (sold 8/25), 118985A (9/25), 354363A (sold at Centralia as CP2789, 11/24); Centralia 377521A (9/19), 143139B (9/28), 244326A (11/3), DHC1092 (11/16), 600316B (sold at Linn as 4046, 11/13), DHC1063 (sold at Linn, 11/25). Could be unwinds, or cars not marked sold in vAuto. Dylan to check with the stores; the app could flag "sold, still in vAuto".
+  - [x] "All inventory" Adj % Mkt colors now match the band columns (<96 green, 96–100 yellow, >100 red) (Dylan, 12/2).
   - [x] Checked in the local preview 12/2: pills, bands, hover text, Dylan Purchase click (24 prime / 26 subprime / 2 wholesale), Wholesale-only and Subprime-only views, last pill can't be switched off, All stores; no console or server errors.
   - [x] Dylan reviewed it locally; pushed to main 12/2. Deploy READY; live site pages and security headers checked.
   - [ ] Dylan glances at the live Inventory tab (Claude cannot sign in to the live site).
