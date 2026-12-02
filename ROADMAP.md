@@ -260,7 +260,7 @@ there is a record.
   - DealerACQ-run (our team buys, the dealer approves and watches).
 - [ ] 🚗 **A "buy list" per store,** generated from Profit Center and Sold vs. Stock ("cars to buy this week").
 - [ ] 🚗 **Dealers can edit their own Acquire pipeline** in dealer-run mode (today only platform staff can).
-- [ ] 🚗 **Source scorecard ("By Source" on Acquire › Purchases)** — built on branch `feat/acquire-source-scorecard`, not live yet.
+- [x] 🚗 **Source scorecard ("By Source" on Acquire › Purchases)** — ✅ LIVE 2026-12-01 (`83a316ee`, `dpl_5WPuwzYy261s4Ax831CFkspVpdFh`).
   - One row per source (Auction / Rental / Private / Outside Dealer / Wholesaler), expandable to sellers, same grouping as Performance › Sources.
   - Sold half (30/60/90/180/All, default 90 days): sold, avg front/back/total, turn, wholesale % and loss, recon vs estimate.
   - On-hand half (unsold pipeline, excludes Demo): units, $ tied up, avg age and age buckets from purchase date, % over 60, avg CTM (latest inventory upload), avg MMR water, book drift since purchase, aged water (60+), recon vs estimate, days supply.
@@ -269,7 +269,8 @@ there is a record.
   - Verdict: Buy 60+, Caution 40–59, Pause under 40. Inventory alarm overrides (more than 50% of on-hand over 60 days, or avg MMR water $2,000+ worse than the group): one alarm caps Buy at Caution, two = Pause. Needs 5+ sold in the window.
   - Decided by Dylan 12/1: sales carry most of the weight; inventory only overrides when alarming. (An earlier fixed −$1,000 water limit put every source on Pause, since water vs. MMR is −$4k to −$6k across the board.)
   - Clicking a unit count or age bucket opens those cars as cards. Performance › Sources links to it. No database change.
-  - [ ] Dylan reviews it locally, then go-live.
+  - [x] Dylan reviewed it locally; pushed to main 12/1.
+  - [ ] Watch the score for a few weeks. Rental (clearly the best source) sits right at the Buy line (60) because it is a big share of the group average; if it flips on small changes, make the gross/turn scoring more sensitive.
   - Left out on purpose (Dylan, 12/1): trend arrow, data-coverage note, CSV export.
 
 ## Product: speed & code quality
