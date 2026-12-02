@@ -5,7 +5,7 @@ import {
   matchesScorecardFilter,
   mmrWaterOf,
   resolveScorecardRange,
-  verdictFor,
+  verdictFromScore,
   type ScorecardPurchase,
 } from "./source-scorecard";
 
@@ -138,21 +138,70 @@ describe("on-hand stats", () => {
   });
 });
 
-describe("verdict", () => {
-  it("flags small samples instead of judging", () => {
-    expect(verdictFor({ units: 2, pctAged: 100, avgWater: -5000 }, 2).verdict).toBe("small_sample");
+describe("verdict from score and inventory alarms", () => {
+  it("needs 5 cars sold in the window", () => {
+    expect(verdictFromScore(90, [], 4).verdict).toBe("small_sample");
   });
-  it("buy when aging and water are within limits", () => {
-    expect(verdictFor({ units: 10, pctAged: 25, avgWater: -1000 }, 5).verdict).toBe("buy");
+  it("maps the score: Buy 60+, Caution 40–59, Pause under 40", () => {
+    expect(verdictFromScore(60, [], 5).verdict).toBe("buy");
+    expect(verdictFromScore(59.9, [], 5).verdict).toBe("caution");
+    expect(verdictFromScore(40, [], 5).verdict).toBe("caution");
+    expect(verdictFromScore(39.9, [], 5).verdict).toBe("pause");
   });
-  it("caution when one limit is broken", () => {
-    expect(verdictFor({ units: 10, pctAged: 30, avgWater: 500 }, 5).verdict).toBe("caution");
-    expect(verdictFor({ units: 10, pctAged: 10, avgWater: -1200 }, 5).verdict).toBe("caution");
+  it("one alarm caps a Buy at Caution but doesn't soften a Pause", () => {
+    expect(verdictFromScore(90, ["aged"], 5).verdict).toBe("caution");
+    expect(verdictFromScore(20, ["aged"], 5).verdict).toBe("pause");
   });
-  it("pause when both are broken", () => {
-    const v = verdictFor({ units: 10, pctAged: 40, avgWater: -2000 }, 0);
-    expect(v.verdict).toBe("pause");
-    expect(v.reasons).toHaveLength(2);
+  it("two alarms force Pause even with great sales", () => {
+    expect(verdictFromScore(95, ["aged", "water"], 5).verdict).toBe("pause");
+  });
+});
+
+describe("sales-weighted source score", () => {
+  const soldCar = (seller: string, gross: number, bought: string) =>
+    car({
+      seller_name: seller,
+      stage: "sold",
+      exit_strategy: "prime",
+      purchase_date: bought,
+      sold_date: "2026-10-31",
+      total_gross: gross,
+    });
+  const list = [
+    // Strong: $4,000 gross, 20-day turn, 2 fresh cars on hand.
+    ...Array.from({ length: 5 }, () => soldCar("Strong", 4000, "2026-10-11")),
+    car({ seller_name: "Strong", purchase_date: "2026-11-25" }),
+    car({ seller_name: "Strong", purchase_date: "2026-11-25" }),
+    // Weak: $1,000 gross, 60-day turn, nothing on hand.
+    ...Array.from({ length: 5 }, () => soldCar("Weak", 1000, "2026-09-01")),
+    // Aged: same great sales as Strong, but all 3 on-hand cars are 122 days old.
+    ...Array.from({ length: 5 }, () => soldCar("Aged", 4000, "2026-10-11")),
+    ...Array.from({ length: 3 }, () => car({ seller_name: "Aged", purchase_date: "2026-08-01" })),
+  ];
+  const sellers = buildSourceScorecard(list, 90, NOW)[0]!.sellers;
+  const get = (label: string) => sellers.find((s) => s.label === label)!;
+
+  it("rewards strong sales", () => {
+    // Group gross $3,000, turn 33.3d → gross 83, turn 90, wholesale/problems 50, aged 100.
+    expect(get("Strong").score).toBeCloseTo(80.2, 1);
+    expect(get("Strong").verdict).toBe("buy");
+  });
+  it("pauses weak sales", () => {
+    expect(get("Weak").score!).toBeLessThan(40);
+    expect(get("Weak").verdict).toBe("pause");
+  });
+  it("keeps sales in charge: great sales still score well despite aged stock…", () => {
+    expect(get("Aged").score!).toBeGreaterThanOrEqual(60);
+  });
+  it("…but an alarming amount of age caps it at Caution", () => {
+    expect(get("Aged").alarms).toHaveLength(1);
+    expect(get("Aged").verdict).toBe("caution");
+  });
+  it("sales carry 75% of the weight", () => {
+    const sales = get("Strong").scoreParts.filter((p) =>
+      ["gross", "turn", "wholesale", "problems"].includes(p.key)
+    );
+    expect(sales.reduce((s, p) => s + p.weight, 0)).toBe(75);
   });
 });
 

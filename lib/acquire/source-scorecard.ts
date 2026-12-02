@@ -54,12 +54,43 @@ export const ON_HAND_STAGES: readonly AcqPurchaseStage[] = [
 /** Aged = over 60 days since purchase (the 61–89 and 90+ buckets). */
 export const AGED_DAYS = 60;
 
-/** Verdict thresholds. */
-export const VERDICT_MIN_SAMPLE = 5;
-export const VERDICT_AGED_PCT = 25;
-export const VERDICT_WATER = -1000;
+/**
+ * Source score (0–100, 50 = group average). Every measure is compared with the
+ * group's own figure across all sources in the selected stores, so it adapts to
+ * the market and to each dealer group. Sales carry 75% of the weight; current
+ * inventory 25%, plus an alarm that can override the verdict.
+ */
+export const SCORE_WEIGHTS = {
+  gross: 35,
+  turn: 20,
+  wholesale: 10,
+  problems: 10,
+  aged: 15,
+  water: 10,
+} as const;
+export type ScorePartKey = keyof typeof SCORE_WEIGHTS;
+
+export const SCORE_PART_LABELS: Record<ScorePartKey, string> = {
+  gross: "Avg total gross",
+  turn: "Turn",
+  wholesale: "Wholesale loss per car sold",
+  problems: "Arbitration + unwind rate",
+  aged: "% over 60 days",
+  water: "Avg MMR water",
+};
+
+/** Need this many cars sold in the window to score a source. */
+export const SCORE_MIN_SOLD = 5;
+export const SCORE_BUY = 60;
+export const SCORE_CAUTION = 40;
+/** Inventory alarm: more than this share of on-hand units over 60 days… */
+export const ALARM_AGED_PCT = 50;
+/** …or average MMR water this many dollars worse than the group's. */
+export const ALARM_WATER_GAP = 2000;
 
 export type ScorecardVerdict = "buy" | "caution" | "pause" | "small_sample";
+
+export type ScorePart = { key: ScorePartKey; label: string; weight: number; score: number };
 
 /** Purchase plus the page-enriched cost-to-market from the latest inventory upload. */
 export type ScorecardPurchase = AcqPurchase & { live_ctm?: number | null };
@@ -146,6 +177,14 @@ export type ScorecardRow = {
   /** 0–100, of cars bought in the window */
   arbPct: number | null;
   unwindPct: number | null;
+  /** Wholesale gross per car sold (spreads wholesale losses over all sales). */
+  wholesalePerSold: number | null;
+  /** (arbitration + unwinds) ÷ bought in window, 0–100 */
+  problemPct: number | null;
+  /** 0–100, null when too few sales to judge. */
+  score: number | null;
+  scoreParts: ScorePart[];
+  alarms: string[];
   verdict: ScorecardVerdict;
   verdictReasons: string[];
   sellers: ScorecardRow[];
@@ -248,36 +287,119 @@ export function computeOnHand(list: ScorecardPurchase[], now = new Date()): OnHa
   };
 }
 
-export function verdictFor(
-  onHand: Pick<OnHandStats, "units" | "pctAged" | "avgWater">,
+const clamp = (n: number) => Math.max(0, Math.min(100, n));
+
+function money(n: number): string {
+  return Math.round(n).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  });
+}
+
+/**
+ * Score each measure against the group (50 = same as the group).
+ * - Gross: 50% above the group's gross → 100.
+ * - Turn: 50% faster than the group → 100.
+ * - Wholesale loss per car sold: $500 better → 100.
+ * - Arbitration + unwind: 10 points worse → 0.
+ * - % over 60 days: 20 points worse → 0.
+ * - MMR water: $2,000 worse → 0.
+ * A measure with no data on either side is left out and its weight is
+ * spread over the rest.
+ */
+export function scoreParts(row: ScorecardRow, group: ScorecardRow): ScorePart[] {
+  const r = row;
+  const g = group;
+  const raw: Record<ScorePartKey, number | null> = {
+    gross:
+      r.sold.avgTotal != null && g.sold.avgTotal != null
+        ? 50 + (100 * (r.sold.avgTotal - g.sold.avgTotal)) / Math.max(Math.abs(g.sold.avgTotal), 1000)
+        : null,
+    turn:
+      r.sold.avgTurn != null && g.sold.avgTurn != null
+        ? 50 + (100 * (g.sold.avgTurn - r.sold.avgTurn)) / Math.max(g.sold.avgTurn, 10)
+        : null,
+    wholesale:
+      r.wholesalePerSold != null && g.wholesalePerSold != null
+        ? 50 + (r.wholesalePerSold - g.wholesalePerSold) / 10
+        : null,
+    problems:
+      r.problemPct != null && g.problemPct != null ? 50 + 5 * (g.problemPct - r.problemPct) : null,
+    aged:
+      r.onHand.pctAged != null && g.onHand.pctAged != null
+        ? 50 + 2.5 * (g.onHand.pctAged - r.onHand.pctAged)
+        : null,
+    water:
+      r.onHand.avgWater != null && g.onHand.avgWater != null
+        ? 50 + (50 * (r.onHand.avgWater - g.onHand.avgWater)) / ALARM_WATER_GAP
+        : null,
+  };
+  return (Object.keys(SCORE_WEIGHTS) as ScorePartKey[]).flatMap((key) => {
+    const v = raw[key];
+    if (v == null || !Number.isFinite(v)) return [];
+    return [{ key, label: SCORE_PART_LABELS[key], weight: SCORE_WEIGHTS[key], score: clamp(v) }];
+  });
+}
+
+export function weightedScore(parts: ScorePart[]): number | null {
+  const w = parts.reduce((s, p) => s + p.weight, 0);
+  if (w <= 0) return null;
+  return parts.reduce((s, p) => s + p.score * p.weight, 0) / w;
+}
+
+export function inventoryAlarms(row: ScorecardRow, group: ScorecardRow): string[] {
+  const out: string[] = [];
+  const { pctAged, avgWater, units } = row.onHand;
+  if (units > 0 && pctAged != null && pctAged > ALARM_AGED_PCT) {
+    out.push(`${Math.round(pctAged)}% of on-hand is over ${AGED_DAYS} days (alarm above ${ALARM_AGED_PCT}%).`);
+  }
+  const gw = group.onHand.avgWater;
+  if (units > 0 && avgWater != null && gw != null && avgWater < gw - ALARM_WATER_GAP) {
+    out.push(
+      `Avg MMR water ${money(avgWater)} is more than ${money(ALARM_WATER_GAP)} worse than the group's ${money(gw)}.`
+    );
+  }
+  return out;
+}
+
+/** Score + alarms → verdict. One alarm caps at Caution; two force Pause. */
+export function verdictFromScore(
+  score: number | null,
+  alarms: string[],
   soldCount: number
 ): { verdict: ScorecardVerdict; reasons: string[] } {
-  if (onHand.units + soldCount < VERDICT_MIN_SAMPLE) {
+  if (soldCount < SCORE_MIN_SOLD || score == null) {
     return {
       verdict: "small_sample",
-      reasons: [`Fewer than ${VERDICT_MIN_SAMPLE} cars sold or on hand — too few to judge.`],
+      reasons: [`Fewer than ${SCORE_MIN_SOLD} cars sold in this window — too few to score.`, ...alarms],
     };
   }
-  const reasons: string[] = [];
-  const agedHit = onHand.pctAged != null && onHand.pctAged > VERDICT_AGED_PCT;
-  const waterHit = onHand.avgWater != null && onHand.avgWater < VERDICT_WATER;
-  if (agedHit) {
-    reasons.push(
-      `${Math.round(onHand.pctAged!)}% of on-hand units are over ${AGED_DAYS} days (limit ${VERDICT_AGED_PCT}%).`
-    );
+  const base: ScorecardVerdict =
+    score >= SCORE_BUY ? "buy" : score >= SCORE_CAUTION ? "caution" : "pause";
+  const scoreLine = `Score ${Math.round(score)} (Buy ${SCORE_BUY}+, Caution ${SCORE_CAUTION}–${SCORE_BUY - 1}, Pause under ${SCORE_CAUTION}).`;
+  if (alarms.length >= 2) {
+    return { verdict: "pause", reasons: [scoreLine, "Paused by two inventory alarms:", ...alarms] };
   }
-  if (waterHit) {
-    reasons.push(
-      `Average MMR water is ${Math.round(onHand.avgWater!).toLocaleString("en-US", {
-        style: "currency",
-        currency: "USD",
-        maximumFractionDigits: 0,
-      })} (limit −$1,000).`
-    );
+  if (alarms.length === 1 && base === "buy") {
+    return {
+      verdict: "caution",
+      reasons: [scoreLine, "Capped at Caution by an inventory alarm:", ...alarms],
+    };
   }
-  if (agedHit && waterHit) return { verdict: "pause", reasons };
-  if (agedHit || waterHit) return { verdict: "caution", reasons };
-  return { verdict: "buy", reasons: ["Aging and water are within limits."] };
+  return {
+    verdict: base,
+    reasons: alarms.length ? [scoreLine, "Inventory alarm:", ...alarms] : [scoreLine],
+  };
+}
+
+function applyScore(row: ScorecardRow, group: ScorecardRow): void {
+  row.scoreParts = scoreParts(row, group);
+  row.score = row.sold.soldCount >= SCORE_MIN_SOLD ? weightedScore(row.scoreParts) : null;
+  row.alarms = inventoryAlarms(row, group);
+  const v = verdictFromScore(row.score, row.alarms, row.sold.soldCount);
+  row.verdict = v.verdict;
+  row.verdictReasons = v.reasons;
 }
 
 function buildRow(
@@ -301,8 +423,6 @@ function buildRow(
   );
   const arbCount = bought.filter(wentToArbitration).length;
   const unwindCount = bought.filter(wasUnwound).length;
-  const { verdict, reasons } = verdictFor(onHand, sold.soldCount);
-
   return {
     key,
     label,
@@ -316,10 +436,24 @@ function buildRow(
     unwindCount,
     arbPct: bought.length ? (arbCount / bought.length) * 100 : null,
     unwindPct: bought.length ? (unwindCount / bought.length) * 100 : null,
-    verdict,
-    verdictReasons: reasons,
+    wholesalePerSold: sold.soldCount ? sold.wholesaleTotalGross / sold.soldCount : null,
+    problemPct: bought.length ? ((arbCount + unwindCount) / bought.length) * 100 : null,
+    score: null,
+    scoreParts: [],
+    alarms: [],
+    verdict: "small_sample",
+    verdictReasons: [],
     sellers: [],
   };
+}
+
+/** Every source together: the yardstick each source is scored against. */
+export function buildGroupRow(
+  purchases: ScorecardPurchase[],
+  range: ScorecardRange,
+  now = new Date()
+): ScorecardRow {
+  return buildRow("__group", "Group average", "auction", null, purchases, range, now);
 }
 
 /** True when the row has anything to show (sold in window, on hand, or bought in window). */
@@ -333,6 +467,7 @@ export function buildSourceScorecard(
   now = new Date()
 ): ScorecardRow[] {
   const range = resolveScorecardRange(window, purchases, now);
+  const group = buildGroupRow(purchases, range, now);
 
   const byType = new Map<AcqSourceType, ScorecardPurchase[]>();
   for (const p of purchases) {
@@ -365,6 +500,8 @@ export function buildSourceScorecard(
           a.label.localeCompare(b.label)
       );
 
+    applyScore(row, group);
+    for (const sr of row.sellers) applyScore(sr, group);
     if (hasActivity(row)) rows.push(row);
   }
   return rows;

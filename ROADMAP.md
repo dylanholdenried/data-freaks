@@ -264,7 +264,10 @@ there is a record.
   - One row per source (Auction / Rental / Private / Outside Dealer / Wholesaler), expandable to sellers, same grouping as Performance › Sources.
   - Sold half (30/60/90/180/All, default 90 days): sold, avg front/back/total, turn, wholesale % and loss, recon vs estimate.
   - On-hand half (unsold pipeline, excludes Demo): units, $ tied up, avg age and age buckets from purchase date, % over 60, avg CTM (latest inventory upload), avg MMR water, book drift since purchase, aged water (60+), recon vs estimate, days supply.
-  - Arbitration % and unwind % of cars bought in the window; Buy / Caution / Pause verdict (Caution: >25% over 60 days or avg water worse than −$1,000; Pause: both; under 5 cars = small sample).
+  - Arbitration % and unwind % of cars bought in the window.
+  - **Source score 0–100 (50 = the group's own average), sortable, hover for the breakdown.** 75% sales: avg total gross 35, turn 20, wholesale loss per car sold 10, arbitration + unwind 10. 25% inventory: % over 60 days 15, MMR water 10.
+  - Verdict: Buy 60+, Caution 40–59, Pause under 40. Inventory alarm overrides (more than 50% of on-hand over 60 days, or avg MMR water $2,000+ worse than the group): one alarm caps Buy at Caution, two = Pause. Needs 5+ sold in the window.
+  - Decided by Dylan 12/1: sales carry most of the weight; inventory only overrides when alarming. (An earlier fixed −$1,000 water limit put every source on Pause, since water vs. MMR is −$4k to −$6k across the board.)
   - Clicking a unit count or age bucket opens those cars as cards. Performance › Sources links to it. No database change.
   - [ ] Dylan reviews it locally, then go-live.
   - Left out on purpose (Dylan, 12/1): trend arrow, data-coverage note, CSV export.

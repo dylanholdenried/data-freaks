@@ -6,6 +6,11 @@ import { AGE_BUCKETS, AGE_BUCKET_COLORS, IC, type AgeBucket } from "@/lib/invent
 import { formatMoney } from "@/lib/acquire/cost";
 import {
   AGED_DAYS,
+  ALARM_AGED_PCT,
+  ALARM_WATER_GAP,
+  SCORE_BUY,
+  SCORE_CAUTION,
+  SCORE_MIN_SOLD,
   SCORECARD_WINDOWS,
   buildSourceScorecard,
   scorecardWindowLabel,
@@ -18,6 +23,7 @@ import {
 
 type SortKey =
   | "label"
+  | "score"
   | "soldCount"
   | "avgTotal"
   | "avgTurn"
@@ -33,6 +39,8 @@ function sortValue(r: ScorecardRow, k: SortKey): number | string | null {
   switch (k) {
     case "label":
       return r.label.toLowerCase();
+    case "score":
+      return r.score;
     case "soldCount":
       return r.sold.soldCount;
     case "avgTotal":
@@ -98,6 +106,19 @@ const VERDICT_STYLE: Record<ScorecardVerdict, { label: string; color: string }> 
   pause: { label: "Pause", color: IC.red },
   small_sample: { label: "Small sample", color: IC.muted },
 };
+
+function scoreTone(score: number | null): string {
+  if (score == null) return IC.muted;
+  if (score >= SCORE_BUY) return IC.green;
+  if (score >= SCORE_CAUTION) return IC.yellow;
+  return IC.red;
+}
+
+function scoreTitle(r: ScorecardRow): string {
+  if (r.score == null) return `Not scored: fewer than ${SCORE_MIN_SOLD} cars sold in this window.`;
+  const parts = r.scoreParts.map((p) => `${p.label}: ${Math.round(p.score)} (weight ${p.weight})`);
+  return [`Score ${Math.round(r.score)} — 50 = group average`, ...parts].join("\n");
+}
 
 function VerdictBadge({ row }: { row: ScorecardRow }) {
   const s = VERDICT_STYLE[row.verdict];
@@ -171,7 +192,7 @@ export default function SourceScorecard({
 }) {
   const [win, setWin] = useState<ScorecardWindow>(90);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [sortKey, setSortKey] = useState<SortKey>("units");
+  const [sortKey, setSortKey] = useState<SortKey>("score");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
   const rows = useMemo(() => buildSourceScorecard(purchases, win), [purchases, win]);
@@ -258,6 +279,13 @@ export default function SourceScorecard({
         </td>
         <td className="px-2 py-2 text-left">
           <VerdictBadge row={r} />
+        </td>
+        <td
+          className={`${td} font-semibold`}
+          style={{ color: scoreTone(r.score) }}
+          title={scoreTitle(r)}
+        >
+          {r.score == null ? "—" : Math.round(r.score)}
         </td>
 
         {/* Sold */}
@@ -390,7 +418,7 @@ export default function SourceScorecard({
             <table className="w-full text-xs" style={{ color: IC.text }}>
               <thead style={{ background: IC.rowAlt, color: IC.muted }}>
                 <tr className="text-[10px] uppercase tracking-[0.14em]">
-                  <th colSpan={2} className="sticky left-0 z-10 px-2 pt-2 text-left" style={{ background: IC.rowAlt }} />
+                  <th colSpan={3} className="sticky left-0 z-10 px-2 pt-2 text-left" style={{ background: IC.rowAlt }} />
                   <th colSpan={soldCols} className="border-l px-2 pt-2 text-left" style={{ borderColor: IC.border, color: IC.green }}>
                     Sold · {scorecardWindowLabel(win).toLowerCase()}
                   </th>
@@ -409,10 +437,15 @@ export default function SourceScorecard({
                   </th>
                   <th
                     className="px-2 py-2 text-left font-semibold"
-                    title={`Buy / Caution / Pause. Caution if more than 25% of on-hand units are over ${AGED_DAYS} days OR average MMR water is worse than −$1,000. Pause if both. Hover a badge for the reason.`}
+                    title={`From the score: Buy ${SCORE_BUY}+, Caution ${SCORE_CAUTION}–${SCORE_BUY - 1}, Pause under ${SCORE_CAUTION}. Inventory alarms override it: more than ${ALARM_AGED_PCT}% of on-hand over 60 days, or average MMR water more than $${ALARM_WATER_GAP.toLocaleString()} worse than the group. One alarm caps a Buy at Caution; both mean Pause. Needs ${SCORE_MIN_SOLD}+ cars sold in the window. Hover a badge for the reason.`}
                   >
                     Verdict
                   </th>
+                  {sortTh(
+                    "score",
+                    "Score",
+                    "0–100, where 50 = your group's average. 75% sales (gross 35, turn 20, wholesale loss 10, arbitration + unwinds 10), 25% current inventory (% over 60 days 15, MMR water 10). Hover a score for its breakdown."
+                  )}
                   {sortTh("soldCount", "Sold")}
                   {th("Avg Front")}
                   {th("Avg Back")}
