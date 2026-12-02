@@ -31,6 +31,22 @@ function daysSupplyTone(n: number | null): string {
   return IC.red;
 }
 
+/** Adjusted % of market bands; colors only show when the count is above zero. */
+const PRICE_BANDS: {
+  key: "bandLt96" | "band96to100" | "bandGt100";
+  label: string;
+  color: string;
+}[] = [
+  { key: "bandLt96", label: "<96%", color: IC.green },
+  { key: "band96to100", label: "96–100%", color: IC.yellow },
+  { key: "bandGt100", label: ">100%", color: IC.red },
+];
+
+function bandTitle(count: number, base: number, label: string): string {
+  if (base === 0) return "No cars with a % of market";
+  return `${fmtPct((count / base) * 100, 0)} of ${fmtNum(base)} cars with a % of market are ${label}`;
+}
+
 function countTone(n: number, bad: string): string {
   return n > 0 ? bad : IC.muted;
 }
@@ -86,6 +102,18 @@ export default function SourceHealthTable({
       color: (r) => pomTone(r.avgPom),
       render: (r) => fmtPct(r.avgPom, 1),
     },
+    ...PRICE_BANDS.map(
+      (b): IcCol<SourceHealthRow> => ({
+        key: b.key,
+        label: b.label,
+        right: true,
+        color: (r) => (r[b.key] > 0 ? b.color : IC.muted),
+        render: (r) => (
+          <span title={bandTitle(r[b.key], r.bandBase, b.label)}>{fmtNum(r[b.key])}</span>
+        ),
+        sortValue: (r) => r[b.key],
+      })
+    ),
     {
       key: "avgCtm",
       label: "Avg Cost to Mkt",

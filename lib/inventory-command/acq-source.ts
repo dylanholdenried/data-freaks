@@ -9,7 +9,7 @@ import { isPreOwnedDepartment } from "@/lib/buy-box/sale-books";
 import { isHotUnit, parseDateOnly } from "./compute";
 import { FULL_PHOTO_COUNT, STALE_DAYS } from "./config";
 import { AGE_BUCKETS, ageBucket, type AgeBucket } from "./midmo";
-import type { InvMovement, InvUnitDetailRow } from "./types";
+import type { InvDisposition, InvMovement, InvUnitDetailRow } from "./types";
 
 export const SOURCE_NEW_TRADE = "New Car Trade";
 export const SOURCE_USED_TRADE = "Used Car Trade";
@@ -129,6 +129,39 @@ export type TaggedUnit = InvUnitDetailRow & {
 
 export type TaggedMovement = InvMovement & { source: string | null };
 
+// ---------------------------------------------------------------------------
+// Disposition filter (Prime / Subprime / Wholesale pills) and price bands
+// ---------------------------------------------------------------------------
+
+export const ALL_DISPS: readonly InvDisposition[] = ["retail", "subprime", "wholesale"];
+
+/**
+ * Keeps items whose disposition is selected. Items with no known disposition
+ * (older deals or movements that never matched an upload) only count when
+ * every disposition is selected, since we can't tell which pill they belong to.
+ */
+export function filterByDisp<T>(
+  items: T[],
+  dispOf: (item: T) => InvDisposition | null | undefined,
+  selected: ReadonlySet<InvDisposition>
+): T[] {
+  if (ALL_DISPS.every((d) => selected.has(d))) return items;
+  return items.filter((it) => {
+    const d = dispOf(it);
+    return d != null && selected.has(d);
+  });
+}
+
+export type PriceBand = "lt96" | "96to100" | "gt100";
+
+/** Adjusted % of market band: <96, 96–100 (both ends included), >100. */
+export function priceBand(pom: number | null | undefined): PriceBand | null {
+  if (pom == null || !Number.isFinite(pom)) return null;
+  if (pom < 96) return "lt96";
+  if (pom <= 100) return "96to100";
+  return "gt100";
+}
+
 export type SoldDeal = {
   store_id: string;
   stock_number: string | null;
@@ -138,6 +171,8 @@ export type SoldDeal = {
   back_profit: number | null;
   sale_price: number | null;
   age: number | null;
+  /** Prime / subprime / wholesale at sale, from the inventory upload (null = no match). */
+  sale_inv_disp?: InvDisposition | null;
 };
 
 export type SourceHealthRow = {
@@ -153,6 +188,12 @@ export type SourceHealthRow = {
   avgMarkup: number | null;
   markupPct: number | null;
   avgPom: number | null;
+  /** Cars per adjusted % of market band (cars with no % of market are left out). */
+  bandLt96: number;
+  band96to100: number;
+  bandGt100: number;
+  /** Cars with a % of market (the base for each band's share). */
+  bandBase: number;
   avgCtm: number | null;
   avgMmrSpread: number | null;
   avgJdSpread: number | null;
@@ -323,6 +364,7 @@ function healthRow(
   let vdpSum = 0;
   let markupSum = 0;
   let markupCostSum = 0;
+  const bands: Record<PriceBand, number> = { lt96: 0, "96to100": 0, gt100: 0 };
 
   for (const u of units) {
     totalCost += u.cost ?? 0;
@@ -332,11 +374,12 @@ function healthRow(
     if ((u.ph ?? 0) < FULL_PHOTO_COUNT) photoGaps += 1;
     if (u.disp === "subprime") subprime += 1;
     else if (u.disp === "wholesale") wholesale += 1;
-    else {
-      retail += 1;
-      if (u.price == null) noPrice += 1;
-      if ((u.dsr ?? 0) >= STALE_DAYS) stale += 1;
-    }
+    else retail += 1;
+    // Every column counts whatever cars the Prime / Subprime / Wholesale pills selected.
+    if (u.price == null) noPrice += 1;
+    if ((u.dsr ?? 0) >= STALE_DAYS) stale += 1;
+    const band = priceBand(u.pom);
+    if (band) bands[band] += 1;
     srpSum += u.srp ?? 0;
     vdpSum += u.vdp ?? 0;
     const mk = unitMarkup(u);
@@ -362,6 +405,10 @@ function healthRow(
     avgMarkup: avg(units.map(unitMarkup)),
     markupPct: markupCostSum > 0 ? (markupSum / markupCostSum) * 100 : null,
     avgPom: avg(units.map((u) => u.pom)),
+    bandLt96: bands.lt96,
+    band96to100: bands["96to100"],
+    bandGt100: bands.gt100,
+    bandBase: bands.lt96 + bands["96to100"] + bands.gt100,
     avgCtm: avg(units.map((u) => u.ctm_pct)),
     avgMmrSpread: avg(units.map((u) => spread(u.mmr, u.cost))),
     avgJdSpread: avg(units.map((u) => spread(u.jd, u.cost))),

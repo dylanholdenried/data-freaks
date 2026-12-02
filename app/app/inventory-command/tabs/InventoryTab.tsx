@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ALL_DISPS,
   buildSoldResults,
   buildSourceHealth,
+  filterByDisp,
   manualTagMap,
   NO_SOURCE_KEY,
   normStk,
@@ -41,6 +43,12 @@ export type InventoryTabData = {
 type PhotoFilter = "all" | "full" | "temp" | "none";
 type PriceFilter = "all" | "priced" | "unpriced";
 type SoldWindow = 30 | 60 | 90;
+
+const DISP_PILLS: { disp: InvDisposition; label: string }[] = [
+  { disp: "retail", label: "Prime" },
+  { disp: "subprime", label: "Subprime" },
+  { disp: "wholesale", label: "Wholesale" },
+];
 
 const COLS_STORAGE_KEY = "ic-inventory-cols-v1";
 const DEFAULT_COLS = new Set(UNIT_COLUMNS.filter((c) => c.defaultOn).map((c) => c.key));
@@ -183,6 +191,7 @@ export default function InventoryTab({
   const [soldWindow, setSoldWindow] = useState<SoldWindow>(30);
   const [scope, setScope] = useState<"store" | "all">("store");
   const [splitByStore, setSplitByStore] = useState(false);
+  const [dispSel, setDispSel] = useState<ReadonlySet<InvDisposition>>(() => new Set(ALL_DISPS));
   const [allData, setAllData] = useState<AllStoresHealthPayload | null>(null);
   const [allLoading, setAllLoading] = useState(false);
   const [allError, setAllError] = useState<string | null>(null);
@@ -218,10 +227,13 @@ export default function InventoryTab({
   const baseManual = useMemo(() => manualTagMap(tags), [tags]);
   const manual = useMemo(() => withOverrides(baseManual, overrides), [baseManual, overrides]);
 
-  const tagged = useMemo(
+  // Every car in the upload (incl. wholesale) feeds the source-health table only;
+  // the KPIs and the car list stay prime + subprime.
+  const taggedAll = useMemo(
     () => tagUnits(units, { storeId, storeName, snapshotDate, manual, sourceNames }),
     [units, storeId, storeName, snapshotDate, manual, sourceNames]
   );
+  const tagged = useMemo(() => nonWholesaleUnits(taggedAll), [taggedAll]);
 
   const storeNames = useMemo(() => {
     const out: Record<string, string> = { [storeId]: storeName };
@@ -240,7 +252,7 @@ export default function InventoryTab({
           s.id === storeId ? manual : manualTagMap(s.tags);
         asOfByStore[s.id] = s.snapshotDate;
         allUnits.push(
-          ...tagUnits(nonWholesaleUnits(s.units), {
+          ...tagUnits(s.units, {
             storeId: s.id,
             storeName: s.name,
             snapshotDate: s.snapshotDate,
@@ -259,27 +271,40 @@ export default function InventoryTab({
       return { units: allUnits, movements: allMoves, sold: allData.sold, asOfByStore };
     }
     return {
-      units: tagged,
+      units: taggedAll,
       movements: tagMovements(recentMovements, manual, sourceNames),
       sold: soldDeals,
       asOfByStore: { [storeId]: snapshotDate },
     };
-  }, [scope, allData, storeId, manual, tagged, recentMovements, sourceNames, soldDeals, snapshotDate]);
+  }, [scope, allData, storeId, manual, taggedAll, recentMovements, sourceNames, soldDeals, snapshotDate]);
 
   const split = scope === "all" && splitByStore;
 
+  // Prime / Subprime / Wholesale pills: every column of the source-health table
+  // (cars, price bands, in/out, sold, days supply) counts only the selected kinds.
   const health = useMemo(
     () =>
-      buildSourceHealth(scoped.units, {
-        movements: scoped.movements,
-        sold: scoped.sold,
+      buildSourceHealth(filterByDisp(scoped.units, (u) => u.disp, dispSel), {
+        movements: filterByDisp(scoped.movements, (m) => m.disp, dispSel),
+        sold: filterByDisp(scoped.sold, (d) => d.sale_inv_disp, dispSel),
         soldWindowDays: soldWindow,
         asOfByStore: scoped.asOfByStore,
         splitByStore: split,
         storeNames,
       }),
-    [scoped, soldWindow, split, storeNames]
+    [scoped, soldWindow, split, storeNames, dispSel]
   );
+
+  function toggleDisp(d: InvDisposition) {
+    setDispSel((prev) => {
+      const next = new Set(prev);
+      if (next.has(d)) {
+        if (next.size === 1) return prev; // keep at least one selected
+        next.delete(d);
+      } else next.add(d);
+      return next;
+    });
+  }
 
   const sold = useMemo(
     () =>
@@ -470,6 +495,13 @@ export default function InventoryTab({
         title="Inventory health by acquisition source"
         note="click a source to filter the units below"
       >
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          {DISP_PILLS.map((p) => (
+            <Pill key={p.disp} active={dispSel.has(p.disp)} onClick={() => toggleDisp(p.disp)}>
+              {p.label}
+            </Pill>
+          ))}
+        </div>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {storeCount > 1 ? (
             <>
@@ -525,7 +557,10 @@ export default function InventoryTab({
           Markup % = total markup ÷ total cost. Cost to Mkt = vAuto adjusted cost to market (lower
           is better). In/Out 30d = arrivals and exits from daily uploads. Days supply = units ÷
           (Pre-Owned deals closed per day over the sold window). Sold / Stock = closed deals in the
-          window ÷ units on hand.
+          window ÷ units on hand. &lt;96% / 96–100% / &gt;100% = cars in each adjusted % of market band
+          (96.0% and 100.0% count in the middle; cars with no % of market are left out; hover a count for
+          its share). Prime / Subprime / Wholesale choose which cars every column counts; deals and
+          arrivals/exits that never matched an upload only count when all three are on.
           {scope === "all" ? " The unit list below stays on the selected store." : ""}
         </p>
       </IcPanel>

@@ -69,6 +69,8 @@ export type InvMovement = {
   veh: string | null;
   age: number | null;
   cost: number | null;
+  /** Prime / subprime / wholesale from the car's upload on or before the movement (Inventory tab only). */
+  disp?: InvDisposition | null;
 };
 
 export type InvPriceAction = {

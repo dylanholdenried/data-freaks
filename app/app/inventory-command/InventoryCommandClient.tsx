@@ -253,7 +253,7 @@ export default function InventoryCommandClient({
             ) : null}
             {tab === "inventory" && snapshotDate ? (
               <InventoryTab
-                units={operatingUnits}
+                units={units}
                 storeId={storeId}
                 storeName={storeName}
                 storeCount={stores.length}
