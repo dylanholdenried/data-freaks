@@ -274,9 +274,10 @@ there is a record.
   - Left out on purpose (Dylan, 12/1): trend arrow, data-coverage note, CSV export.
 - [ ] 🚗 **Inventory Command › Inventory: price bands + Prime / Subprime / Wholesale pills on "Inventory health by acquisition source"** — built 12/2 on `feature/source-health-disposition-pills`, not live yet.
   - New columns <96% (green), 96–100% (yellow), >100% (red): cars per adjusted % of market band; 96.0 and 100.0 count in the middle; cars with no % of market are left out; hover shows the band's share.
-  - Pills (all three on by default, at least one stays on) choose which cars every column counts, including No Price, Stale, Avg % Mkt, In/Out 30d, Sold and Days Supply. Wholesale cars are now in this table; the KPIs and car list below stay prime + subprime (Dylan, 12/2).
+  - Pills (all three on by default, at least one stays on) choose which cars every column counts, including No Price, Stale, Avg % Mkt, In/Out 30d, Sold and Days Supply. Wholesale cars are now in this table, and the "All inventory" car list below follows the pills too (clicking a source shows all its selected cars, wholesale included); its Disposition filter reads All selected / Prime / Subprime / Wholesale and the column says "Prime" instead of "Retail". The KPI boxes stay prime + subprime (Dylan, 12/2).
   - Sold uses the deal's sale disposition; In/Out looks up the car's latest upload on or before the move (all arrivals and 94% of exits match). Unmatched ones only count when all three pills are on.
   - [ ] **Gap:** 138 of 586 Pre-Owned deals closed in the last 90 days have no sale disposition (no upload match), so Sold / Days Supply undercount when the pills are narrowed. Worth finding out why they don't match.
+  - [x] Checked in the local preview 12/2: pills, bands, hover text, Dylan Purchase click (24 prime / 26 subprime / 2 wholesale), Wholesale-only and Subprime-only views, last pill can't be switched off, All stores; no console or server errors.
   - [ ] Dylan reviews locally, then push to main.
 
 ## Product: speed & code quality

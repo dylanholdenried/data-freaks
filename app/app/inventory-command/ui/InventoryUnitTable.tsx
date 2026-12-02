@@ -23,7 +23,7 @@ const REVERT = "__revert";
 function dispLabel(d: TaggedUnit["disp"]): string {
   if (d === "subprime") return "Subprime";
   if (d === "wholesale") return "Wholesale";
-  return "Retail";
+  return "Prime";
 }
 
 /** Data columns shared by the table, column picker, and CSV export (source handled separately). */

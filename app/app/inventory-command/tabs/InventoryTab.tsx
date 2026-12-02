@@ -234,6 +234,11 @@ export default function InventoryTab({
     [units, storeId, storeName, snapshotDate, manual, sourceNames]
   );
   const tagged = useMemo(() => nonWholesaleUnits(taggedAll), [taggedAll]);
+  // The "All inventory" list follows the Prime / Subprime / Wholesale pills too.
+  const listUnits = useMemo(
+    () => filterByDisp(taggedAll, (u) => u.disp, dispSel),
+    [taggedAll, dispSel]
+  );
 
   const storeNames = useMemo(() => {
     const out: Record<string, string> = { [storeId]: storeName };
@@ -335,7 +340,7 @@ export default function InventoryTab({
   // --- Unit table filtering -----------------------------------------------------
   const filtered = useMemo(() => {
     const tokens = search.toLowerCase().split(/\s+/).filter(Boolean);
-    return tagged.filter((u) => {
+    return listUnits.filter((u) => {
       if (sourceFilter && !unitMatchesSourceKey(u, sourceFilter)) return false;
       if (ageFilter !== "all" && ageBucket(u.age) !== ageFilter) return false;
       if (dispFilter !== "all" && u.disp !== dispFilter) return false;
@@ -354,10 +359,10 @@ export default function InventoryTab({
       }
       return true;
     });
-  }, [tagged, search, sourceFilter, ageFilter, dispFilter, photoFilter, priceFilter]);
+  }, [listUnits, search, sourceFilter, ageFilter, dispFilter, photoFilter, priceFilter]);
 
   const untagged = tagged.filter((u) => !u.source).length;
-  const drawerUnit = drawerStk ? tagged.find((u) => u.stk === drawerStk) ?? null : null;
+  const drawerUnit = drawerStk ? taggedAll.find((u) => u.stk === drawerStk) ?? null : null;
 
   // --- Tagging -------------------------------------------------------------------
   const setSource = useCallback(
@@ -579,7 +584,7 @@ export default function InventoryTab({
       </IcPanel>
 
       <IcPanel
-        title={`All inventory · ${fmtNum(filtered.length)} of ${fmtNum(tagged.length)}`}
+        title={`All inventory · ${fmtNum(filtered.length)} of ${fmtNum(listUnits.length)}`}
         note="click a row for every column from the upload"
       >
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -598,7 +603,7 @@ export default function InventoryTab({
           >
             <option value="">All sources</option>
             <option value={NO_SOURCE_KEY}>Untagged</option>
-            {[...new Set(tagged.map((u) => u.source).filter((s): s is string => !!s))]
+            {[...new Set(listUnits.map((u) => u.source).filter((s): s is string => !!s))]
               .sort()
               .map((s) => (
                 <option key={s} value={s.toLowerCase()}>
@@ -625,9 +630,10 @@ export default function InventoryTab({
             style={selectStyle}
             aria-label="Filter by disposition"
           >
-            <option value="all">All (prime + subprime)</option>
-            <option value="retail">Retail</option>
+            <option value="all">All selected</option>
+            <option value="retail">Prime</option>
             <option value="subprime">Subprime</option>
+            <option value="wholesale">Wholesale</option>
           </select>
           <select
             value={photoFilter}
