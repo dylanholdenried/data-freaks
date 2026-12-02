@@ -323,8 +323,9 @@ export function buildSourceHealth(
   for (const d of opts.sold) {
     const asOf = opts.asOfByStore[d.store_id];
     if (!asOf || !withinDays(d.sale_date, asOf, opts.soldWindowDays)) continue;
-    const k = groupKey(d.acquisition_source, opts.splitByStore ? d.store_id : null);
-    if (!groups.has(k)) continue;
+    // Sold follows the deal's finance type, not the cars on the lot, so a source with
+    // sales but no selected cars still gets a row (0 units).
+    const { k } = ensure(d.acquisition_source, d.store_id);
     soldByKey.set(k, (soldByKey.get(k) ?? 0) + 1);
   }
 

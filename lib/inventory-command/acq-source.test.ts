@@ -153,6 +153,17 @@ describe("buildSourceHealth price bands", () => {
   });
 });
 
+describe("sold-only sources", () => {
+  it("gives a source with sales but no selected cars its own row", () => {
+    const sold: SoldDeal[] = [
+      { store_id: STORE, stock_number: "S9", sale_date: "2026-11-25", acquisition_source: "Street Purchase", front_profit: 0, back_profit: 0, sale_price: 0, age: 20, finance_type: "cash" },
+    ];
+    const { rows, total } = health([], [], sold);
+    expect(rows.map((r) => [r.label, r.units, r.sold, r.daysSupply])).toEqual([["Street Purchase", 0, 1, 0]]);
+    expect(total.sold).toBe(1);
+  });
+});
+
 describe("movement disposition lookup", () => {
   const history = [
     { date: "2026-11-18", disp: "retail" as const },
