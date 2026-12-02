@@ -111,11 +111,11 @@ export async function loadSoldDeals(
   sinceIso: string
 ): Promise<SoldDeal[]> {
   if (preOwnedDeptIds.length === 0) return [];
-  const rows = await fetchAll<SoldDeal & { sale_inv_disp: string | null }>((from, to) =>
+  return fetchAll<SoldDeal>((from, to) =>
     supabase
       .from("deals")
       .select(
-        "store_id,stock_number,sale_date,acquisition_source,front_profit,back_profit,sale_price,age,sale_inv_disp"
+        "store_id,stock_number,sale_date,acquisition_source,front_profit,back_profit,sale_price,age,finance_type"
       )
       .eq("status", "closed")
       .in("department_id", preOwnedDeptIds)
@@ -123,12 +123,6 @@ export async function loadSoldDeals(
       .order("sale_date", { ascending: false })
       .range(from, to)
   );
-  return rows.map((d) => ({ ...d, sale_inv_disp: strictDisp(d.sale_inv_disp) }));
-}
-
-/** Disposition or null when unknown (unlike normalizeDisp, which defaults to retail). */
-export function strictDisp(raw: unknown): InvDisposition | null {
-  return raw == null || String(raw).trim() === "" ? null : normalizeDisp(raw);
 }
 
 export async function loadRecentMovements(

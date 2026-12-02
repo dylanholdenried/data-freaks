@@ -2,16 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ALL_DISPS,
+  ALL_PILLS,
   buildSoldResults,
   buildSourceHealth,
   filterByDisp,
+  financePill,
   manualTagMap,
   NO_SOURCE_KEY,
   normStk,
   resolveAcqSource,
   unitMarkup,
   unitMatchesSourceKey,
+  type DispPill,
   type SoldDeal,
   type TaggedMovement,
   type TaggedUnit,
@@ -50,10 +52,11 @@ type PhotoFilter = "all" | "full" | "temp" | "none";
 type PriceFilter = "all" | "priced" | "unpriced";
 type SoldWindow = 30 | 60 | 90;
 
-const DISP_PILLS: { disp: InvDisposition; label: string }[] = [
+const DISP_PILLS: { disp: DispPill; label: string }[] = [
   { disp: "retail", label: "Prime" },
   { disp: "subprime", label: "Subprime" },
   { disp: "wholesale", label: "Wholesale" },
+  { disp: "cash", label: "Cash" },
 ];
 
 const COLS_STORAGE_KEY = "ic-inventory-cols-v1";
@@ -199,7 +202,7 @@ export default function InventoryTab({
   const [soldWindow, setSoldWindow] = useState<SoldWindow>(30);
   const [scope, setScope] = useState<"store" | "all">("store");
   const [splitByStore, setSplitByStore] = useState(false);
-  const [dispSel, setDispSel] = useState<ReadonlySet<InvDisposition>>(() => new Set(ALL_DISPS));
+  const [dispSel, setDispSel] = useState<ReadonlySet<DispPill>>(() => new Set(ALL_PILLS));
   const [allData, setAllData] = useState<AllStoresHealthPayload | null>(null);
   const [allLoading, setAllLoading] = useState(false);
   const [allError, setAllError] = useState<string | null>(null);
@@ -325,7 +328,7 @@ export default function InventoryTab({
     () =>
       buildSourceHealth(filterByDisp(scoped.units, (u) => u.disp, dispSel), {
         movements: filterByDisp(scoped.movements, (m) => m.disp, dispSel),
-        sold: filterByDisp(scoped.sold, (d) => d.sale_inv_disp, dispSel),
+        sold: filterByDisp(scoped.sold, (d) => financePill(d.finance_type), dispSel),
         soldWindowDays: soldWindow,
         asOfByStore: scoped.asOfByStore,
         splitByStore: split,
@@ -334,7 +337,7 @@ export default function InventoryTab({
     [scoped, soldWindow, split, storeNames, dispSel]
   );
 
-  function toggleDisp(d: InvDisposition) {
+  function toggleDisp(d: DispPill) {
     setDispSel((prev) => {
       const next = new Set(prev);
       if (next.has(d)) {
@@ -543,6 +546,10 @@ export default function InventoryTab({
               {p.label}
             </Pill>
           ))}
+          <span className="text-[11px]" style={{ color: IC.muted }}>
+            Cars on the lot follow their inventory bucket; Sold, Days Supply and Sold / Stock follow the
+            deal&apos;s finance type (Cash only affects those).
+          </span>
         </div>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {storeCount > 1 ? (
@@ -601,8 +608,10 @@ export default function InventoryTab({
           (Pre-Owned deals closed per day over the sold window). Sold / Stock = closed deals in the
           window ÷ units on hand. &lt;96% / 96–100% / &gt;100% = cars in each adjusted % of market band
           (96.0% and 100.0% count in the middle; cars with no % of market are left out; hover a count for
-          its share). Prime / Subprime / Wholesale choose which cars every column counts; deals and
-          arrivals/exits that never matched an upload only count when all three are on.
+          its share). Prime / Subprime / Wholesale choose which cars count, by inventory bucket. Sold, Days Supply
+          and Sold / Stock count deals by the finance type entered on the deal (Prime, Subprime, Cash);
+          Wholesale has no sold deals. Deals with another finance type, and arrivals/exits that never
+          matched an upload, only count when every pill is on.
           {scope === "all" ? " The unit list below stays on the selected store." : ""}
         </p>
       </IcPanel>

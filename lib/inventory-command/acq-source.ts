@@ -136,16 +136,33 @@ export type TaggedMovement = InvMovement & { source: string | null };
 export const ALL_DISPS: readonly InvDisposition[] = ["retail", "subprime", "wholesale"];
 
 /**
- * Keeps items whose disposition is selected. Items with no known disposition
- * (older deals or movements that never matched an upload) only count when
- * every disposition is selected, since we can't tell which pill they belong to.
+ * Source-health pills. Prime / Subprime / Wholesale pick cars by inventory bucket;
+ * sold deals go by the finance type on the deal (prime / subprime / cash), so Cash
+ * only affects the sold columns and Wholesale has no sold deals.
+ */
+export type DispPill = InvDisposition | "cash";
+export const ALL_PILLS: readonly DispPill[] = ["retail", "subprime", "wholesale", "cash"];
+
+/** Pill a sold deal belongs to, from its finance type (lease etc. = none). */
+export function financePill(financeType: string | null | undefined): DispPill | null {
+  const f = (financeType ?? "").trim().toLowerCase();
+  if (f === "prime") return "retail";
+  if (f === "subprime") return "subprime";
+  if (f === "cash") return "cash";
+  return null;
+}
+
+/**
+ * Keeps items whose pill is selected. Items with no pill (movements that never
+ * matched an upload, deals with another finance type) only count when every
+ * pill is on, since we can't tell which pill they belong to.
  */
 export function filterByDisp<T>(
   items: T[],
-  dispOf: (item: T) => InvDisposition | null | undefined,
-  selected: ReadonlySet<InvDisposition>
+  dispOf: (item: T) => DispPill | null | undefined,
+  selected: ReadonlySet<DispPill>
 ): T[] {
-  if (ALL_DISPS.every((d) => selected.has(d))) return items;
+  if (ALL_PILLS.every((d) => selected.has(d))) return items;
   return items.filter((it) => {
     const d = dispOf(it);
     return d != null && selected.has(d);
@@ -171,8 +188,8 @@ export type SoldDeal = {
   back_profit: number | null;
   sale_price: number | null;
   age: number | null;
-  /** Prime / subprime / wholesale at sale, from the inventory upload (null = no match). */
-  sale_inv_disp?: InvDisposition | null;
+  /** Finance type entered on the deal (prime / subprime / cash / ...). */
+  finance_type?: string | null;
 };
 
 export type SourceHealthRow = {

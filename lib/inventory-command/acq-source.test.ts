@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
-  ALL_DISPS,
+  ALL_PILLS,
   buildSourceHealth,
   filterByDisp,
+  financePill,
+  type DispPill,
   priceBand,
   type SoldDeal,
   type TaggedMovement,
   type TaggedUnit,
 } from "./acq-source";
-import { dispOnOrBefore, strictDisp } from "./inventory-tab-data";
+import { dispOnOrBefore } from "./inventory-tab-data";
 import type { InvDisposition } from "./types";
 
 const STORE = "store-1";
@@ -72,17 +74,20 @@ describe("priceBand", () => {
 });
 
 describe("filterByDisp", () => {
-  const items: { d: InvDisposition | null }[] = [
+  const items: { d: DispPill | null }[] = [
     { d: "retail" },
     { d: "subprime" },
     { d: "wholesale" },
     { d: null },
   ];
-  it("keeps everything (incl. unknown) when all three are on", () => {
-    expect(filterByDisp(items, (i) => i.d, new Set(ALL_DISPS))).toHaveLength(4);
+  it("keeps everything (incl. unknown) when every pill is on", () => {
+    expect(filterByDisp(items, (i) => i.d, new Set(ALL_PILLS))).toHaveLength(4);
+  });
+  it("drops unknown once any pill is off (even Cash)", () => {
+    expect(filterByDisp(items, (i) => i.d, new Set<DispPill>(["retail", "subprime", "wholesale"]))).toHaveLength(3);
   });
   it("keeps only the selected kinds and drops unknown otherwise", () => {
-    const out = filterByDisp(items, (i) => i.d, new Set<InvDisposition>(["retail", "wholesale"]));
+    const out = filterByDisp(items, (i) => i.d, new Set<DispPill>(["retail", "wholesale"]));
     expect(out.map((i) => i.d)).toEqual(["retail", "wholesale"]);
   });
 });
@@ -122,14 +127,15 @@ describe("buildSourceHealth price bands", () => {
       { store_id: STORE, movement_date: "2026-11-22", type: "exit", stk: "Y", veh: null, age: 30, cost: 1, disp: null, source: "Auction" },
     ];
     const sold: SoldDeal[] = [
-      { store_id: STORE, stock_number: "S1", sale_date: "2026-11-25", acquisition_source: "Auction", front_profit: 0, back_profit: 0, sale_price: 0, age: 20, sale_inv_disp: "subprime" },
-      { store_id: STORE, stock_number: "S2", sale_date: "2026-11-25", acquisition_source: "Auction", front_profit: 0, back_profit: 0, sale_price: 0, age: 20, sale_inv_disp: null },
+      { store_id: STORE, stock_number: "S1", sale_date: "2026-11-25", acquisition_source: "Auction", front_profit: 0, back_profit: 0, sale_price: 0, age: 20, finance_type: "subprime" },
+      { store_id: STORE, stock_number: "S2", sale_date: "2026-11-25", acquisition_source: "Auction", front_profit: 0, back_profit: 0, sale_price: 0, age: 20, finance_type: "cash" },
+      { store_id: STORE, stock_number: "S3", sale_date: "2026-11-25", acquisition_source: "Auction", front_profit: 0, back_profit: 0, sale_price: 0, age: 20, finance_type: null },
     ];
-    const sel = new Set<InvDisposition>(["subprime"]);
+    const sel = new Set<DispPill>(["subprime"]);
     const { total } = health(
       filterByDisp(units, (u) => u.disp, sel),
       filterByDisp(moves, (m) => m.disp, sel),
-      filterByDisp(sold, (d) => d.sale_inv_disp, sel)
+      filterByDisp(sold, (d) => financePill(d.finance_type), sel)
     );
     expect(total.units).toBe(1);
     expect(total.bandGt100).toBe(1);
@@ -140,7 +146,10 @@ describe("buildSourceHealth price bands", () => {
     const all = health(units, moves, sold).total;
     expect(all.units).toBe(3);
     expect(all.exits30).toBe(2);
-    expect(all.sold).toBe(2);
+    expect(all.sold).toBe(3);
+
+    const cashOnly = filterByDisp(sold, (d) => financePill(d.finance_type), new Set<DispPill>(["cash"]));
+    expect(cashOnly.map((d) => d.stock_number)).toEqual(["S2"]);
   });
 });
 
@@ -158,11 +167,11 @@ describe("movement disposition lookup", () => {
     expect(dispOnOrBefore(history, "2026-11-17")).toBeNull();
     expect(dispOnOrBefore(undefined, "2026-11-21")).toBeNull();
   });
-  it("strictDisp keeps blanks unknown", () => {
-    expect(strictDisp(null)).toBeNull();
-    expect(strictDisp("")).toBeNull();
-    expect(strictDisp("subprime")).toBe("subprime");
-    expect(strictDisp("wholesale")).toBe("wholesale");
-    expect(strictDisp("retail")).toBe("retail");
+  it("financePill maps the deal finance type to a pill", () => {
+    expect(financePill("prime")).toBe("retail");
+    expect(financePill("Subprime")).toBe("subprime");
+    expect(financePill("cash")).toBe("cash");
+    expect(financePill("lease")).toBeNull();
+    expect(financePill(null)).toBeNull();
   });
 });
