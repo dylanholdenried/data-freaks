@@ -115,6 +115,13 @@ export default function SourceHealthTable({
       })
     ),
     {
+      key: "noPrice",
+      label: "No Price",
+      right: true,
+      color: (r) => countTone(r.noPrice, IC.yellow),
+      render: (r) => fmtNum(r.noPrice),
+    },
+    {
       key: "avgCtm",
       label: "Avg Cost to Mkt",
       right: true,
@@ -173,13 +180,6 @@ export default function SourceHealthTable({
       right: true,
       color: (r) => countTone(r.hot, IC.red),
       render: (r) => fmtNum(r.hot),
-    },
-    {
-      key: "noPrice",
-      label: "No Price",
-      right: true,
-      color: (r) => countTone(r.noPrice, IC.yellow),
-      render: (r) => fmtNum(r.noPrice),
     },
     {
       key: "photoGaps",
