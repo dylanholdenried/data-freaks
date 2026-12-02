@@ -302,7 +302,13 @@ export default function PurchasesClient({
     const params = new URLSearchParams(storesQueryString(selectedStoreIds, allIds));
     if (next === "sources") params.set("view", "sources");
     const qs = params.toString();
-    router.replace(qs ? `/app/acquire/purchases?${qs}` : "/app/acquire/purchases", { scroll: false });
+    // Update the address bar only (keeps the view on refresh / when shared);
+    // switching views is client-side, so don't re-run the server page.
+    window.history.replaceState(
+      null,
+      "",
+      qs ? `/app/acquire/purchases?${qs}` : "/app/acquire/purchases"
+    );
   }
 
   function drillIntoSource(filter: ScorecardFilter) {
