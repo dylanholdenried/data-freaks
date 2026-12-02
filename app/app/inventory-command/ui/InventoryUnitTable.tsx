@@ -267,6 +267,7 @@ export default function InventoryUnitTable({
   onToggleSelectAll,
   onSetSource,
   onOpenUnit,
+  soldFlags,
 }: {
   units: TaggedUnit[];
   sourceNames: string[];
@@ -278,6 +279,8 @@ export default function InventoryUnitTable({
   onToggleSelectAll: (on: boolean) => void;
   onSetSource: (stks: string[], source: string | null) => void;
   onOpenUnit: (u: TaggedUnit) => void;
+  /** Stock # → hover text for cars sold but still in the upload. */
+  soldFlags?: ReadonlyMap<string, string>;
 }) {
   const allSelected = units.length > 0 && units.every((u) => selected.has(u.stk));
 
@@ -363,7 +366,10 @@ export default function InventoryUnitTable({
       right: c.right,
       bold: c.bold,
       color: c.color,
-      render: c.render ?? ((u: TaggedUnit) => c.value(u) ?? "—"),
+      render:
+        c.key === "stk" && soldFlags && soldFlags.size > 0
+          ? (u: TaggedUnit) => <StockWithSoldFlag stk={u.stk} note={soldFlags.get(u.stk)} />
+          : c.render ?? ((u: TaggedUnit) => c.value(u) ?? "—"),
       sortValue: c.value,
     })
   );
@@ -400,5 +406,29 @@ export default function InventoryUnitTable({
         isRowActive={(u) => selected.has(u.stk)}
       />
     </div>
+  );
+}
+
+/** Stock number plus a red "Sold" tag when the car sold but is still in the upload. */
+function StockWithSoldFlag({ stk, note }: { stk: string; note: string | undefined }) {
+  if (!note) return <>{stk}</>;
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }} title={note}>
+      {stk}
+      <span
+        style={{
+          fontSize: 10,
+          fontWeight: 700,
+          letterSpacing: 0.3,
+          color: IC.red,
+          border: `1px solid ${IC.red}`,
+          borderRadius: 4,
+          padding: "0 4px",
+          lineHeight: "16px",
+        }}
+      >
+        SOLD
+      </span>
+    </span>
   );
 }

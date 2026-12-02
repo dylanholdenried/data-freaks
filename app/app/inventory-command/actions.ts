@@ -19,6 +19,7 @@ import {
 } from "@/lib/inventory-command/inventory-tab-data";
 import type { InvMovement, InvUnitDetailRow } from "@/lib/inventory-command/types";
 import { WRITE_DOWN_YEAR } from "@/lib/inventory-command/write-down";
+import { normalizeVin, type SoldDealByVin } from "@/lib/inventory-command/sold-still-listed";
 
 type Fail = { ok: false; error: string };
 
@@ -271,5 +272,56 @@ export async function getAllStoresSourceHealthAction(): Promise<
     };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Could not load all stores" };
+  }
+}
+
+/**
+ * Closed deals (at stores this viewer can access) whose VIN is in the given list.
+ * Feeds the "Sold, still in vAuto" flag on the Inventory tab.
+ */
+export async function getSoldDealsByVinAction(input: {
+  storeId: string;
+  vins: string[];
+}): Promise<{ ok: true; deals: SoldDealByVin[] } | Fail> {
+  try {
+    const ctx = await requireReader(input.storeId);
+    if (!ctx.ok) return ctx;
+    const vins = [
+      ...new Set(
+        (Array.isArray(input.vins) ? input.vins : [])
+          .map((v) => normalizeVin(typeof v === "string" ? v : null))
+          .filter((v): v is string => v != null)
+      ),
+    ].slice(0, 3000);
+    const storeIds = ctx.stores.map((s) => s.id);
+    if (vins.length === 0 || storeIds.length === 0) return { ok: true, deals: [] };
+    const storeName = new Map(ctx.stores.map((s) => [s.id, s.name]));
+
+    const deals: SoldDealByVin[] = [];
+    // Deal VINs are stored upper- or lower-case; match both.
+    for (let i = 0; i < vins.length; i += 150) {
+      const chunk = vins.slice(i, i + 150);
+      const { data, error } = await ctx.supabase
+        .from("deals")
+        .select("vin, store_id, stock_number, sale_date")
+        .eq("status", "closed")
+        .in("store_id", storeIds)
+        .in("vin", [...chunk, ...chunk.map((v) => v.toLowerCase())])
+        .not("sale_date", "is", null)
+        .limit(1000);
+      if (error) throw new Error(error.message);
+      for (const d of data ?? []) {
+        deals.push({
+          vin: d.vin,
+          store_id: d.store_id,
+          store_name: storeName.get(d.store_id) ?? null,
+          stock_number: d.stock_number,
+          sale_date: d.sale_date,
+        });
+      }
+    }
+    return { ok: true, deals };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not check sold cars" };
   }
 }

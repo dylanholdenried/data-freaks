@@ -22,7 +22,13 @@ import { fmtMoney, fmtMoneyCompact, fmtNum, fmtPct } from "@/lib/inventory-comma
 import { AGE_BUCKETS, ageBucket, IC, type AgeBucket } from "@/lib/inventory-command/midmo";
 import type { InvDisposition, InvMovement, InvUnitDetailRow } from "@/lib/inventory-command/types";
 import {
+  findSoldStillListed,
+  soldStillListedText,
+  type SoldDealByVin,
+} from "@/lib/inventory-command/sold-still-listed";
+import {
   getAllStoresSourceHealthAction,
+  getSoldDealsByVinAction,
   setInventoryAcqSourceAction,
   type AllStoresHealthPayload,
 } from "../actions";
@@ -182,6 +188,8 @@ export default function InventoryTab({
   const [dispFilter, setDispFilter] = useState<InvDisposition | "all">("all");
   const [photoFilter, setPhotoFilter] = useState<PhotoFilter>("all");
   const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
+  const [soldOnly, setSoldOnly] = useState(false);
+  const [soldByVin, setSoldByVin] = useState<SoldDealByVin[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkSource, setBulkSource] = useState("");
   const [visibleCols, setVisibleCols] = useState<Set<string>>(DEFAULT_COLS);
@@ -239,6 +247,32 @@ export default function InventoryTab({
     () => filterByDisp(taggedAll, (u) => u.disp, dispSel),
     [taggedAll, dispSel]
   );
+
+  // "Sold, still in vAuto": cars in this upload whose VIN matches a closed deal.
+  const vinKey = useMemo(
+    () => [...new Set(units.map((u) => u.vin).filter((v): v is string => !!v))].sort().join(","),
+    [units]
+  );
+  useEffect(() => {
+    let cancelled = false;
+    setSoldByVin([]);
+    if (!vinKey) return;
+    getSoldDealsByVinAction({ storeId, vins: vinKey.split(",") }).then((res) => {
+      if (!cancelled && res.ok) setSoldByVin(res.deals);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId, vinKey]);
+  const soldStill = useMemo(
+    () => findSoldStillListed(taggedAll, soldByVin, snapshotDate),
+    [taggedAll, soldByVin, snapshotDate]
+  );
+  const soldFlags = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const [stk, s] of soldStill) m.set(stk, soldStillListedText(s, storeId));
+    return m;
+  }, [soldStill, storeId]);
 
   const storeNames = useMemo(() => {
     const out: Record<string, string> = { [storeId]: storeName };
@@ -341,6 +375,7 @@ export default function InventoryTab({
   const filtered = useMemo(() => {
     const tokens = search.toLowerCase().split(/\s+/).filter(Boolean);
     return listUnits.filter((u) => {
+      if (soldOnly && !soldStill.has(u.stk)) return false;
       if (sourceFilter && !unitMatchesSourceKey(u, sourceFilter)) return false;
       if (ageFilter !== "all" && ageBucket(u.age) !== ageFilter) return false;
       if (dispFilter !== "all" && u.disp !== dispFilter) return false;
@@ -359,7 +394,7 @@ export default function InventoryTab({
       }
       return true;
     });
-  }, [listUnits, search, sourceFilter, ageFilter, dispFilter, photoFilter, priceFilter]);
+  }, [listUnits, search, sourceFilter, ageFilter, dispFilter, photoFilter, priceFilter, soldOnly, soldStill]);
 
   const untagged = tagged.filter((u) => !u.source).length;
   const drawerUnit = drawerStk ? taggedAll.find((u) => u.stk === drawerStk) ?? null : null;
@@ -433,6 +468,7 @@ export default function InventoryTab({
     setDispFilter("all");
     setPhotoFilter("all");
     setPriceFilter("all");
+    setSoldOnly(false);
   }
 
   if (units.length === 0) {
@@ -457,7 +493,8 @@ export default function InventoryTab({
     ageFilter !== "all" ||
     dispFilter !== "all" ||
     photoFilter !== "all" ||
-    priceFilter !== "all";
+    priceFilter !== "all" ||
+    soldOnly;
 
   return (
     <div>
@@ -722,6 +759,29 @@ export default function InventoryTab({
           </p>
         ) : null}
 
+        {soldStill.size > 0 ? (
+          <div
+            className="mb-3 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-xs"
+            style={{ background: IC.bg, border: `1px solid ${IC.red}` }}
+          >
+            <span className="font-semibold" style={{ color: IC.red }}>
+              {fmtNum(soldStill.size)} {soldStill.size === 1 ? "car is" : "cars are"} sold but still in the
+              inventory upload
+            </span>
+            <span style={{ color: IC.muted }}>
+              Usually an unwound deal not updated in DealerACQ, or a car not marked sold in vAuto. These
+              still count in the numbers above. Hover the SOLD tag for the deal.
+            </span>
+            <button
+              type="button"
+              onClick={() => setSoldOnly((v) => !v)}
+              style={{ ...selectStyle, cursor: "pointer", marginLeft: "auto" }}
+            >
+              {soldOnly ? "Show all cars" : "Show only these"}
+            </button>
+          </div>
+        ) : null}
+
         {canTagSources && selected.size > 0 ? (
           <div
             className="mb-3 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2"
@@ -802,6 +862,7 @@ export default function InventoryTab({
           }
           onSetSource={setSource}
           onOpenUnit={(u) => setDrawerStk(u.stk)}
+          soldFlags={soldFlags}
         />
         <p className="mt-2 text-[11px] leading-relaxed" style={{ color: IC.muted }}>
           Source rules: 6 digits + A/AA = New Car Trade · 6 digits + B or later = Used Car Trade ·

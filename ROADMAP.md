@@ -285,8 +285,15 @@ there is a record.
       - 11 sold after 10/12 were never in any upload; they came from stores that don't upload (only Centralia, Linn and Kia ever have; Kia 5 times, last 11/13).
     - Possible fix (needs a migration): look the car up by VIN across the group's stores, and look again when later uploads arrive. Labels 15 of 43 now and most future transfers.
     - Finance type is not a usable stand-in: 191 of 473 prime-inventory deals in 180 days were financed subprime.
-    - Open: Dylan decides whether to add the VIN lookup.
+    - Dylan said build the VIN lookup (12/2). Built on `feature/vin-disposition-lookup`: migration `supabase/migrations/20261202000000_vin_disposition_lookup.sql` (file renamed to Supabase's version once applied).
+      - Same-store stock # first (unchanged); else the car's VIN in any upload in the same dealer group, 90 days before to 7 days after the sale. A VIN match fills only the label, never list price or % of market.
+      - After every upload, unlabeled closed deals whose stock # or VIN is in it are re-checked (only `sale_inv_disp` changes). One-time backfill on apply.
+      - Forced-rollback test on production 12/2: 61 unlabeled Linn/Centralia deals → 46 (15 labeled, incl. CP2776 / CP2780); no other deal column changed; re-saving a deal and a test upload both labeled correctly.
+      - [ ] Dylan OKs applying it; then apply, rename, permission suite, security advisor, fingerprint, `npm run db:verify`.
   - [ ] **Found 12/2: sold cars still in today's uploads.** 9 cars match a closed deal by VIN and have been in stock since before that sale, so they're still counted as inventory: Linn DHL1017 (sold 8/25), 118985A (9/25), 354363A (sold at Centralia as CP2789, 11/24); Centralia 377521A (9/19), 143139B (9/28), 244326A (11/3), DHC1092 (11/16), 600316B (sold at Linn as 4046, 11/13), DHC1063 (sold at Linn, 11/25). Could be unwinds, or cars not marked sold in vAuto. Dylan to check with the stores; the app could flag "sold, still in vAuto".
+    - Dylan confirmed DHL1017 was an unwound deal never updated in DealerACQ (12/2); the rest likely the same, to be checked later.
+    - [x] Built the flag (12/2, same branch): Inventory tab shows a red banner "N cars are sold but still in the inventory upload" with a "Show only these" filter, and a red SOLD tag next to the stock # (hover: sale date, store, deal stock #). Rule: VIN matches a closed deal at a store the user can see, the car has been in stock since before the sale, and the sale was 3+ days before the upload (uploads lag a day or two). The cars still count in the numbers. Today: Centralia 6, Linn 3.
+    - [ ] Check the flag on screen (local preview), then push.
   - [x] "All inventory" Adj % Mkt colors now match the band columns (<96 green, 96–100 yellow, >100 red) (Dylan, 12/2).
   - [x] Checked in the local preview 12/2: pills, bands, hover text, Dylan Purchase click (24 prime / 26 subprime / 2 wholesale), Wholesale-only and Subprime-only views, last pill can't be switched off, All stores; no console or server errors.
   - [x] Dylan reviewed it locally; pushed to main 12/2. Deploy READY; live site pages and security headers checked.
