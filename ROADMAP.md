@@ -207,6 +207,12 @@ there is a record.
   - The code is already wired: [`lib/email/resend.ts`](lib/email/resend.ts) sends on **Activate Auto Group** ([`app/admin/provision-actions.ts`](app/admin/provision-actions.ts)).
   - Verify: activate a test request, and the inbox gets the activation email with a `/login` link.
 - [ ] 🔒 **Access log dealers can see:** who viewed or exported their data, and when.
+- [ ] 🔒 **Log of DealerACQ admin access and changes** (promised in the draft data addendum, Section 3 item 5). Waiting on the attorney (12/8): if it's required, build it before the first dealer signs; if not, it comes out of the contract.
+- [ ] 📄 **Written security program, reviewed once a year** (promised in the draft data addendum, Section 3 item 8). Same plan: waiting on the attorney; if required, write it before the first signature. The written security summary below can be drawn from it.
+- [ ] 🔒 **Replace "Customer Last Name" with "Deal #"** (decided 12/8; waiting on the attorney's view before building). Ask for the dealer's DMS deal number, with a hint: "Use your DMS deal number. Don't enter customer names." This cuts the customer data DealerACQ holds. The field is required today and also feeds deals search, the duplicate-deal warnings and the "saved" message; switch all three to the deal number. Also covers the CSV bulk import (`lib/deal-import/csv-schema.ts`), the demo seed and the Sentry scrub test.
+  - Agreements: add a line to the MSA/data addendum that the dealer won't enter customer personal information (names, phone numbers, addresses, SSNs and the like).
+  - Jim Butler's existing deals already hold last names: decide with Dylan whether to keep or erase them. Erasing is permanent, so only with his OK.
+  - Relabeling alone doesn't change the legal duty (what's stored is what counts), so the agreement line and the hint are the real protection.
 - [ ] 📄 **Written security summary for dealers:**
   - where data is stored, and encryption;
   - who at DealerACQ can see it;
@@ -216,12 +222,18 @@ there is a record.
 - [ ] 📄 **Customer data agreement** (lawyer-reviewed) covering:
   - the dealer owns their data;
   - use limited to providing the service;
-  - **decision on anonymized, combined data for benchmarks and Acquire**;
+  - **decision on anonymized, combined data for benchmarks and Acquire**; *decided 12/7: left out of the agreements for now (see Cross-dealer benchmarks);*
   - export and deletion on cancellation;
   - breach notice timeline;
   - list of outside processors (Supabase, Vercel, Resend, Google);
   - confidentiality, liability, and term.
 - [ ] 📄 **Terms of service and privacy policy** on the website.
+- [ ] 📄 **Signed agreements in the admin console** (added 12/8). DocuSign stays the place documents get *signed*, but keep DealerACQ's own copy too: DocuSign access ends if its plan lapses, and contracts must outlive any one vendor (keep them at least as long as the customer relationship plus the attorney's recommended retention period).
+  - Per dealer group: a list of its signed documents (Subscription Agreement, Order Form, Data Addendum, Acquire Buying Agreement), each with the version, signed date, who signed for the dealer, the DocuSign envelope ID, and the signed PDF uploaded to a private storage bucket.
+  - Show the current Order Form's prices next to the group's billing settings, so the app price and QuickBooks invoices can be checked against what was signed.
+  - Platform staff only (owner_admin / platform_admin, MFA required). Dealers don't see this page. Uploads: PDF only, size-limited, never public links.
+  - Related: a record of each user's click-to-accept of the Terms of Use and Privacy Policy (which version, when). Build it if the attorney confirms users accept by clicking (meeting 12/8).
+  - Until it's built: download each completed DocuSign PDF and save it in a DealerACQ LLC folder in Google Drive, one folder per dealer group.
 
 ---
 
@@ -248,6 +260,7 @@ there is a record.
 - [ ] 🚗 **Step 1: email-in uploads.** Each store gets a private address, and vAuto's scheduled report emails go there and are imported automatically.
 - [ ] 🚗 **Step 2: apply to the vAuto (Cox Automotive) partner program.**
 - [ ] 🚗 **Step 2: apply to the AutoMate DMS partner/API program.**
+  - Partner programs come with their own contracts (fees, data-use limits, security reviews), and each dealer usually signs an authorization letting the vendor share its data with DealerACQ. Asked the attorney 12/8 what to watch for. Also asked whether a dealer's vAuto license allows uploading vAuto's market data to DealerACQ today.
 - [ ] 🚗 **Evaluate a DMS data aggregator** (e.g. Authenticom) to cover CDK, Reynolds, Dealertrack and others through one connection.
 - [ ] 🚗 **Deals come in from the DMS automatically.** The sales log becomes "review and add context".
 
@@ -320,7 +333,31 @@ there is a record.
 
 ## Business & growth
 
+- [ ] 📧 **Dylan: add support@, privacy@ and legal@dealeracq.com as aliases in Google Workspace** so all three reach his inbox. The draft agreements use them: support@ for help and cancellations, privacy@ in the Privacy Policy, and legal@ for formal notices on the Order Form.
+- [ ] 📄 **Federal trademark for "DealerACQ"** (long term; taken off the 12/8 attorney agenda). File in the LLC's name, after a clearance search for conflicting names. About $350 per class (42 for the software, maybe 35 for Acquire) plus attorney fees; about 12 to 18 months to register. Do it before heavy spending on marketing.
+- [ ] 💵 **Revisit the S-corp tax election with a CPA in 2027, once DealerACQ is making money** (decided 12/8: not now). Bring that year's Jim Butler W-2 pay and DealerACQ's profit. Jim Butler wages count toward the Social Security cap first, so the savings may be small. The election (IRS Form 2553) is due about 2½ months into the year it should apply.
 - [ ] 💵 **Decide pricing:** free Log tier, Analyze per rooftop, Acquire per car plus a share of the gross, and an annual discount. Model the options together.
-- [ ] 💵 **Connect Stripe** for subscriptions, invoices (card or ACH) and Acquire per-car charges.
+  - **12/8: no prices in any agreement.** These are Dylan's internal starting list prices only (website and sales talk), changeable at any time for new dealers. Each dealer's Analyze and Acquire prices are filled in on its one-page Order Form; the MSA lets DealerACQ change an existing dealer's fees with 30 days' email notice (annual prepay is fixed for its year).
+  - **Starting list prices set 12/7 (internal, not final):**
+    - Log: free. DealerACQ can end it or start charging with 30 days' notice. Don't say "free forever".
+    - Analyze, per store per month, with every store in the group at the same rate: 1 store $3,000; 2 stores $2,500 each; 3 to 5 stores $2,000 each; 6+ stores custom (Enterprise).
+    - Annual prepay: 12 months for the price of 10, not refundable.
+    - Acquire: $500 per car on top of Analyze. The app's 10%-of-gross commission is Dylan's own Jim Butler pay plan, not a DealerACQ fee. Jim Butler stays free indefinitely (12/7) and is on hold pending the attorney's advice.
+    - Month to month, cancel with 30 days' notice. ~~Trials convert to paid automatically, with a reminder email 10 days before the first charge.~~ **Dropped 12/8: no free trials of Analyze.** Log is the only free option; Log dealers accept every agreement except the Order Form (no payment terms, since nothing is owed).
+- [ ] 💵 **Website pricing:** show the plans on dealeracq.com: Log free, the Analyze tiers, "6+ stores: contact us for pricing", and Acquire as a $500-per-car add-on. Do it once pricing is final.
+- [ ] 💵 **App pricing:** `lib/billing.ts` still has a flat $2,500 default (`DEFAULT_MONTHLY_PRICE_CENTS`). Change it to a per-group price that Dylan can edit (copied from that group's Order Form), with the current list price only as a suggestion, and update the Billing page to match. Prices must be easy to change without a code change.
+- [ ] 💵 **Acquire fee per group:** a per-group fee set from that group's Order Form (starting list price $500 per car), and keep the 10%-of-gross calculation available as a per-group option (today it tracks Dylan's Jim Butler pay plan; another pricing structure for other groups is possible later).
+- [ ] 💵 **Bill through QuickBooks Online** (decided 12/8, for the foreseeable future): monthly subscriptions as recurring invoices, Acquire per-car fees as regular invoices, paid by ACH or card through QuickBooks Payments, or by check.
+  - Use a **separate QuickBooks Online company for DealerACQ LLC**, with its own bank account. Never put DealerACQ in 314 Logistics' books.
+  - **Decided 12/8: order forms and anything with pricing are signed in DocuSign** (Dylan already uses it for 314 Logistics). QuickBooks only bills, using the prices on each dealer's signed order form.
+  - The app's plan and billing status are updated by hand for now (dealer starts, stops, pays late or is suspended).
+  - Sales tax: asked the attorney on 12/8; confirm with a CPA. QuickBooks can calculate it on invoices if needed.
+- [ ] 💵 **Stripe (later, only if needed):** ~~Connect Stripe for subscriptions, invoices (card or ACH) and Acquire per-car charges.~~ Replaced by QuickBooks Online on 12/8. Revisit if there are dozens of dealers, if the app should track payments and suspend late dealers automatically, or for self-serve online sign-up with payment.
+  - Notes kept: Stripe Billing (subscriptions) and Stripe Invoicing (per-car fees); ACH fees typically lower than QuickBooks' (check current pricing); Stripe Tax for sales tax; Stripe can sync to QuickBooks; the app already tracks each store's plan and billing status, so a Stripe link would update those from real payments. Considered and set aside on 12/8: Stripe checkout with an "I agree" box as the order form. Open the account in the LLC's name and EIN.
+- Billing terms (apply to QuickBooks billing):
+  - Agreed terms (12/7): one invoice per group per month on a billing day chosen per group, due in 30 days; accept ACH, card or check (mark check payments paid by hand).
+  - Late payment: email a notice at 7 days late; suspend access if still unpaid 7 days after that notice. Suspension never deletes data.
+  - ~~Trial reminder email 10 days before the first charge.~~ Not needed: no free trials of Analyze (decided 12/8).
 - [ ] 💵 **Cross-dealer benchmarks** ("your Tahoe gross vs. similar stores"), once the data agreement allows anonymized use.
+  - Long term (Dylan, 12/7): not useful until there are about 15 to 20 dealers. The first agreements leave out any right to use combined data. When it's time, add a consent clause (opt-in or opt-out, decided with the attorney) and get existing dealers' agreement.
 - [ ] 💵 **Follow up on the 20 Group offer** and decide whether to restore the external sales sections on the landing page.
