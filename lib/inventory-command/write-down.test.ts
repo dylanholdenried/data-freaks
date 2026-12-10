@@ -19,13 +19,14 @@ const item = (over: Partial<WriteDownListItem> = {}): WriteDownListItem => ({
   ...over,
 });
 
-const unit = (stk = "A1", age = 70) => ({
+const unit = (stk = "A1", age = 70, disp: string | null = "retail") => ({
   stk,
   vin: "1C6SRFHT0RN123456",
   year: 2024,
   make: "RAM",
   model: "3500",
   age,
+  disp,
 });
 
 const deal = (over: Partial<WriteDownDeal> = {}): WriteDownDeal => ({
@@ -53,6 +54,18 @@ describe("write-down status", () => {
     expect(r.new_pl).toBeNull();
     expect(r.total_pl).toBeNull();
     expect(r.age).toBe(70);
+  });
+
+  it("on inventory, marked wholesale, with no deal is Wholesale", () => {
+    expect(one([unit("A1", 70, "wholesale")], []).status).toBe("wholesale");
+    expect(one([unit("A1", 70, " Wholesale ")], []).status).toBe("wholesale");
+    expect(one([unit("A1", 70, "subprime")], []).status).toBe("available");
+  });
+
+  it("a live deal beats the wholesale mark", () => {
+    expect(one([unit("A1", 70, "wholesale")], [deal({ status: "pending" })]).status).toBe("pending");
+    expect(one([unit("A1", 70, "wholesale")], [deal({ status: "dead" })]).status).toBe("wholesale");
+    expect(one([unit("A1", 70, "wholesale")], [deal()]).status).toBe("sold");
   });
 
   it("off inventory with no deal is Missing, aged from the sheet", () => {

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
-import { parseDateOnly } from "./compute";
+import { normalizeDisp, parseDateOnly } from "./compute";
 import { SOLD_STILL_LISTED_GRACE_DAYS } from "./sold-still-listed";
 import type { InvUnitDetailRow } from "./types";
 
@@ -15,7 +15,8 @@ import type { InvUnitDetailRow } from "./types";
  * - Pending deal: Pending Sale if the car is on the upload, otherwise Sold.
  * - Delivered or closed deal: Sold. A closed deal on a car still on the upload (past the
  *   usual upload lag) is flagged: the registry deal probably needs fixing.
- * - No deal: Available if the car is on the upload, otherwise Missing.
+ * - No deal: Available if the car is on the upload (Wholesale if the upload marks it
+ *   wholesale), otherwise Missing.
  *
  * New P/L = the deal's front + back gross. Total P/L = New P/L + pack − write-down.
  */
@@ -55,10 +56,11 @@ export type WriteDownDeal = {
   vehicle_model: string | null;
 };
 
-export type WriteDownStatus = "available" | "pending" | "sold" | "missing";
+export type WriteDownStatus = "available" | "wholesale" | "pending" | "sold" | "missing";
 
 export const WRITE_DOWN_STATUS_LABEL: Record<WriteDownStatus, string> = {
   available: "Available",
+  wholesale: "Wholesale",
   pending: "Pending Sale",
   sold: "Sold",
   missing: "Missing",
@@ -83,7 +85,9 @@ export type WriteDownRow = {
   sale_date: string | null;
 };
 
-type UnitLite = Pick<InvUnitDetailRow, "stk" | "vin" | "year" | "make" | "model" | "age">;
+type UnitLite = Pick<InvUnitDetailRow, "stk" | "vin" | "year" | "make" | "model" | "age"> & {
+  disp?: string | null;
+};
 
 function num(v: unknown): number | null {
   if (v == null || v === "") return null;
@@ -128,6 +132,10 @@ export function writeDownTotalPl(
   return Math.round((newPl + pack - writeDown) * 100) / 100;
 }
 
+function isWholesale(u: UnitLite): boolean {
+  return normalizeDisp(u.disp) === "wholesale";
+}
+
 function unitYmm(u: UnitLite): string | null {
   const s = [u.year, u.make, u.model].filter((x) => x != null && String(x).trim() !== "").join(" ");
   return s || null;
@@ -163,7 +171,7 @@ export function buildWriteDownRows(
     const onInv = unit != null;
 
     let status: WriteDownStatus;
-    if (!deal) status = onInv ? "available" : "missing";
+    if (!deal) status = onInv ? (isWholesale(unit) ? "wholesale" : "available") : "missing";
     else if (deal.status === "pending") status = onInv ? "pending" : "sold";
     else status = "sold";
 

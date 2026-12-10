@@ -19,6 +19,8 @@ import { IcTable, type IcCol } from "../ui/IcTable";
 
 const STATUS_COLOR: Record<WriteDownStatus, string> = {
   available: IC.blue,
+  // Violet: not in the shared palette, and orange already means "Check deal".
+  wholesale: "#B48CF2",
   pending: IC.yellow,
   sold: IC.green,
   missing: IC.red,
@@ -26,9 +28,10 @@ const STATUS_COLOR: Record<WriteDownStatus, string> = {
 
 const STATUS_ORDER: Record<WriteDownStatus, number> = {
   available: 0,
-  pending: 1,
-  sold: 2,
-  missing: 3,
+  wholesale: 1,
+  pending: 2,
+  sold: 3,
+  missing: 4,
 };
 
 type Filter = "all" | WriteDownStatus | "flagged";
@@ -194,7 +197,7 @@ export default function WriteDown2026Tab({
         <IcKpi
           label="Cars on list"
           value={fmtNum(all.units)}
-          sub={`${byStatus.available.units} available · ${byStatus.pending.units} pending · ${byStatus.sold.units} sold · ${byStatus.missing.units} missing`}
+          sub={`${byStatus.available.units} available · ${byStatus.wholesale.units} wholesale · ${byStatus.pending.units} pending · ${byStatus.sold.units} sold · ${byStatus.missing.units} missing`}
         />
         <IcKpi label="Total write-down" value={fmtMoneyCompact(all.writeDown)} status="bad" />
         <IcKpi label="Total pack" value={fmtMoneyCompact(all.pack)} />

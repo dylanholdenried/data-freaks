@@ -270,6 +270,7 @@ there is a record.
   - Went live in this order: new table, load both lists (236 cars; totals match the sheets), push + deploy, then dropped `inv_write_down_cohort` and `inv_write_down_bb_manual` (597 old rows for Linn, Centralia and Kia).
   - Verified: a real Centralia View Only account reads exactly Centralia's 127 cars and none of Linn's.
 - [x] 🚗 **Dylan looked over the live Write Down tab for Linn and Centralia: looks good (12/10).**
+- [ ] 🚗 **Write Down tab: Wholesale status (built 12/10, waiting on Dylan's push).** A list car with no live deal that the daily upload marks wholesale shows as Wholesale instead of Available; a pending, delivered or closed deal still wins. Day one: Linn 5, Centralia 15.
 - [ ] 🚗 **Next year's list needs a loader:** this year's lists were loaded straight into the database by Claude. Consider a staff upload button for the sheet.
 - [ ] 🚗 Fix the registry deals the tab flags on day one: Linn DHL1017 and Centralia 377521A (closed deal, car still on inventory).
 - [ ] 🚗 Kia has no final list yet. Its tab will say "no list loaded" until one is provided.
