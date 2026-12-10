@@ -261,13 +261,16 @@ there is a record.
 
 ## Product: 2026 year-end write-down (Jim Butler)
 
-- [ ] 🚗 **Write Down tab runs off the dealer's final list (Linn + Centralia), built 12/10; table created and both lists loaded on production 12/10 (migration `20261210154520`), code waiting on Dylan's push** (branch `feature/write-down-final-list`).
+- [x] 🚗 **Write Down tab runs off the dealer's final list (Linn + Centralia), ✅ LIVE 2026-12-10** (`dpl_AsZBT2gjZC7G4ndijUw6pf3BYQ4u`; migrations `20261210154520` new table + both lists loaded, `20261210162430` old tables dropped; permissions 42/42; fingerprint MATCH). (branch `feature/write-down-final-list`).
   - New table `inv_write_down_list`: stock, YMM, VIN (full, or the sheet's last 6 for Centralia), sheet age, write-down, pack. Signed-in users can only read it, and only for stores they can see; loaded by staff.
   - Status is worked out live: Available (on the upload, no live deal), Pending Sale (pending deal, on the upload), Sold (delivered/closed deal, or any non-dead deal with the car off the upload), Missing (off the upload, no deal). Dead deals don't count; the newest non-dead deal wins; matched by stock number only.
   - "Check deal" flag: closed deal in the registry but the car is still on the upload (3+ days after the sale).
   - Columns: Status, Age (upload age, or the deal's age once sold), Stock, VIN, YMM, Write Down, Pack, New P/L (front + back), Total P/L (New P/L + pack − write-down).
   - Removes the old auto-built list (60+ days by 12/31, cost − Black Book), its daily sync on upload, and the manual Black Book entry.
-  - Go-live order: (1) apply the new-table migration, (2) load both lists (236 cars; totals match the sheets), (3) push + deploy, (4) apply a second migration that drops `inv_write_down_cohort` and `inv_write_down_bb_manual` (wipes the old Linn, Centralia and Kia lists), (5) re-run permissions + advisor, update the fingerprint.
+  - Went live in this order: new table, load both lists (236 cars; totals match the sheets), push + deploy, then dropped `inv_write_down_cohort` and `inv_write_down_bb_manual` (597 old rows for Linn, Centralia and Kia).
+  - Verified: a real Centralia View Only account reads exactly Centralia's 127 cars and none of Linn's.
+- [ ] 🚗 **Dylan: look over the live Write Down tab for Linn and Centralia** (not yet viewed signed-in; Claude can't sign in).
+- [ ] 🚗 **Next year's list needs a loader:** this year's lists were loaded straight into the database by Claude. Consider a staff upload button for the sheet.
 - [ ] 🚗 Fix the registry deals the tab flags on day one: Linn DHL1017 and Centralia 377521A (closed deal, car still on inventory).
 - [ ] 🚗 Kia has no final list yet. Its tab will say "no list loaded" until one is provided.
 
