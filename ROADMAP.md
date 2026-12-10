@@ -259,6 +259,18 @@ there is a record.
 - [ ] 🚗 **The demo runs the real app on demo data** (replacing the separate demo copy).
 - [ ] 🚗 **Remove dead code** (`ArchivedSalesSections.tsx`) and stray files (`.DS_Store`), and add `tsconfig.tsbuildinfo` to `.gitignore` (the `.gitignore` part was done in Phase 3 Batch A).
 
+## Product: 2026 year-end write-down (Jim Butler)
+
+- [ ] 🚗 **Write Down tab runs off the dealer's final list (Linn + Centralia), built 12/10, waiting on Dylan's OK to go live** (branch `feature/write-down-final-list`).
+  - New table `inv_write_down_list`: stock, YMM, VIN (full, or the sheet's last 6 for Centralia), sheet age, write-down, pack. Signed-in users can only read it, and only for stores they can see; loaded by staff.
+  - Status is worked out live: Available (on the upload, no live deal), Pending Sale (pending deal, on the upload), Sold (delivered/closed deal, or any non-dead deal with the car off the upload), Missing (off the upload, no deal). Dead deals don't count; the newest non-dead deal wins; matched by stock number only.
+  - "Check deal" flag: closed deal in the registry but the car is still on the upload (3+ days after the sale).
+  - Columns: Status, Age (upload age, or the deal's age once sold), Stock, VIN, YMM, Write Down, Pack, New P/L (front + back), Total P/L (New P/L + pack − write-down).
+  - Removes the old auto-built list (60+ days by 12/31, cost − Black Book), its daily sync on upload, and the manual Black Book entry.
+  - Go-live order: (1) apply the new-table migration, (2) load both lists (236 cars; totals match the sheets), (3) push + deploy, (4) apply a second migration that drops `inv_write_down_cohort` and `inv_write_down_bb_manual` (wipes the old Linn, Centralia and Kia lists), (5) re-run permissions + advisor, update the fingerprint.
+- [ ] 🚗 Fix the registry deals the tab flags on day one: Linn DHL1017 and Centralia 377521A (closed deal, car still on inventory).
+- [ ] 🚗 Kia has no final list yet. Its tab will say "no list loaded" until one is provided.
+
 ## Product: automate the data (vAuto + AutoMate first)
 
 - [ ] 🚗 **Step 1: email-in uploads.** Each store gets a private address, and vAuto's scheduled report emails go there and are imported automatically.

@@ -97,29 +97,3 @@ export type InventoryCommandTab =
   | "subprime"
   | "wholesale"
   | "write_down_2026";
-
-export type WriteDownCohortRow = {
-  store_id: string;
-  write_down_year: number;
-  stk: string;
-  vin: string | null;
-  veh_year: number | null;
-  make: string | null;
-  model: string | null;
-  age: number | null;
-  cost: number | null;
-  bb_avg_wholesale: number | null;
-  disp: InvDisposition | null;
-  first_seen_date: string;
-  last_seen_date: string;
-  status: "in_stock" | "sold";
-  sold_date: string | null;
-};
-
-export type WriteDownBbManual = {
-  store_id: string;
-  write_down_year: number;
-  stk: string;
-  bb_avg_wholesale: number;
-  entered_on: string;
-};

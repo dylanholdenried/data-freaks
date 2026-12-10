@@ -34,8 +34,11 @@ import SubprimeTab from "./tabs/SubprimeTab";
 import WholesaleTab from "./tabs/WholesaleTab";
 import WriteDown2026Tab from "./tabs/WriteDown2026Tab";
 import { IcEmpty, IcFooterNote, IcRoot } from "./ui/primitives";
-import { isJimButlerStore } from "@/lib/inventory-command/write-down";
-import type { WriteDownBbManual, WriteDownCohortRow } from "@/lib/inventory-command/types";
+import {
+  isJimButlerStore,
+  type WriteDownDeal,
+  type WriteDownListItem,
+} from "@/lib/inventory-command/write-down";
 
 export type StoreOption = { id: string; name: string };
 
@@ -51,9 +54,8 @@ export type InventoryCommandClientProps = {
   latestByStore: Record<string, string | null>;
   dhPurchases?: DhPurchaseOverlay[];
   inventoryTab: InventoryTabData;
-  writeDownSold?: WriteDownCohortRow[];
-  writeDownManuals?: WriteDownBbManual[];
-  canEditWriteDownBb?: boolean;
+  writeDownList?: WriteDownListItem[];
+  writeDownDeals?: WriteDownDeal[];
 };
 
 const BASE_TABS: { id: InventoryCommandTab; label: string }[] = [
@@ -81,9 +83,8 @@ export default function InventoryCommandClient({
   latestByStore,
   dhPurchases = [],
   inventoryTab,
-  writeDownSold = [],
-  writeDownManuals = [],
-  canEditWriteDownBb = false,
+  writeDownList = [],
+  writeDownDeals = [],
 }: InventoryCommandClientProps) {
   const [storeId, setStoreId] = useState(initialStoreId);
   const [tab, setTab] = useState<InventoryCommandTab>("overview");
@@ -291,12 +292,10 @@ export default function InventoryCommandClient({
             {tab === "wholesale" ? <WholesaleTab units={units} /> : null}
             {tab === "write_down_2026" && showWriteDown ? (
               <WriteDown2026Tab
-                storeId={storeId}
                 units={units}
                 snapshotDate={snapshotDate}
-                soldCohort={writeDownSold}
-                manuals={writeDownManuals}
-                canEdit={canEditWriteDownBb}
+                list={writeDownList}
+                deals={writeDownDeals}
               />
             ) : null}
           </>

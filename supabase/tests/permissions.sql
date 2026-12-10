@@ -286,24 +286,43 @@ begin
   end;
   perform pg_temp.trusted();
 
-  -- W07 View Only cannot write Black Book values; store admin can
+  -- W07 Write-down list: read-only from the app, and only for stores you can see
   begin
+    insert into public.inv_write_down_list (store_id, write_down_year, stk, write_down, pack)
+      values (s_a1, 2026, 'ZZTST', 1000, 100), (s_b1, 2026, 'ZZTSTB', 2000, 0);
     perform pg_temp.become(u_va1);
     begin
-      insert into public.inv_write_down_bb_manual (store_id, write_down_year, stk, bb_avg_wholesale, entered_on)
-        values (s_a1, 2026, 'ZZTST', 1000, current_date);
-      fail := fail + 1; r := r || E'\nFAIL W07a View Only wrote Black Book value';
+      insert into public.inv_write_down_list (store_id, write_down_year, stk, write_down)
+        values (s_a1, 2026, 'ZZTST2', 1000);
+      fail := fail + 1; r := r || E'\nFAIL W07a View Only added a write-down car';
     exception when others then
-      pass := pass + 1; r := r || E'\nPASS W07a View Only cannot write Black Book values';
+      pass := pass + 1; r := r || E'\nPASS W07a View Only cannot add write-down cars';
     end;
     perform pg_temp.become(u_sa1);
     begin
-      insert into public.inv_write_down_bb_manual (store_id, write_down_year, stk, bb_avg_wholesale, entered_on)
-        values (s_a1, 2026, 'ZZTST2', 1000, current_date);
-      pass := pass + 1; r := r || E'\nPASS W07b store admin can write Black Book values';
+      insert into public.inv_write_down_list (store_id, write_down_year, stk, write_down)
+        values (s_a1, 2026, 'ZZTST3', 1000);
+      fail := fail + 1; r := r || E'\nFAIL W07b store admin added a write-down car';
     exception when others then
-      fail := fail + 1; r := r || E'\nFAIL W07b store admin blocked: ' || sqlerrm;
+      pass := pass + 1; r := r || E'\nPASS W07b store admin cannot add write-down cars';
     end;
+    begin
+      update public.inv_write_down_list set write_down = 0 where stk = 'ZZTST';
+      get diagnostics m = row_count;
+      if m = 0 then
+        pass := pass + 1; r := r || E'\nPASS W07c store admin cannot change write-down amounts';
+      else
+        fail := fail + 1; r := r || E'\nFAIL W07c store admin changed ' || m || ' write-down rows';
+      end if;
+    exception when others then
+      pass := pass + 1; r := r || E'\nPASS W07c store admin cannot change write-down amounts';
+    end;
+    select count(*) into n from public.inv_write_down_list where stk in ('ZZTST', 'ZZTSTB');
+    if n = 1 and exists (select 1 from public.inv_write_down_list where stk = 'ZZTST') then
+      pass := pass + 1; r := r || E'\nPASS W07d store admin A1 sees only A1''s write-down list';
+    else
+      fail := fail + 1; r := r || E'\nFAIL W07d store admin A1 saw ' || n || ' write-down rows (expected 1, own store)';
+    end if;
     raise exception 'rollback_ok';
   exception when others then
     if sqlerrm <> 'rollback_ok' then fail := fail + 1; r := r || E'\nFAIL W07 error: ' || sqlerrm; end if;

@@ -1,447 +1,264 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { fmtMoney, fmtMoneyCompact, fmtNum } from "@/lib/inventory-command/format";
 import { IC } from "@/lib/inventory-command/midmo";
-import type { InvUnitDetailRow, WriteDownBbManual } from "@/lib/inventory-command/types";
-import type { WriteDownCohortRow } from "@/lib/inventory-command/types";
+import type { InvUnitDetailRow } from "@/lib/inventory-command/types";
 import {
-  buildActiveWriteDownRows,
-  buildSoldWriteDownRows,
-  daysUntilWriteDownTarget,
+  buildWriteDownRows,
+  WRITE_DOWN_STATUS_LABEL,
   WRITE_DOWN_YEAR,
-  writeDownDispLabel,
   writeDownTotals,
-  writeDownTotalsByDisp,
-  type WriteDownDisplayRow,
+  type WriteDownDeal,
+  type WriteDownListItem,
+  type WriteDownRow,
+  type WriteDownStatus,
 } from "@/lib/inventory-command/write-down";
-import { setWriteDownBbManualAction } from "../actions";
 import { IcEmpty, IcKpi, IcPanel } from "../ui/primitives";
 import { IcTable, type IcCol } from "../ui/IcTable";
 
-function formatEnteredOn(iso: string | null): string {
-  if (!iso) return "";
-  const [y, m, d] = iso.split("-");
-  if (!y || !m || !d) return iso;
-  return `${m}/${d}/${y.slice(2)}`;
-}
+const STATUS_COLOR: Record<WriteDownStatus, string> = {
+  available: IC.blue,
+  pending: IC.yellow,
+  sold: IC.green,
+  missing: IC.red,
+};
 
-function ManualBbCell({
-  row,
-  storeId,
-  canEdit,
-}: {
-  row: WriteDownDisplayRow;
-  storeId: string;
-  canEdit: boolean;
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(
-    row.bb_avg_wholesale != null ? String(Math.round(row.bb_avg_wholesale)) : ""
-  );
-  const [error, setError] = useState<string | null>(null);
+const STATUS_ORDER: Record<WriteDownStatus, number> = {
+  available: 0,
+  pending: 1,
+  sold: 2,
+  missing: 3,
+};
 
-  if (!row.missing_bb && !row.manual) {
-    return <>{fmtMoney(row.bb_avg_wholesale)}</>;
-  }
+type Filter = "all" | WriteDownStatus | "flagged";
 
-  if (!canEdit) {
-    return (
-      <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
-        <span>{row.bb_avg_wholesale != null ? fmtMoney(row.bb_avg_wholesale) : "—"}</span>
-        <span style={{ fontSize: 10, fontWeight: 700, color: IC.yellow }}>
-          {row.manual
-            ? `Manual ${formatEnteredOn(row.manual_entered_on)}`
-            : "Missing BB"}
-        </span>
-      </span>
-    );
-  }
-
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setValue(row.bb_avg_wholesale != null ? String(Math.round(row.bb_avg_wholesale)) : "");
-          setError(null);
-          setEditing(true);
-        }}
-        style={{
-          background: "transparent",
-          border: "none",
-          padding: 0,
-          cursor: "pointer",
-          textAlign: "right",
-          color: "inherit",
-          font: "inherit",
-        }}
-        title="Enter Black Book Average Wholesale"
-      >
-        <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
-          <span style={{ textDecoration: "underline", textDecorationStyle: "dotted" }}>
-            {row.bb_avg_wholesale != null ? fmtMoney(row.bb_avg_wholesale) : "Enter BB"}
-          </span>
-          <span style={{ fontSize: 10, fontWeight: 700, color: IC.yellow }}>
-            {row.manual
-              ? `Manual ${formatEnteredOn(row.manual_entered_on)}`
-              : "Missing BB"}
-          </span>
-        </span>
-      </button>
-    );
-  }
-
+function StatusPill({ row }: { row: WriteDownRow }) {
+  const color = STATUS_COLOR[row.status];
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const n = Number(String(value).replace(/[$,\s]/g, ""));
-        if (!Number.isFinite(n) || n < 0) {
-          setError("Invalid amount");
-          return;
-        }
-        startTransition(async () => {
-          const res = await setWriteDownBbManualAction({
-            storeId,
-            stk: row.stk,
-            bbAvgWholesale: n,
-          });
-          if (!res.ok) {
-            setError(res.error);
-            return;
-          }
-          setEditing(false);
-          router.refresh();
-        });
-      }}
-      style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}
-    >
-      <input
-        autoFocus
-        value={value}
-        disabled={pending}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setEditing(false);
-        }}
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <span
         style={{
-          width: 96,
-          borderRadius: 4,
-          border: `1px solid ${IC.border}`,
-          background: IC.bg,
-          color: IC.text,
-          padding: "3px 6px",
-          fontSize: 12,
-          textAlign: "right",
+          display: "inline-block",
+          padding: "2px 8px",
+          borderRadius: 999,
+          fontSize: 11,
+          fontWeight: 700,
+          color,
+          border: `1px solid ${color}`,
         }}
-      />
-      <span style={{ display: "flex", gap: 6 }}>
-        <button
-          type="submit"
-          disabled={pending}
-          style={{
-            fontSize: 10,
-            fontWeight: 700,
-            color: IC.yellow,
-            background: "transparent",
-            border: "none",
-            cursor: "pointer",
-            padding: 0,
-          }}
-        >
-          {pending ? "…" : "Save"}
-        </button>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => setEditing(false)}
-          style={{
-            fontSize: 10,
-            fontWeight: 700,
-            color: IC.muted,
-            background: "transparent",
-            border: "none",
-            cursor: "pointer",
-            padding: 0,
-          }}
-        >
-          Cancel
-        </button>
+      >
+        {WRITE_DOWN_STATUS_LABEL[row.status]}
       </span>
-      {error ? (
-        <span style={{ fontSize: 10, color: IC.red }}>{error}</span>
-      ) : (
-        <span style={{ fontSize: 10, fontWeight: 700, color: IC.yellow }}>
-          {row.manual ? `Manual ${formatEnteredOn(row.manual_entered_on)}` : "Missing BB"}
+      {row.flagged ? (
+        <span
+          title={`The registry has a closed deal${row.sale_date ? ` (sold ${row.sale_date})` : ""}, but the car is still on the inventory upload. The deal probably needs fixing.`}
+          style={{
+            display: "inline-block",
+            padding: "2px 8px",
+            borderRadius: 999,
+            fontSize: 11,
+            fontWeight: 700,
+            color: IC.darkText,
+            background: IC.orange,
+          }}
+        >
+          Check deal
         </span>
-      )}
-    </form>
+      ) : null}
+    </span>
   );
 }
 
-function writeDownCols(
-  storeId: string,
-  canEdit: boolean,
-  includeSoldDate: boolean
-): IcCol<WriteDownDisplayRow>[] {
-  const cols: IcCol<WriteDownDisplayRow>[] = [
-    {
-      key: "stk",
-      label: "Stock #",
-      bold: true,
-      sortValue: (r) => r.stk,
-    },
-    {
-      key: "vin",
-      label: "VIN",
-      render: (r) => r.vin ?? "—",
-      sortValue: (r) => r.vin,
-    },
-    {
-      key: "year",
-      label: "Year",
-      right: true,
-      render: (r) => r.year ?? "—",
-      sortValue: (r) => r.year,
-    },
-    {
-      key: "make",
-      label: "Make",
-      render: (r) => r.make ?? "—",
-      sortValue: (r) => r.make,
-    },
-    {
-      key: "model",
-      label: "Model",
-      render: (r) => r.model ?? "—",
-      sortValue: (r) => r.model,
-    },
-    {
-      key: "disp",
-      label: "Disposition",
-      render: (r) =>
-        /\bunits\b/i.test(r.stk) ? "—" : writeDownDispLabel(r.disp),
-      sortValue: (r) => writeDownDispLabel(r.disp),
-    },
-    {
-      key: "age",
-      label: "Age",
-      right: true,
-      render: (r) => r.age ?? "—",
-      sortValue: (r) => r.age,
-    },
-    {
-      key: "age_on_1231",
-      label: "Age 12/31/26",
-      right: true,
-      render: (r) => r.age_on_1231 ?? "—",
-      sortValue: (r) => r.age_on_1231,
-    },
-    {
-      key: "cost",
-      label: "Cost",
-      right: true,
-      render: (r) => fmtMoney(r.cost),
-      sortValue: (r) => r.cost,
-    },
-    {
-      key: "bb_avg_wholesale",
-      label: "BB Avg Wholesale",
-      right: true,
-      render: (r) => (
-        <ManualBbCell row={r} storeId={storeId} canEdit={canEdit} />
-      ),
-      sortValue: (r) => r.bb_avg_wholesale,
-    },
-    {
-      key: "write_down",
-      label: "Write Down",
-      right: true,
-      bold: true,
-      color: (r) => {
-        if (r.write_down == null) return IC.muted;
-        return r.write_down > 0 ? IC.red : IC.green;
-      },
-      render: (r) => (r.write_down == null ? "—" : fmtMoney(r.write_down)),
-      sortValue: (r) => r.write_down,
-    },
-  ];
-
-  if (includeSoldDate) {
-    cols.push({
-      key: "sold_date",
-      label: "Left inventory",
-      right: true,
-      render: (r) => r.sold_date ?? "—",
-      sortValue: (r) => r.sold_date,
-    });
-  }
-
-  return cols;
+function plColor(v: number | null): string | undefined {
+  if (v == null) return IC.muted;
+  return v < 0 ? IC.red : IC.green;
 }
+
+const COLS: IcCol<WriteDownRow>[] = [
+  {
+    key: "status",
+    label: "Status",
+    render: (r) => (r.stk === "__total" ? "" : <StatusPill row={r} />),
+    sortValue: (r) => STATUS_ORDER[r.status] * 2 + (r.flagged ? 0 : 1),
+  },
+  { key: "age", label: "Age", right: true, render: (r) => r.age ?? "—", sortValue: (r) => r.age },
+  { key: "stk", label: "Stock", bold: true, render: (r) => (r.stk === "__total" ? "Totals" : r.stk) },
+  { key: "vin", label: "VIN", render: (r) => r.vin ?? "—" },
+  { key: "ymm", label: "YMM", render: (r) => r.ymm ?? "—" },
+  {
+    key: "write_down",
+    label: "Write Down",
+    right: true,
+    color: () => IC.red,
+    render: (r) => fmtMoney(r.write_down),
+  },
+  { key: "pack", label: "Pack", right: true, render: (r) => fmtMoney(r.pack) },
+  {
+    key: "new_pl",
+    label: "New P/L",
+    right: true,
+    color: (r) => plColor(r.new_pl),
+    render: (r) => (r.new_pl == null ? "—" : fmtMoney(r.new_pl)),
+  },
+  {
+    key: "total_pl",
+    label: "Total P/L",
+    right: true,
+    bold: true,
+    color: (r) => plColor(r.total_pl),
+    render: (r) => (r.total_pl == null ? "—" : fmtMoney(r.total_pl)),
+  },
+];
 
 export default function WriteDown2026Tab({
-  storeId,
   units,
   snapshotDate,
-  soldCohort,
-  manuals,
-  canEdit,
+  list,
+  deals,
 }: {
-  storeId: string;
   units: InvUnitDetailRow[];
   snapshotDate: string | null;
-  soldCohort: WriteDownCohortRow[];
-  manuals: WriteDownBbManual[];
-  canEdit: boolean;
+  list: WriteDownListItem[];
+  deals: WriteDownDeal[];
 }) {
-  const active = useMemo(
+  const [filter, setFilter] = useState<Filter>("all");
+
+  const rows = useMemo(
+    () => buildWriteDownRows(list, units, deals, snapshotDate),
+    [list, units, deals, snapshotDate]
+  );
+
+  const byStatus = useMemo(() => {
+    const out = {} as Record<WriteDownStatus, ReturnType<typeof writeDownTotals>>;
+    for (const s of Object.keys(STATUS_ORDER) as WriteDownStatus[]) {
+      out[s] = writeDownTotals(rows.filter((r) => r.status === s));
+    }
+    return out;
+  }, [rows]);
+  const flaggedCount = rows.filter((r) => r.flagged).length;
+
+  const shown = useMemo(
     () =>
-      snapshotDate
-        ? buildActiveWriteDownRows(units, snapshotDate, manuals, WRITE_DOWN_YEAR)
-        : [],
-    [units, snapshotDate, manuals]
+      filter === "all"
+        ? rows
+        : filter === "flagged"
+          ? rows.filter((r) => r.flagged)
+          : rows.filter((r) => r.status === filter),
+    [rows, filter]
   );
-  const sold = useMemo(
-    () => buildSoldWriteDownRows(soldCohort, manuals),
-    [soldCohort, manuals]
-  );
+  const all = useMemo(() => writeDownTotals(rows), [rows]);
+  const shownTotals = useMemo(() => writeDownTotals(shown), [shown]);
 
-  const activeTotals = useMemo(() => writeDownTotals(active), [active]);
-  const soldTotals = useMemo(() => writeDownTotals(sold), [sold]);
-  const activeByDisp = useMemo(() => writeDownTotalsByDisp(active), [active]);
-  const soldByDisp = useMemo(() => writeDownTotalsByDisp(sold), [sold]);
-
-  if (!snapshotDate) {
+  if (list.length === 0) {
     return (
-      <IcEmpty>
-        No snapshot date — upload inventory to see the {WRITE_DOWN_YEAR} write-down list.
-      </IcEmpty>
+      <IcEmpty>No {WRITE_DOWN_YEAR} write-down list has been loaded for this store.</IcEmpty>
     );
   }
 
-  const daysLeft = daysUntilWriteDownTarget(snapshotDate, WRITE_DOWN_YEAR);
-  const activeCols = writeDownCols(storeId, canEdit, false);
-  const soldCols = writeDownCols(storeId, canEdit, true);
-
-  const activeFooter: WriteDownDisplayRow = {
-    stk: "TOTALS",
-    vin: null,
-    year: null,
-    make: null,
-    model: null,
+  const footer: WriteDownRow = {
+    stk: "__total",
+    status: "available",
+    flagged: false,
     age: null,
-    age_on_1231: null,
-    disp: "retail",
-    cost: activeTotals.cost,
-    bb_avg_wholesale: null,
-    bb_uploaded: null,
-    write_down: activeTotals.writeDown,
-    missing_bb: false,
-    manual: false,
-    manual_entered_on: null,
-    sold_date: null,
+    vin: `${fmtNum(shownTotals.units)} cars`,
+    ymm: null,
+    write_down: shownTotals.writeDown,
+    pack: shownTotals.pack,
+    new_pl: shownTotals.withDeal > 0 ? shownTotals.newPl : null,
+    total_pl: shownTotals.withDeal > 0 ? shownTotals.totalPl : null,
+    on_inventory: false,
+    deal_status: null,
+    sale_date: null,
   };
 
-  const soldFooter: WriteDownDisplayRow = {
-    ...activeFooter,
-    cost: soldTotals.cost,
-    write_down: soldTotals.writeDown,
-  };
-
-  function dispTotalsNote(
-    byDisp: ReturnType<typeof writeDownTotalsByDisp>
-  ): string {
-    return byDisp
-      .map(
-        (b) =>
-          `${b.label}: ${b.units} · ${fmtMoneyCompact(b.cost)} cost · ${fmtMoneyCompact(b.writeDown)} WD`
-      )
-      .join("  ·  ");
-  }
+  const filters: { id: Filter; label: string; count: number; color: string }[] = [
+    { id: "all", label: "All", count: rows.length, color: IC.text },
+    ...(Object.keys(STATUS_ORDER) as WriteDownStatus[]).map((s) => ({
+      id: s as Filter,
+      label: WRITE_DOWN_STATUS_LABEL[s],
+      count: byStatus[s].units,
+      color: STATUS_COLOR[s],
+    })),
+    ...(flaggedCount > 0
+      ? [{ id: "flagged" as Filter, label: "Check deal", count: flaggedCount, color: IC.orange }]
+      : []),
+  ];
 
   return (
     <div>
       <div
         className="mb-4 grid gap-3"
-        style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}
+        style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}
       >
-        <IcKpi label="In stock" value={fmtNum(activeTotals.units)} />
-        <IcKpi label="In-stock cost" value={fmtMoneyCompact(activeTotals.cost)} />
         <IcKpi
-          label="In-stock write-down"
-          value={fmtMoneyCompact(activeTotals.writeDown)}
-          status={activeTotals.writeDown > 0 ? "bad" : "ok"}
+          label="Cars on list"
+          value={fmtNum(all.units)}
+          sub={`${byStatus.available.units} available · ${byStatus.pending.units} pending · ${byStatus.sold.units} sold · ${byStatus.missing.units} missing`}
         />
-        <IcKpi label="Sold off list" value={fmtNum(soldTotals.units)} />
-      </div>
-
-      <div
-        className="mb-4 grid gap-3"
-        style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}
-      >
-        {activeByDisp.map((b) => (
+        <IcKpi label="Total write-down" value={fmtMoneyCompact(all.writeDown)} status="bad" />
+        <IcKpi label="Total pack" value={fmtMoneyCompact(all.pack)} />
+        <IcKpi
+          label="New P/L (sold + pending)"
+          value={fmtMoneyCompact(all.newPl)}
+          sub={`${all.withDeal} cars with a deal`}
+          status={all.newPl < 0 ? "bad" : "ok"}
+        />
+        <IcKpi
+          label="Total P/L (sold + pending)"
+          value={fmtMoneyCompact(all.totalPl)}
+          sub="New P/L + pack − write-down"
+          status={all.totalPl < 0 ? "bad" : "ok"}
+        />
+        {flaggedCount > 0 ? (
           <IcKpi
-            key={b.disp}
-            label={`${b.label} (in stock)`}
-            value={`${fmtNum(b.units)} · ${fmtMoneyCompact(b.writeDown)}`}
-            sub={`${fmtMoneyCompact(b.cost)} at cost`}
-            status={b.writeDown > 0 ? "warn" : "neutral"}
+            label="Check deal"
+            value={fmtNum(flaggedCount)}
+            sub="Closed in registry, still on inventory"
+            status="warn"
           />
-        ))}
+        ) : null}
       </div>
 
       <IcPanel
-        title={`${WRITE_DOWN_YEAR} write-down — will be 60+ on Dec 31`}
-        note={
-          daysLeft >= 0
-            ? `${activeTotals.units} units still in stock · ${daysLeft} days to Dec 31 · write-down = max(0, cost − BB Avg Wholesale) · Missing BB flagged for manual entry · ${dispTotalsNote(activeByDisp)}`
-            : `${activeTotals.units} units still in stock · past Dec 31 ${WRITE_DOWN_YEAR} · write-down = max(0, cost − BB Avg Wholesale) · ${dispTotalsNote(activeByDisp)}`
-        }
+        title={`${WRITE_DOWN_YEAR} write-down list`}
+        note={`Status from the ${snapshotDate ?? "latest"} inventory upload and the sales registry · New P/L = front + back gross · Total P/L = New P/L + pack − write-down`}
       >
-        {active.length === 0 ? (
-          <IcEmpty>No units that will be 60+ days old on Dec 31, {WRITE_DOWN_YEAR}.</IcEmpty>
+        <div className="mb-3 flex flex-wrap gap-2">
+          {filters.map((f) => {
+            const active = filter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id)}
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  color: active ? IC.darkText : f.color,
+                  background: active ? f.color : "transparent",
+                  border: `1px solid ${f.color}`,
+                }}
+              >
+                {f.label} · {f.count}
+              </button>
+            );
+          })}
+        </div>
+        {shown.length === 0 ? (
+          <IcEmpty>No cars in this group.</IcEmpty>
         ) : (
           <IcTable
-            cols={activeCols}
-            rows={active}
-            defaultSort="write_down"
-            defaultDir="desc"
-            maxH={520}
+            cols={COLS}
+            rows={shown}
+            defaultSort="status"
+            defaultDir="asc"
+            maxH={640}
             rowKey={(r) => r.stk}
-            footer={{
-              ...activeFooter,
-              stk: `${activeTotals.units} units`,
-              vin: null,
-              make: null,
-              model: null,
-            }}
-          />
-        )}
-      </IcPanel>
-
-      <IcPanel
-        title="Sold — left write-down list"
-        note={`${soldTotals.units} units sold or otherwise gone from inventory · last known cost & BB · ${fmtMoneyCompact(soldTotals.writeDown)} write-down removed from exposure · ${dispTotalsNote(soldByDisp)}`}
-      >
-        {sold.length === 0 ? (
-          <IcEmpty>No write-down units have left inventory yet.</IcEmpty>
-        ) : (
-          <IcTable
-            cols={soldCols}
-            rows={sold}
-            defaultSort="sold_date"
-            defaultDir="desc"
-            maxH={420}
-            rowKey={(r) => `${r.stk}-${r.sold_date ?? ""}`}
-            footer={{
-              ...soldFooter,
-              stk: `${soldTotals.units} units`,
-            }}
+            footer={footer}
           />
         )}
       </IcPanel>
