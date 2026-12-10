@@ -261,7 +261,7 @@ there is a record.
 
 ## Product: 2026 year-end write-down (Jim Butler)
 
-- [ ] 🚗 **Write Down tab runs off the dealer's final list (Linn + Centralia), built 12/10, waiting on Dylan's OK to go live** (branch `feature/write-down-final-list`).
+- [ ] 🚗 **Write Down tab runs off the dealer's final list (Linn + Centralia), built 12/10; table created and both lists loaded on production 12/10 (migration `20261210154520`), code waiting on Dylan's push** (branch `feature/write-down-final-list`).
   - New table `inv_write_down_list`: stock, YMM, VIN (full, or the sheet's last 6 for Centralia), sheet age, write-down, pack. Signed-in users can only read it, and only for stores they can see; loaded by staff.
   - Status is worked out live: Available (on the upload, no live deal), Pending Sale (pending deal, on the upload), Sold (delivered/closed deal, or any non-dead deal with the car off the upload), Missing (off the upload, no deal). Dead deals don't count; the newest non-dead deal wins; matched by stock number only.
   - "Check deal" flag: closed deal in the registry but the car is still on the upload (3+ days after the sale).
