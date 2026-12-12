@@ -297,7 +297,8 @@ there is a record.
   - [x] Practice run of `store_score_settings` on the live database passed and was rolled back (12/12).
   - [x] `store_score_settings` applied to production 12/12 (`20261212183341`). Schema fingerprint matches, 49/49 permission checks passed, security advisor has nothing new.
   - [x] Same Score settings panel on Profit Center › Buy-Box (one store at a time). Saving on either page changes both.
-  - [ ] Try saving and resetting a store's settings, then go live and smoke-test.
+  - [x] Saved and reset Linn's settings in the app 12/12: both pages pick it up, other stores unchanged, nothing left behind.
+  - [ ] Go live and smoke-test.
   - [ ] Kia needs a current inventory upload (last one 11/13). Fenton, Maserati and Outlet have none, so they show no list yet.
   - [ ] Later ideas: Monday email, assign a car to a buyer, a scorecard of how Buy Sheet cars performed.
 - [ ] 🚗 **Dealers can edit their own Acquire pipeline** in dealer-run mode (today only platform staff can).

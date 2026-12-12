@@ -227,6 +227,8 @@ export default function ProfitCenterClient({
 
   // Keep shareable URL in sync without Next navigation — router.replace
   // remounts this page (loading.tsx) and resets store/date/department pills.
+  // Saving score settings refreshes the page and drops these from the URL, so this
+  // runs again on new settings.
   useEffect(() => {
     const href = profitCenterHref({
       preset,
@@ -238,7 +240,7 @@ export default function ProfitCenterClient({
     const current = `${pathname}${window.location.search}`;
     if (current === next) return;
     window.history.replaceState(window.history.state, "", next);
-  }, [preset, filters.storeId, filters.departmentName, tab, pathname]);
+  }, [preset, filters.storeId, filters.departmentName, tab, pathname, scoreSettings]);
 
   const fetchPreset = useCallback(async (targetPreset: DatePreset) => {
     const existing = inflightRef.current.get(targetPreset);

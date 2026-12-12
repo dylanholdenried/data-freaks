@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { storeCardLabel } from "@/lib/acquire/store-labels";
 import {
@@ -78,6 +78,16 @@ export default function BuySheetClient({
     [stores, storeId, drafts, saved, groupDefault]
   );
 
+  // Keep the link shareable without reloading the page's data. Saving settings refreshes
+  // the page and drops the store from the link, so this runs again on new settings.
+  useEffect(() => {
+    if (!storeId) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("store") === storeId) return;
+    url.searchParams.set("store", storeId);
+    window.history.replaceState(window.history.state, "", url);
+  }, [storeId, settings]);
+
   if (!store || !storeId) {
     return (
       <div className="pc-command">
@@ -96,14 +106,6 @@ export default function BuySheetClient({
   const otherStores = stores.filter(
     (s) => s.storeId !== storeId && canRecommend(s.status)
   );
-
-  function pickStore(id: string) {
-    setStoreId(id);
-    // Keep the link shareable without reloading the page's data.
-    const url = new URL(window.location.href);
-    url.searchParams.set("store", id);
-    window.history.replaceState(window.history.state, "", url);
-  }
 
   function setDraft(next: StoreScoreSettings | null) {
     setDrafts((prev) => {
@@ -151,7 +153,7 @@ export default function BuySheetClient({
                   type="button"
                   className={cn("pc-pill", s.storeId === storeId && "is-active")}
                   aria-pressed={s.storeId === storeId}
-                  onClick={() => pickStore(s.storeId)}
+                  onClick={() => setStoreId(s.storeId)}
                 >
                   {storeCardLabel(s.storeName)}
                 </button>
