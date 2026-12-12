@@ -43,6 +43,7 @@ const ANALYZE_HREFS = new Set([
 const ACQUIRE_HREFS = new Set([
   "/app/acquire/purchases",
   "/app/acquire/performance",
+  "/app/acquire/buy-sheet",
   "/app/buy-box",
 ]);
 

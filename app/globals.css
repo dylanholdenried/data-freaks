@@ -5360,6 +5360,512 @@ main:has(.da-app) + footer {
   }
 }
 
+/* ── Buy Sheet ───────────────────────────────────────────── */
+
+.bs .is-good {
+  color: var(--da-green);
+}
+
+.bs .is-bad {
+  color: var(--da-red);
+}
+
+.bs .is-warn {
+  color: var(--da-amber);
+}
+
+.bs button:focus-visible,
+.bs summary:focus-visible,
+.bs input:focus-visible {
+  outline: 2px solid var(--da-blue);
+  outline-offset: 2px;
+}
+
+.bs-head {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.bs .bs-head .pc-store-pills {
+  flex-shrink: 1;
+}
+
+.bs-sub {
+  margin: 8px 0 0;
+  max-width: 60ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--da-muted);
+}
+
+.bs-settings-btn[aria-expanded="true"] {
+  border-color: var(--da-amber);
+}
+
+.bs-note {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--da-amber) 45%, transparent);
+  border-radius: 8px;
+  background: var(--da-amber-dim);
+  font-size: 13.5px;
+}
+
+.bs-blocked h2,
+.bs-set h2,
+.bs-sechead h2 {
+  margin: 0;
+  font-family: var(--da-display);
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.bs-blocked p {
+  margin: 8px 0 0;
+  max-width: 65ch;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--da-muted);
+}
+
+.bs-set {
+  margin-bottom: 20px;
+}
+
+.bs-set .bs-sub {
+  margin: 4px 0 14px;
+}
+
+.bs-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 36px;
+  margin-top: 16px;
+}
+
+.bs-slider label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13.5px;
+}
+
+.bs-slider b {
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-slider input {
+  display: block;
+  width: 100%;
+  height: 28px;
+  accent-color: var(--da-blue);
+}
+
+.bs-slider small {
+  display: block;
+  font-size: 12px;
+  color: var(--da-muted);
+}
+
+.bs-set-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--da-line);
+}
+
+.bs-set-foot .pc-pill:disabled {
+  cursor: default;
+}
+
+.bs-set-foot p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--da-muted);
+}
+
+.bs-sum {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0 0 20px;
+  border: 1px solid var(--da-line);
+  border-radius: 10px;
+  background: var(--da-panel);
+}
+
+.bs-sum > div {
+  padding: 14px 18px;
+}
+
+.bs-sum > div + div {
+  border-left: 1px solid var(--da-line);
+}
+
+.bs-sum dd {
+  margin: 0;
+  font-family: var(--da-display);
+  font-weight: 800;
+  font-size: 26px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-sum dt {
+  font-size: 12.5px;
+  color: var(--da-muted);
+}
+
+.bs-tabs {
+  display: none;
+}
+
+.bs-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.bs-sechead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.bs-sort {
+  display: flex;
+  gap: 4px;
+}
+
+.bs-sort button {
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--da-muted);
+}
+
+.bs-sort button[aria-pressed="true"] {
+  background: var(--da-panel-2);
+  color: var(--da-text);
+  font-weight: 600;
+}
+
+.bs-lead {
+  margin: 2px 0 12px;
+  font-size: 13px;
+  color: var(--da-muted);
+}
+
+.bs-list,
+.bs-more {
+  overflow: hidden;
+  border: 1px solid var(--da-line);
+  border-radius: 10px;
+  background: var(--da-panel);
+}
+
+.bs-item + .bs-item {
+  border-top: 1px solid var(--da-line);
+}
+
+.bs-item > summary {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 16px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.bs-item > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bs-item > summary:hover {
+  background: var(--da-panel-2);
+}
+
+.bs-qty {
+  padding: 6px 4px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--da-green);
+  background: color-mix(in srgb, var(--da-green) 14%, transparent);
+}
+
+.bs-qty.is-sell {
+  color: var(--da-red);
+  background: color-mix(in srgb, var(--da-red) 13%, transparent);
+}
+
+.bs-qty b,
+.bs-score b {
+  display: block;
+  font-family: var(--da-display);
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1.05;
+}
+
+.bs-name {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.bs-line {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--da-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.bs-tag {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--da-muted);
+  background: var(--da-panel-2);
+}
+
+.bs .bs-tag.is-warn {
+  color: var(--da-amber);
+  background: var(--da-amber-dim);
+}
+
+.bs-tag.is-store {
+  color: var(--da-blue);
+  background: var(--da-blue-dim);
+}
+
+.bs-tag.is-up {
+  color: var(--da-green);
+  background: color-mix(in srgb, var(--da-green) 13%, transparent);
+}
+
+.bs-score {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-score span {
+  font-size: 11.5px;
+  color: var(--da-muted);
+}
+
+.bs-body {
+  padding: 2px 16px 18px 94px;
+}
+
+.bs-body > p {
+  margin: 0 0 12px;
+  max-width: 65ch;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.bs-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0 0 14px;
+  font-size: 13.5px;
+}
+
+.bs-facts dt {
+  color: var(--da-muted);
+}
+
+.bs-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-bars {
+  display: grid;
+  gap: 6px;
+  max-width: 440px;
+  font-size: 12.5px;
+}
+
+.bs-bar {
+  display: grid;
+  grid-template-columns: 84px 1fr 64px;
+  gap: 10px;
+  align-items: center;
+}
+
+.bs-bar i {
+  display: block;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--da-panel-2);
+}
+
+.bs-bar u {
+  display: block;
+  height: 100%;
+  background: var(--da-blue);
+}
+
+.bs-bar span:last-child {
+  text-align: right;
+  color: var(--da-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-tw {
+  overflow-x: auto;
+}
+
+.bs-body .bs-tw {
+  margin-bottom: 14px;
+}
+
+.bs-tw table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-tw th {
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  color: var(--da-muted);
+}
+
+.bs-tw th,
+.bs-tw td {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--da-line);
+  white-space: nowrap;
+}
+
+.bs-tw tr:last-child td {
+  border-bottom: 0;
+}
+
+.bs-tw .num {
+  text-align: right;
+}
+
+.bs-more {
+  margin-top: 12px;
+}
+
+.bs-more > summary {
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bs-more > div {
+  padding: 0 16px 14px;
+}
+
+.bs-more p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--da-muted);
+}
+
+.bs-empty {
+  margin: 0;
+  padding: 22px 16px;
+  font-size: 14px;
+  color: var(--da-muted);
+}
+
+.bs-foot {
+  margin: 20px 0 0;
+  max-width: 85ch;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--da-muted);
+}
+
+@media (max-width: 860px) {
+  .bs-sum {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bs-sum > div {
+    padding: 12px 14px;
+  }
+
+  .bs-sum > div:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .bs-sum > div:nth-child(n + 3) {
+    border-top: 1px solid var(--da-line);
+  }
+
+  .bs-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .bs-tabs .pc-pill,
+  .bs-head .pc-pill {
+    min-height: 44px;
+  }
+
+  .bs-cols {
+    display: block;
+  }
+
+  .bs-cols > .is-off {
+    display: none;
+  }
+
+  .bs-sort button {
+    min-height: 40px;
+  }
+
+  .bs-sliders {
+    grid-template-columns: 1fr;
+  }
+
+  .bs-slider input {
+    height: 36px;
+  }
+
+  .bs-item > summary {
+    grid-template-columns: 54px minmax(0, 1fr) auto;
+    gap: 11px;
+    padding: 13px 12px;
+  }
+
+  .bs-body {
+    padding: 2px 12px 16px;
+  }
+}
+
 html {
   scroll-behavior: smooth;
 }

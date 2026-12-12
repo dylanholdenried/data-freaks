@@ -25,7 +25,11 @@ import {
   sliceDealBundleToRange,
   type ProfitCenterDealBundle,
 } from "@/lib/profit-center/dealBundle";
-import { scoreBuyBox, type BuyBoxSettings } from "@/lib/profit-center/buyBox";
+import { scoreBuyBox } from "@/lib/profit-center/buyBox";
+import {
+  settingsForStores,
+  type ScoreSettingsBundle,
+} from "@/lib/score-settings/settings";
 import { cn } from "@/lib/utils";
 import { loadProfitCenterRange } from "./actions";
 import {
@@ -76,7 +80,7 @@ interface Props {
   trades: ProfitTrade[];
   salespeople: Salesperson[];
   dealSalespeople: ProfitDealSalesperson[];
-  buyBoxSettings: BuyBoxSettings;
+  scoreSettings: ScoreSettingsBundle;
   groupName: string;
   preset: DatePreset;
   range: DateRange;
@@ -102,7 +106,7 @@ export default function ProfitCenterClient({
   trades: initialTrades,
   salespeople,
   dealSalespeople: initialDealSalespeople,
-  buyBoxSettings,
+  scoreSettings,
   groupName,
   preset: initialPreset,
   range: initialRange,
@@ -116,9 +120,6 @@ export default function ProfitCenterClient({
   const [dimension, setDimension] = useState<Dimension>("make");
   const [sortKey, setSortKey] = useState<SortKey>("volume");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [buyBoxMinVolume, setBuyBoxMinVolume] = useState(
-    buyBoxSettings.minVolume
-  );
   const [filters, setFilters] = useState<ProfitFilters>(() => ({
     ...EMPTY_FILTERS,
     storeId:
@@ -127,6 +128,17 @@ export default function ProfitCenterClient({
         : "all",
     departmentName: initialDepartmentName || "all",
   }));
+  const buyBoxSettings = useMemo(
+    () =>
+      settingsForStores(
+        scoreSettings,
+        filters.storeId === "all" ? "all" : [filters.storeId]
+      ),
+    [scoreSettings, filters.storeId]
+  );
+  // Set by hand on the Buy-Box tab. Until then it follows the settings for the store shown.
+  const [minVolumeOverride, setBuyBoxMinVolume] = useState<number | null>(null);
+  const buyBoxMinVolume = minVolumeOverride ?? buyBoxSettings.minVolume;
 
   const [preset, setPreset] = useState<DatePreset>(initialPreset);
   const [range, setRange] = useState<DateRange>(initialRange);

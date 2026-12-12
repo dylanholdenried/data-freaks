@@ -476,6 +476,67 @@ begin
   if n = 0 and m = 0 then pass := pass + 1; r := r || E'\nPASS W16 signed-in users cannot empty tables or add triggers';
   else fail := fail + 1; r := r || E'\nFAIL W16 signed-in users hold ' || n || ' extra table rights (+' || m || ' for future tables)'; end if;
 
+  -- W17 store score settings: store admin and group admin set their own stores only;
+  --     View Only reads but cannot change; nobody can sign a change as someone else
+  begin
+    insert into public.store_score_settings (store_id, weight_front, weight_back, weight_turn, weight_trade, updated_by)
+      values (s_b1, 25, 25, 25, 25, u_gb);
+    perform pg_temp.become(u_sa1);
+    begin
+      insert into public.store_score_settings (store_id, weight_front, weight_back, weight_turn, weight_trade)
+        values (s_a1, 20, 20, 55, 5);
+      update public.store_score_settings set score_line = 65 where store_id = s_a1;
+      get diagnostics m = row_count;
+      if m = 1 then pass := pass + 1; r := r || E'\nPASS W17a store admin saves and changes own store''s score settings';
+      else fail := fail + 1; r := r || E'\nFAIL W17a store admin updated ' || m || ' rows (expected 1)'; end if;
+    exception when others then
+      fail := fail + 1; r := r || E'\nFAIL W17a store admin blocked: ' || sqlerrm;
+    end;
+    begin
+      update public.store_score_settings set updated_by = u_ga where store_id = s_a1;
+      fail := fail + 1; r := r || E'\nFAIL W17b change signed as another user';
+    exception when others then
+      pass := pass + 1; r := r || E'\nPASS W17b cannot sign a settings change as another user';
+    end;
+    update public.store_score_settings set score_line = 40, updated_by = u_sa1 where store_id = s_b1;
+    get diagnostics n = row_count;
+    delete from public.store_score_settings where store_id = s_b1;
+    get diagnostics m = row_count;
+    if n = 0 and m = 0 then pass := pass + 1; r := r || E'\nPASS W17c cannot change or delete another group''s score settings';
+    else fail := fail + 1; r := r || E'\nFAIL W17c changed group B score settings'; end if;
+    begin
+      update public.store_score_settings set store_id = s_a2 where store_id = s_a1;
+      get diagnostics m = row_count;
+      if m = 0 then pass := pass + 1; r := r || E'\nPASS W17d cannot move score settings to a store without access';
+      else fail := fail + 1; r := r || E'\nFAIL W17d moved score settings to another store'; end if;
+    exception when others then
+      pass := pass + 1; r := r || E'\nPASS W17d cannot move score settings to a store without access';
+    end;
+    perform pg_temp.become(u_va1);
+    select count(*) into n from public.store_score_settings where store_id in (s_a1, s_b1);
+    update public.store_score_settings set score_line = 40, updated_by = u_va1 where store_id = s_a1;
+    get diagnostics m = row_count;
+    if n = 1 and m = 0 then pass := pass + 1; r := r || E'\nPASS W17e View Only sees own store''s score settings and cannot change them';
+    else fail := fail + 1; r := r || E'\nFAIL W17e View Only saw ' || n || ' and changed ' || m || ' score settings'; end if;
+    perform pg_temp.become(u_ga);
+    update public.store_score_settings set days_supply = 60, updated_by = u_ga where store_id in (s_a1, s_b1);
+    get diagnostics m = row_count;
+    if m = 1 then pass := pass + 1; r := r || E'\nPASS W17f group admin changes own group''s stores only';
+    else fail := fail + 1; r := r || E'\nFAIL W17f group admin changed ' || m || ' rows (expected 1)'; end if;
+    raise exception 'rollback_ok';
+  exception when others then
+    if sqlerrm <> 'rollback_ok' then fail := fail + 1; r := r || E'\nFAIL W17 error: ' || sqlerrm; end if;
+  end;
+  perform pg_temp.trusted();
+  begin
+    perform pg_temp.become(null);
+    select count(*) into n from public.store_score_settings;
+    fail := fail + 1; r := r || E'\nFAIL W17g anonymous visitor can read score settings';
+  exception when others then
+    pass := pass + 1; r := r || E'\nPASS W17g anonymous visitor cannot read score settings';
+  end;
+  perform pg_temp.trusted();
+
   -- ── PROFILES / ROLES ────────────────────────────────────────────────────────
   -- P01 nobody can create a profile through the API
   begin

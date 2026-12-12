@@ -16,8 +16,9 @@ import {
 import {
   DEFAULT_BUY_BOX_SETTINGS,
   scoreBuyBox,
-  settingsFromDbRow,
 } from "@/lib/profit-center/buyBox";
+import { loadScoreSettings } from "@/lib/score-settings/load";
+import { settingsForStores } from "@/lib/score-settings/settings";
 import { loadProfitCenterDeals } from "@/lib/profit-center/loadDeals";
 import { loadLatestInventoryUnits } from "@/lib/profit-center/loadInventory";
 import {
@@ -151,20 +152,14 @@ export default async function ProfitCenterCohortPage({
     );
   }
 
-  const [bundle, deptRes, settingsRes, inventory] = await Promise.all([
+  const [bundle, deptRes, scoreSettings, inventory] = await Promise.all([
     loadProfitCenterDeals(supabase, storeIds, range),
     supabase
       .from("departments")
       .select("id,name,store_id")
       .in("store_id", storeIds)
       .order("name", { ascending: true }),
-    supabase
-      .from("profit_center_settings")
-      .select(
-        "min_volume,weight_front,weight_back,weight_turn,weight_trade,list_size"
-      )
-      .eq("dealer_group_id", dealerGroupId)
-      .maybeSingle(),
+    loadScoreSettings(supabase, dealerGroupId, storeIds),
     // Always load all accessible stores so model scorecards can show
     // per-store on-lot even when deals are scoped to one store.
     loadLatestInventoryUnits(supabase, storeIds),
@@ -174,9 +169,10 @@ export default async function ProfitCenterCohortPage({
   const departmentNames = new Map(
     departments.map((d) => [d.id, d.name] as const)
   );
-  const buyBoxSettings = settingsRes.error
-    ? DEFAULT_BUY_BOX_SETTINGS
-    : settingsFromDbRow(settingsRes.data ?? null);
+  const buyBoxSettings = settingsForStores(
+    scoreSettings,
+    storeId === "all" ? "all" : [storeId]
+  );
 
   const tradesByDeal = buildTradesByDeal(bundle.trades);
 

@@ -140,7 +140,7 @@ export default function BuyBoxTab({
             ))}
           </select>
           <span className="pc-muted" style={{ fontSize: 12 }}>
-            Session override · group default: {groupDefaultMin}. Weights{" "}
+            Session override · saved setting: {groupDefaultMin}. Weights{" "}
             {(settings.weightFront * 100).toFixed(0)}/
             {(settings.weightBack * 100).toFixed(0)}/
             {(settings.weightTurn * 100).toFixed(0)}/

@@ -12,10 +12,7 @@ import {
   ACTIVE_DATE_PRESETS,
   type DatePreset,
 } from "@/lib/profit-center/dateRange";
-import {
-  DEFAULT_BUY_BOX_SETTINGS,
-  settingsFromDbRow,
-} from "@/lib/profit-center/buyBox";
+import { loadScoreSettings } from "@/lib/score-settings/load";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import SelectAutoGroupEmptyState from "../../SelectAutoGroupEmptyState";
@@ -100,25 +97,15 @@ export default async function AcquirePerformancePage({
     typeof searchParams.tab === "string" ? searchParams.tab : undefined
   );
 
-  const [purchasesRes, buyersRes, settingsRes] = await Promise.all([
+  const [purchasesRes, buyersRes, scoreSettings] = await Promise.all([
     supabase.from("acq_purchases").select("*").in("store_id", storeIds),
     supabase
       .from("acq_buyers")
       .select("id,name")
       .eq("dealer_group_id", dealerGroupId)
       .order("name", { ascending: true }),
-    supabase
-      .from("profit_center_settings")
-      .select(
-        "min_volume,weight_front,weight_back,weight_turn,weight_trade,list_size"
-      )
-      .eq("dealer_group_id", dealerGroupId)
-      .maybeSingle(),
+    loadScoreSettings(supabase, dealerGroupId, storeIds),
   ]);
-
-  const buyBoxSettings = settingsRes.error
-    ? DEFAULT_BUY_BOX_SETTINGS
-    : settingsFromDbRow(settingsRes.data ?? null);
 
   return (
     <PerformanceClient
@@ -126,7 +113,7 @@ export default async function AcquirePerformancePage({
       initialStoreIds={initialStoreIds}
       purchases={(purchasesRes.data ?? []) as AcqPurchase[]}
       buyers={(buyersRes.data ?? []) as { id: string; name: string }[]}
-      buyBoxSettings={buyBoxSettings}
+      scoreSettings={scoreSettings}
       initialPreset={preset}
       initialTab={initialTab}
     />

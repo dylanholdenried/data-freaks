@@ -13,10 +13,8 @@ import {
   resolveDateRange,
   type DatePreset,
 } from "@/lib/profit-center/dateRange";
-import {
-  DEFAULT_BUY_BOX_SETTINGS,
-  settingsFromDbRow,
-} from "@/lib/profit-center/buyBox";
+import { DEFAULT_BUY_BOX_SETTINGS } from "@/lib/profit-center/buyBox";
+import { loadScoreSettings } from "@/lib/score-settings/load";
 import { parseProfitCenterTab } from "@/lib/profit-center/cohort";
 import { loadProfitCenterDeals } from "@/lib/profit-center/loadDeals";
 import SelectAutoGroupEmptyState from "../SelectAutoGroupEmptyState";
@@ -104,7 +102,7 @@ export default async function ProfitCenterPage({
       trades={[]}
       salespeople={[]}
       dealSalespeople={[]}
-      buyBoxSettings={DEFAULT_BUY_BOX_SETTINGS}
+      scoreSettings={{ group: DEFAULT_BUY_BOX_SETTINGS, byStore: {} }}
       groupName={entitlements.groupName ?? ""}
       preset={preset}
       range={range}
@@ -118,7 +116,7 @@ export default async function ProfitCenterPage({
     return emptyClient;
   }
 
-  const [bundle, spRes, deptRes, settingsRes] = await Promise.all([
+  const [bundle, spRes, deptRes, scoreSettings] = await Promise.all([
     loadProfitCenterDeals(supabase, storeIds, range),
     supabase
       .from("salespeople")
@@ -129,19 +127,8 @@ export default async function ProfitCenterPage({
       .select("id,name,store_id")
       .in("store_id", storeIds)
       .order("name", { ascending: true }),
-    supabase
-      .from("profit_center_settings")
-      .select(
-        "min_volume,weight_front,weight_back,weight_turn,weight_trade,list_size"
-      )
-      .eq("dealer_group_id", dealerGroupId)
-      .maybeSingle(),
+    loadScoreSettings(supabase, dealerGroupId, storeIds),
   ]);
-
-  let buyBoxSettings = settingsFromDbRow(settingsRes.data ?? null);
-  if (settingsRes.error) {
-    buyBoxSettings = DEFAULT_BUY_BOX_SETTINGS;
-  }
 
   const salespeople = (spRes.data ?? []) as Salesperson[];
   const departments = (deptRes.data ?? []) as Department[];
@@ -154,7 +141,7 @@ export default async function ProfitCenterPage({
       trades={bundle.trades}
       salespeople={salespeople}
       dealSalespeople={bundle.dealSalespeople}
-      buyBoxSettings={buyBoxSettings}
+      scoreSettings={scoreSettings}
       groupName={entitlements.groupName ?? ""}
       preset={preset}
       range={range}

@@ -78,6 +78,7 @@ export const VIEWER_NAV_HREFS = new Set([
   "/app/salesperson-leaderboard",
   "/app/acquire/purchases",
   "/app/acquire/performance",
+  "/app/acquire/buy-sheet",
   "/app/buy-box",
 ]);
 

@@ -102,7 +102,7 @@ export default function BuyBoxTab({
             ))}
           </select>
           <span className="pc-muted" style={{ fontSize: 12 }}>
-            Session override · group default: {groupDefaultMin}
+            Session override · saved setting: {groupDefaultMin}
           </span>
         </div>
       </section>

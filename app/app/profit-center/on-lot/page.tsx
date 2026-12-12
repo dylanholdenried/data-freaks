@@ -13,10 +13,8 @@ import {
   resolveDateRange,
   type DatePreset,
 } from "@/lib/profit-center/dateRange";
-import {
-  DEFAULT_BUY_BOX_SETTINGS,
-  settingsFromDbRow,
-} from "@/lib/profit-center/buyBox";
+import { loadScoreSettings } from "@/lib/score-settings/load";
+import { settingsForStores } from "@/lib/score-settings/settings";
 import { loadProfitCenterDeals } from "@/lib/profit-center/loadDeals";
 import { loadLatestInventoryUnits } from "@/lib/profit-center/loadInventory";
 import {
@@ -130,24 +128,19 @@ export default async function OnLotInventoryPage({
     );
   }
 
-  const [bundle, settingsRes, inventory] = await Promise.all([
+  const [bundle, scoreSettings, inventory] = await Promise.all([
     loadProfitCenterDeals(supabase, storeIds, range),
-    supabase
-      .from("profit_center_settings")
-      .select(
-        "min_volume,weight_front,weight_back,weight_turn,weight_trade,list_size"
-      )
-      .eq("dealer_group_id", dealerGroupId)
-      .maybeSingle(),
+    loadScoreSettings(supabase, dealerGroupId, storeIds),
     loadLatestInventoryUnits(
       supabase,
       storeId === "all" ? storeIds : [storeId]
     ),
   ]);
 
-  const buyBoxSettings = settingsRes.error
-    ? DEFAULT_BUY_BOX_SETTINGS
-    : settingsFromDbRow(settingsRes.data ?? null);
+  const buyBoxSettings = settingsForStores(
+    scoreSettings,
+    storeId === "all" ? "all" : [storeId]
+  );
 
   const tradesByDeal = buildTradesByDeal(bundle.trades);
   const departmentNames = new Map<string, string>();

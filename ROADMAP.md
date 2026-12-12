@@ -292,6 +292,13 @@ there is a record.
   - dealer-run (the dealer's own team uses the pipeline);
   - DealerACQ-run (our team buys, the dealer approves and watches).
 - [ ] 🚗 **A "buy list" per store,** generated from Profit Center and Sold vs. Stock ("cars to buy this week").
+  - [x] Built as the **Buy Sheet** (Acquire › Buy Sheet) on branch `feature/buy-sheet`, 12/12. Cars that score well and are short, next to cars to sell down, with sister-store matches. Profit Center's score by make, model and year band; need allows for days out of stock; stores with an upload over 7 days old get no list.
+  - [x] Each store can save its own score weights, score line (70) and days of supply (45). Until it does, it follows the group default. Profit Center and Performance use the same settings when one store is shown.
+  - [x] Practice run of `store_score_settings` on the live database passed and was rolled back (12/12).
+  - [ ] Apply the migration, rename it to the recorded version, update the schema fingerprint, rerun the permission suite and security advisor.
+  - [ ] Try saving and resetting a store's settings, then go live and smoke-test.
+  - [ ] Kia needs a current inventory upload (last one 11/13). Fenton, Maserati and Outlet have none, so they show no list yet.
+  - [ ] Later ideas: Monday email, assign a car to a buyer, a scorecard of how Buy Sheet cars performed.
 - [ ] 🚗 **Dealers can edit their own Acquire pipeline** in dealer-run mode (today only platform staff can).
 - [x] 🚗 **Source scorecard ("By Source" on Acquire › Purchases)** — ✅ LIVE 2026-12-01 (`83a316ee`, `dpl_5WPuwzYy261s4Ax831CFkspVpdFh`).
   - One row per source (Auction / Rental / Private / Outside Dealer / Wholesaler), expandable to sellers, same grouping as Performance › Sources.

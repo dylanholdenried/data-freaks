@@ -23,10 +23,11 @@ import {
   type DatePreset,
   type DateRange,
 } from "@/lib/profit-center/dateRange";
+import { scoreBuyBox } from "@/lib/profit-center/buyBox";
 import {
-  scoreBuyBox,
-  type BuyBoxSettings,
-} from "@/lib/profit-center/buyBox";
+  settingsForStores,
+  type ScoreSettingsBundle,
+} from "@/lib/score-settings/settings";
 import { fmt$ } from "@/app/app/profit-center/format";
 import OverviewTab from "./tabs/OverviewTab";
 import BuyBoxTab from "./tabs/BuyBoxTab";
@@ -54,7 +55,7 @@ export default function PerformanceClient({
   initialStoreIds,
   purchases,
   buyers,
-  buyBoxSettings,
+  scoreSettings,
   initialPreset,
   initialTab,
 }: {
@@ -62,7 +63,7 @@ export default function PerformanceClient({
   initialStoreIds: string[];
   purchases: AcqPurchase[];
   buyers: { id: string; name: string }[];
-  buyBoxSettings: BuyBoxSettings;
+  scoreSettings: ScoreSettingsBundle;
   initialPreset: DatePreset;
   initialTab: AcquirePerfTabId;
 }) {
@@ -75,7 +76,13 @@ export default function PerformanceClient({
   const [tab, setTab] = useState<AcquirePerfTabId>(
     parseAcquirePerfTab(initialTab)
   );
-  const [minVolume, setMinVolume] = useState(buyBoxSettings.minVolume);
+  const buyBoxSettings = useMemo(
+    () => settingsForStores(scoreSettings, selectedStoreIds),
+    [scoreSettings, selectedStoreIds]
+  );
+  // Set by hand on the Buy-Box tab. Until then it follows the settings for the stores shown.
+  const [minVolumeOverride, setMinVolume] = useState<number | null>(null);
+  const minVolume = minVolumeOverride ?? buyBoxSettings.minVolume;
 
   const range: DateRange = useMemo(() => resolveDateRange(preset), [preset]);
 

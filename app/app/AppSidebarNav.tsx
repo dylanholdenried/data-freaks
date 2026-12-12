@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   CalendarRange,
   LayoutDashboard,
+  ListChecks,
   ListOrdered,
   Settings2,
   CircleDollarSign,
@@ -104,6 +105,12 @@ const ACQUIRE_LINKS: NavItem[] = [
     label: "Purchases",
     icon: ShoppingBag,
     match: (p) => p.startsWith("/app/acquire/purchases"),
+  },
+  {
+    href: "/app/acquire/buy-sheet",
+    label: "Buy Sheet",
+    icon: ListChecks,
+    match: (p) => p.startsWith("/app/acquire/buy-sheet"),
   },
   {
     href: "/app/buy-box",

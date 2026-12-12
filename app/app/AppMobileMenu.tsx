@@ -40,6 +40,7 @@ const SECTIONS: { title: string; links: NavItem[] }[] = [
     title: "Acquire",
     links: [
       { href: "/app/acquire/purchases", label: "Purchases" },
+      { href: "/app/acquire/buy-sheet", label: "Buy Sheet" },
       { href: "/app/buy-box", label: "Buy-Box" },
       { href: "/app/acquire/performance", label: "Performance" },
     ],
