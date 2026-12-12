@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { BuyBoxResult, BuyBoxSettings, ScoredModel } from "@/lib/profit-center/buyBox";
 import { compareHref } from "@/lib/profit-center/cohort";
@@ -33,6 +33,8 @@ type Props = {
   minVolume: number;
   onMinVolumeChange: (n: number) => void;
   settings: BuyBoxSettings;
+  settingsButton: ReactNode;
+  settingsPanel: ReactNode;
   modelHrefFromLabel: (label: string) => string;
   cohortCtx: CohortCtx;
 };
@@ -43,6 +45,8 @@ export default function BuyBoxTab({
   minVolume,
   onMinVolumeChange,
   settings,
+  settingsButton,
+  settingsPanel,
   modelHrefFromLabel,
   cohortCtx,
 }: Props) {
@@ -104,8 +108,11 @@ export default function BuyBoxTab({
           <span className="pc-muted" style={{ fontSize: 12 }}>
             Session override · saved setting: {groupDefaultMin}
           </span>
+          {settingsButton}
         </div>
       </section>
+
+      {settingsPanel}
 
       <section className="pc-buybox">
         <div className="pc-buybox-head">

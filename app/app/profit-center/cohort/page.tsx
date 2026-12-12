@@ -171,7 +171,7 @@ export default async function ProfitCenterCohortPage({
   );
   const buyBoxSettings = settingsForStores(
     scoreSettings,
-    storeId === "all" ? "all" : [storeId]
+    storeId === "all" ? storeIds : [storeId]
   );
 
   const tradesByDeal = buildTradesByDeal(bundle.trades);

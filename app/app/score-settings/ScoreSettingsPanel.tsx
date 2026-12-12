@@ -11,6 +11,10 @@ import {
 import { resetStoreScoreSettings, saveStoreScoreSettings } from "./actions";
 
 type Props = {
+  /** The page showing the panel. Profit Center scores whatever dates are picked. */
+  page: "buy-sheet" | "profit-center";
+  /** False when the group does not have Acquire, so it never sees the Buy Sheet. */
+  hasBuySheet: boolean;
   storeId: string;
   storeLabel: string;
   value: StoreScoreSettings;
@@ -80,6 +84,8 @@ function Slider({
 }
 
 export default function ScoreSettingsPanel({
+  page,
+  hasBuySheet,
   storeId,
   storeLabel,
   value,
@@ -95,6 +101,8 @@ export default function ScoreSettingsPanel({
   const sum = WEIGHTS.reduce((a, w) => a + value[w.key], 0);
   const share = (v: number) => (sum > 0 ? `${Math.round((100 * v) / sum)}%` : "0%");
   const problem = validateStoreSettings(value);
+  const onBuySheet = page === "buy-sheet";
+  const usedIn = hasBuySheet ? "the Buy Sheet and Profit Center" : "Profit Center";
 
   const presets: { label: string; weights: number[] }[] = [
     { label: "Group default", weights: WEIGHTS.map((w) => groupDefault[w.key]) },
@@ -114,7 +122,7 @@ export default function ScoreSettingsPanel({
         res.ok
           ? {
               ok: true,
-              text: `Saved. ${storeLabel} now uses these in the Buy Sheet and Profit Center.`,
+              text: `Saved. ${storeLabel} now uses these in ${usedIn}.`,
             }
           : { ok: false, text: res.error }
       );
@@ -138,7 +146,7 @@ export default function ScoreSettingsPanel({
       <h2 id="bs-set-title">What makes a good car at {storeLabel}</h2>
       <p className="bs-sub">
         Start from a preset, then adjust. The lists update as you move the sliders. Once
-        you save, {storeLabel} uses these for everyone, here and in Profit Center.
+        you save, {storeLabel} uses these for everyone, in {usedIn}.
       </p>
       <div className="pc-pill-row">
         {presets.map((p) => {
@@ -179,35 +187,51 @@ export default function ScoreSettingsPanel({
             onChange={(v) => set({ [w.key]: v })}
           />
         ))}
-        <Slider
-          id="bs-line"
-          label="Score line"
-          shown={String(value.scoreLine)}
-          hint="Cars must score at least this to make the sheet"
-          value={value.scoreLine}
-          min={L.scoreLine.min}
-          max={L.scoreLine.max}
-          step={5}
-          disabled={pending}
-          onChange={(v) => set({ scoreLine: v })}
-        />
-        <Slider
-          id="bs-days"
-          label="Days of supply"
-          shown={String(value.daysSupply)}
-          hint="How much of each car to keep on the lot"
-          value={value.daysSupply}
-          min={L.daysSupply.min}
-          max={L.daysSupply.max}
-          step={5}
-          disabled={pending}
-          onChange={(v) => set({ daysSupply: v })}
-        />
+        {hasBuySheet ? (
+          <>
+            <Slider
+              id="bs-line"
+              label="Score line"
+              shown={String(value.scoreLine)}
+              hint={
+                onBuySheet
+                  ? "Cars must score at least this to make the sheet"
+                  : "Buy Sheet only: the score a car needs to make the sheet"
+              }
+              value={value.scoreLine}
+              min={L.scoreLine.min}
+              max={L.scoreLine.max}
+              step={5}
+              disabled={pending}
+              onChange={(v) => set({ scoreLine: v })}
+            />
+            <Slider
+              id="bs-days"
+              label="Days of supply"
+              shown={String(value.daysSupply)}
+              hint={
+                onBuySheet
+                  ? "How much of each car to keep on the lot"
+                  : "Buy Sheet only: how much of each car to keep on the lot"
+              }
+              value={value.daysSupply}
+              min={L.daysSupply.min}
+              max={L.daysSupply.max}
+              step={5}
+              disabled={pending}
+              onChange={(v) => set({ daysSupply: v })}
+            />
+          </>
+        ) : null}
         <Slider
           id="bs-min"
           label="Sales needed for a score"
           shown={String(value.minVolume)}
-          hint="Cars you sold fewer of than this in 12 months get no score"
+          hint={
+            onBuySheet
+              ? "Cars you sold fewer of than this in 12 months get no score"
+              : "Cars you sold fewer of than this in the dates shown get no score"
+          }
           value={value.minVolume}
           min={L.minVolume.min}
           max={L.minVolume.max}

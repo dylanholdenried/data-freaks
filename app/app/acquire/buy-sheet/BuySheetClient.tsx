@@ -19,7 +19,7 @@ import {
   type StoreScoreSettings,
 } from "@/lib/score-settings/settings";
 import { BuyItem, SegmentTable, SellItem } from "./BuySheetItems";
-import ScoreSettingsPanel from "./ScoreSettingsPanel";
+import ScoreSettingsPanel from "../../score-settings/ScoreSettingsPanel";
 
 type Props = {
   stores: BuySheetStoreData[];
@@ -165,7 +165,7 @@ export default function BuySheetClient({
               aria-controls="bs-settings"
               onClick={() => setSettingsOpen((o) => !o)}
             >
-              Score settings
+              Score settings{drafts[storeId] ? " (not saved)" : ""}
             </button>
           ) : null}
         </div>
@@ -186,6 +186,8 @@ export default function BuySheetClient({
           {settingsOpen && canEditSettings ? (
             <ScoreSettingsPanel
               key={storeId}
+              page="buy-sheet"
+              hasBuySheet
               storeId={storeId}
               storeLabel={label}
               value={current}

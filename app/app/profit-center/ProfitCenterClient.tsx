@@ -27,8 +27,11 @@ import {
 } from "@/lib/profit-center/dealBundle";
 import { scoreBuyBox } from "@/lib/profit-center/buyBox";
 import {
+  groupDefaultForStore,
   settingsForStores,
+  toBuyBoxSettings,
   type ScoreSettingsBundle,
+  type StoreScoreSettings,
 } from "@/lib/score-settings/settings";
 import { cn } from "@/lib/utils";
 import { loadProfitCenterRange } from "./actions";
@@ -45,6 +48,8 @@ import {
   uniquePreservingPreferredCasing,
 } from "@/lib/profit-center/vehicleIdentity";
 import Link from "next/link";
+import { storeCardLabel } from "@/lib/acquire/store-labels";
+import ScoreSettingsPanel from "../score-settings/ScoreSettingsPanel";
 import { fmt$, storePillLabel } from "./format";
 import OverviewTab from "./tabs/OverviewTab";
 import BuyBoxTab from "./tabs/BuyBoxTab";
@@ -81,6 +86,7 @@ interface Props {
   salespeople: Salesperson[];
   dealSalespeople: ProfitDealSalesperson[];
   scoreSettings: ScoreSettingsBundle;
+  hasBuySheet: boolean;
   groupName: string;
   preset: DatePreset;
   range: DateRange;
@@ -107,6 +113,7 @@ export default function ProfitCenterClient({
   salespeople,
   dealSalespeople: initialDealSalespeople,
   scoreSettings,
+  hasBuySheet,
   groupName,
   preset: initialPreset,
   range: initialRange,
@@ -128,17 +135,49 @@ export default function ProfitCenterClient({
         : "all",
     departmentName: initialDepartmentName || "all",
   }));
+  // The one store being shown, if there is only one. Its score settings can be changed.
+  const settingsStore =
+    filters.storeId === "all"
+      ? stores.length === 1
+        ? stores[0]!
+        : null
+      : (stores.find((s) => s.id === filters.storeId) ?? null);
+  const settingsStoreId = settingsStore?.id ?? null;
+  const [savedByStore, setSavedByStore] = useState(scoreSettings.byStore);
+  /** Slider changes not saved yet, per store. They only affect the Buy-Box tab. */
+  const [drafts, setDrafts] = useState<Record<string, StoreScoreSettings>>({});
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const buyBoxSettings = useMemo(
     () =>
       settingsForStores(
-        scoreSettings,
-        filters.storeId === "all" ? "all" : [filters.storeId]
+        { group: scoreSettings.group, byStore: savedByStore },
+        settingsStoreId ? [settingsStoreId] : "all"
       ),
-    [scoreSettings, filters.storeId]
+    [scoreSettings.group, savedByStore, settingsStoreId]
   );
+  const groupDefault = useMemo(
+    () => groupDefaultForStore(scoreSettings.group),
+    [scoreSettings.group]
+  );
+  const draft = settingsStoreId ? drafts[settingsStoreId] : undefined;
   // Set by hand on the Buy-Box tab. Until then it follows the settings for the store shown.
   const [minVolumeOverride, setBuyBoxMinVolume] = useState<number | null>(null);
-  const buyBoxMinVolume = minVolumeOverride ?? buyBoxSettings.minVolume;
+  const buyBoxMinVolume =
+    minVolumeOverride ?? draft?.minVolume ?? buyBoxSettings.minVolume;
+
+  function setDraft(id: string, next: StoreScoreSettings | null) {
+    // Moving the slider in the settings replaces a minimum picked by hand.
+    const before = (drafts[id] ?? savedByStore[id] ?? groupDefault).minVolume;
+    if (next && next.minVolume !== before) setBuyBoxMinVolume(null);
+    setDrafts(({ [id]: _dropped, ...rest }) => (next ? { ...rest, [id]: next } : rest));
+  }
+
+  function onSettingsSaved(id: string, next: StoreScoreSettings | null) {
+    setSavedByStore(({ [id]: _dropped, ...rest }) =>
+      next ? { ...rest, [id]: next } : rest
+    );
+    setDraft(id, null);
+  }
 
   const [preset, setPreset] = useState<DatePreset>(initialPreset);
   const [range, setRange] = useState<DateRange>(initialRange);
@@ -321,8 +360,11 @@ export default function ProfitCenterClient({
   );
 
   const tabBuyBoxSettings = useMemo(
-    () => ({ ...buyBoxSettings, minVolume: buyBoxMinVolume }),
-    [buyBoxSettings, buyBoxMinVolume]
+    () => ({
+      ...(draft ? toBuyBoxSettings(draft, scoreSettings.group) : buyBoxSettings),
+      minVolume: buyBoxMinVolume,
+    }),
+    [draft, scoreSettings.group, buyBoxSettings, buyBoxMinVolume]
   );
 
   const tabBuyBox = useMemo(
@@ -696,6 +738,40 @@ export default function ProfitCenterClient({
             minVolume={buyBoxMinVolume}
             onMinVolumeChange={setBuyBoxMinVolume}
             settings={tabBuyBoxSettings}
+            settingsButton={
+              settingsStore ? (
+                <button
+                  type="button"
+                  className="pc-pill bs-settings-btn"
+                  aria-expanded={settingsOpen}
+                  aria-controls="bs-settings"
+                  onClick={() => setSettingsOpen((o) => !o)}
+                >
+                  Score settings{draft ? " (not saved)" : ""}
+                </button>
+              ) : (
+                <span className="pc-muted" style={{ fontSize: 12 }}>
+                  Pick one store above to change its score settings.
+                </span>
+              )
+            }
+            settingsPanel={
+              settingsStore && settingsOpen ? (
+                <ScoreSettingsPanel
+                  key={settingsStore.id}
+                  page="profit-center"
+                  hasBuySheet={hasBuySheet}
+                  storeId={settingsStore.id}
+                  storeLabel={storeCardLabel(settingsStore.name)}
+                  value={draft ?? savedByStore[settingsStore.id] ?? groupDefault}
+                  groupDefault={groupDefault}
+                  hasOwn={Boolean(savedByStore[settingsStore.id])}
+                  dirty={Boolean(draft)}
+                  onChange={(next) => setDraft(settingsStore.id, next)}
+                  onSaved={onSettingsSaved}
+                />
+              ) : null
+            }
             modelHrefFromLabel={modelHrefFromLabel}
             cohortCtx={cohortCtx}
           />

@@ -5,7 +5,7 @@ import {
 } from "@/lib/dealer-group-context";
 import { getEffectiveEntitlements } from "@/lib/entitlements";
 import { getAccessibleStores } from "@/lib/store-access";
-import { canAccessProfitCenter } from "@/lib/plan-access";
+import { canAccessAcquire, canAccessProfitCenter } from "@/lib/plan-access";
 import { isStoreViewer } from "@/lib/roles";
 import { redirect } from "next/navigation";
 import {
@@ -103,6 +103,7 @@ export default async function ProfitCenterPage({
       salespeople={[]}
       dealSalespeople={[]}
       scoreSettings={{ group: DEFAULT_BUY_BOX_SETTINGS, byStore: {} }}
+      hasBuySheet={false}
       groupName={entitlements.groupName ?? ""}
       preset={preset}
       range={range}
@@ -142,6 +143,7 @@ export default async function ProfitCenterPage({
       salespeople={salespeople}
       dealSalespeople={bundle.dealSalespeople}
       scoreSettings={scoreSettings}
+      hasBuySheet={canAccessAcquire(entitlements.acquire_enabled)}
       groupName={entitlements.groupName ?? ""}
       preset={preset}
       range={range}
