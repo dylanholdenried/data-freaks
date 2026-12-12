@@ -299,7 +299,7 @@ there is a record.
   - [x] Same Score settings panel on Profit Center › Buy-Box (one store at a time). Saving on either page changes both.
   - [x] Saved and reset Linn's settings in the app 12/12: both pages pick it up, other stores unchanged, nothing left behind.
   - [x] ✅ LIVE 2026-12-12 (`cf8eda8b`, `dpl_Ex1PwvbF9VJMQcEPGPkA3kD2xgYg`). Deployment READY; signed-out visitors are sent to the login page.
-  - [ ] Look at the live Buy Sheet while signed in.
+  - [x] Dylan confirmed the live Buy Sheet while signed in (12/12).
   - [ ] Kia needs a current inventory upload (last one 11/13). Fenton, Maserati and Outlet have none, so they show no list yet.
   - [ ] Later ideas: Monday email, assign a car to a buyer, a scorecard of how Buy Sheet cars performed.
 - [ ] 🚗 **Dealers can edit their own Acquire pipeline** in dealer-run mode (today only platform staff can).
