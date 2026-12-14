@@ -2213,6 +2213,12 @@ main:has(.da-app) + footer {
   --bp-yellow: #ca8a04;
 }
 
+/* No earlier or later week: off, not loading */
+.pc-pill.bp-week-arrow:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
 .bp-bar {
   position: relative;
   height: 22px;

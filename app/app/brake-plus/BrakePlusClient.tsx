@@ -366,8 +366,13 @@ export default function BrakePlusClient({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className="pc-pill"
+              className="pc-pill bp-week-arrow"
               aria-label="Previous pay week"
+              title={
+                weekIdx >= weeks.length - 1
+                  ? `This is the first pay week. Brake Plus started ${fmtDate(launch, true)}.`
+                  : "Previous pay week"
+              }
               disabled={weekIdx >= weeks.length - 1}
               onClick={() => setWeekStart(weeks[weekIdx + 1])}
             >
@@ -383,8 +388,9 @@ export default function BrakePlusClient({
             </span>
             <button
               type="button"
-              className="pc-pill"
+              className="pc-pill bp-week-arrow"
               aria-label="Next pay week"
+              title={weekIdx <= 0 ? "This is the current pay week." : "Next pay week"}
               disabled={weekIdx <= 0}
               onClick={() => setWeekStart(weeks[weekIdx - 1])}
             >
