@@ -1,7 +1,7 @@
 {
   "_what": "Schema fingerprint of PRODUCTION (Supabase project wcovtrhaynfvufwdcyjm). The automated test checks that supabase/migrations/ rebuilds exactly this. After applying a migration to production, re-run supabase/tests/schema-fingerprint.sql there and paste the new numbers here.",
   "recorded_at": "2026-12-14",
-  "production_last_migration": "20261214192025",
+  "production_last_migration": "20261214194857",
   "postgres": "17.6 (production); scratch database: PGlite 0.4.6 = Postgres 17.5",
   "fingerprint": {
     "column": {
@@ -10,7 +10,7 @@
     },
     "comment": {
       "n": 52,
-      "hash": "328a5b18086af65a0bac1d2c8252bfc8"
+      "hash": "2bfaca7d362517d1e7fb5ff2bb8c16d6"
     },
     "constraint": {
       "n": 127,
@@ -30,7 +30,7 @@
     },
     "function": {
       "n": 29,
-      "hash": "9e926622826abfd67e1479008eec9253"
+      "hash": "1ae0770cc4f336e44b9840f86d77664f"
     },
     "function_grant": {
       "n": 29,

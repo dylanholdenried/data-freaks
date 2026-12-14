@@ -364,7 +364,7 @@ there is a record.
   - [x] Goal raised to 75% (Dylan, 12/14): goal bar at the top of the page, and every percentage is green at 75% or more, yellow 55 to 74%, red under 55%. The table sets the totals apart from the days.
   - [x] Salesperson table shows WTD, MTD and YTD (sold, closed, %); commission and waiting columns removed (Dylan, 12/14). Commission stays in the store boxes, the click-through and the payroll download.
   - [x] Sales leaderboard: Brake Plus MTD and Brake Plus % columns, shown only when a Brake Plus store is in view. Counts deals closed in the month, same as the Brake Plus page.
-  - [ ] Apply `brake_plus_required_for_open_deals` (the rule goes by closed date, not sale date), update the fingerprint, push.
+  - [x] Applied 12/14: `20261214194857_brake_plus_required_for_open_deals` (the rule goes by closed date, not sale date). Fingerprint MATCH, no new advisor warnings.
   - [ ] Answer Brake Plus on the 6 deals closed 12/14 without one. Centralia: 629144, 177532A, 305100A, 553624a. Linn: 4048A, DHL1101.
   - To turn it on for another store: set `stores.brake_plus_start` (by migration). Rates live in `lib/brake-plus/compute.ts`.
 
