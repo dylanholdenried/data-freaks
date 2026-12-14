@@ -14,7 +14,7 @@ type Split = { salesperson_id: string; share: string; brakePlusShare: string | n
  */
 export default function BrakePlusCard({
   start,
-  saleDate,
+  closedOn,
   answer,
   onAnswer,
   splits,
@@ -22,9 +22,10 @@ export default function BrakePlusCard({
   salespeople,
   locked = false,
 }: {
-  /** The store's first Brake Plus sale date. */
+  /** The day the store started Brake Plus. */
   start: string;
-  saleDate: string;
+  /** The day this deal first closed; null = never closed. */
+  closedOn: string | null;
   answer: BrakePlusAnswer;
   onAnswer: (answer: BrakePlusAnswer) => void;
   splits: Split[];
@@ -33,7 +34,7 @@ export default function BrakePlusCard({
   salespeople: { id: string; name: string }[];
   locked?: boolean;
 }) {
-  const required = isBrakePlusRequired(start, saleDate);
+  const required = isBrakePlusRequired(start, closedOn);
   const missing = required && answer === "" && !locked;
   const people = splits.filter((s) => s.salesperson_id);
   const nameOf = (id: string) => salespeople.find((sp) => sp.id === id)?.name ?? "Salesperson";
@@ -100,7 +101,12 @@ export default function BrakePlusCard({
           )}
           {!required && answer === "" && (
             <p className="text-xs text-muted-foreground">
-              Optional: this car sold before your store started Brake Plus.
+              Optional: this deal first closed before your store started Brake Plus.
+            </p>
+          )}
+          {locked && required && closedOn !== null && answer === "" && (
+            <p className="text-xs text-[var(--da-red)]">
+              No answer yet. Reopen this deal, choose Yes or No, then close it again.
             </p>
           )}
         </fieldset>

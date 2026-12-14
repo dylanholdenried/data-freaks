@@ -11,9 +11,12 @@ export function answerToDb(value: BrakePlusAnswer): boolean | null {
   return value === "" ? null : value === "yes";
 }
 
-/** Required to close a deal, from the store's first Brake Plus sale date on. Older deals may answer, but need not. */
-export function isBrakePlusRequired(start: string | null, saleDate: string): boolean {
-  return start !== null && (!saleDate || saleDate >= start);
+/**
+ * Required to close any deal at a Brake Plus store, whenever the car was sold. The one
+ * exception: a deal that first closed before the store started (closedOn is that date).
+ */
+export function isBrakePlusRequired(start: string | null, closedOn: string | null): boolean {
+  return start !== null && (closedOn === null || closedOn >= start);
 }
 
 type SplitInput = { salesperson_id: string; share: string; brakePlusShare: string | null };
@@ -25,13 +28,13 @@ function commissionIsSplit(answer: BrakePlusAnswer, splits: SplitInput[]): boole
 /** Checks before CLOSING a deal. Saving only needs brakePlusSplitErrors. */
 export function brakePlusErrors(
   start: string | null,
-  saleDate: string,
+  closedOn: string | null,
   answer: BrakePlusAnswer,
   splits: SplitInput[]
 ): string[] {
   if (start === null) return [];
   if (answer === "") {
-    return isBrakePlusRequired(start, saleDate) ? ["Brake Plus: choose Yes or No"] : [];
+    return isBrakePlusRequired(start, closedOn) ? ["Brake Plus: choose Yes or No"] : [];
   }
   return brakePlusSplitErrors(answer, splits);
 }

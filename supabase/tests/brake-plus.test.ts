@@ -90,10 +90,22 @@ describe("closing a deal at a Brake Plus store", () => {
     expect(d.closed_on).toBe(d.today);
   });
 
-  it("does not ask about cars sold before the store started", async () => {
-    await addDeal(ON, "2026-12-13");
-    await set("status = 'closed'");
+  it("also asks about cars sold before the store started that are still open", async () => {
+    await addDeal(ON, "2026-10-01");
+    await expect(set("status = 'closed'")).rejects.toThrow(/Choose Yes or No for Brake Plus/);
+    await set("status = 'closed', brake_plus = false");
     expect((await deal()).status).toBe("closed");
+  });
+
+  it("does not ask again about a deal that first closed before the store started", async () => {
+    await addDeal(ON, "2026-10-01");
+    await set("status = 'closed', brake_plus = false");
+    await db.exec(`alter table deals disable trigger user;
+      update deals set closed_on = '2026-10-05', brake_plus = null where id = '${DEAL}';
+      alter table deals enable trigger user;`);
+    await set("status = 'pending'");
+    await set("status = 'closed'");
+    expect((await deal()).closed_on).toBe("2026-10-05");
   });
 
   it("does not let a closed deal's answer be erased", async () => {

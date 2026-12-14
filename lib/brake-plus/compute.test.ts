@@ -70,6 +70,16 @@ it("the rate goes by the closed date, not the sale date", () => {
   expect(pay("2027-01-30", "2027-01-31")).toBe(100);
 });
 
+it("counts a car sold before launch but closed after it, answered or not", () => {
+  const all = { from: "2026-12-01", to: "2026-12-31" };
+  const tally = (brake_plus: boolean | null, closed_on: string) =>
+    buildBoard([deal({ sale_date: "2026-12-12", brake_plus, closed_on })], all, LAUNCH).total;
+  expect(tally(false, "2026-12-14")).toMatchObject({ cars: 1, units: 0 });
+  expect(tally(null, "2026-12-14")).toMatchObject({ cars: 1, units: 0 });
+  expect(tally(true, "2026-12-14")).toMatchObject({ cars: 1, units: 1 });
+  expect(tally(null, "2026-12-13").cars).toBe(0);
+});
+
 describe("board", () => {
   const week1 = { from: "2026-12-14", to: "2026-12-16" };
   const week3 = { from: "2026-12-24", to: "2026-12-30" };
@@ -122,8 +132,8 @@ describe("board", () => {
       deal({}),
       deal({ brake_plus: false }),
       deal({ brake_plus: false, department: "Chevrolet Fleet" }),
-      deal({ brake_plus: null, sale_date: "2026-12-10" }), // sold before launch, never asked
-      deal({ brake_plus: true, sale_date: "2026-12-10" }), // sold before launch, bought it
+      deal({ brake_plus: null, closed_on: "2026-12-10" }), // closed before launch, never asked
+      deal({ brake_plus: true, sale_date: "2026-12-10" }), // sold before launch, closed after
     ];
     const { total } = buildBoard(deals, week1, LAUNCH);
     expect([total.cars, total.units]).toEqual([4, 2]);
@@ -156,7 +166,8 @@ describe("deal form", () => {
 
   it("needs an answer from launch day on, only at Brake Plus stores", () => {
     expect(isBrakePlusRequired(LAUNCH, "2026-12-14")).toBe(true);
-    expect(isBrakePlusRequired(LAUNCH, "2026-12-13")).toBe(false);
+    expect(isBrakePlusRequired(LAUNCH, "2026-12-13")).toBe(false); // reopened, first closed before launch
+    expect(isBrakePlusRequired(LAUNCH, null)).toBe(true);
     expect(isBrakePlusRequired(null, "2026-12-14")).toBe(false);
     expect(brakePlusErrors(LAUNCH, "2026-12-14", "", one)).toHaveLength(1);
     expect(brakePlusSplitErrors("", one)).toEqual([]); // a new deal may be saved unanswered

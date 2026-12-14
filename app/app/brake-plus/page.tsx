@@ -62,7 +62,8 @@ export default async function BrakePlusPage({
         )
         .eq("store_id", store.id)
         .in("status", ["pending", "delivered", "closed"])
-        .or(`sale_date.gte.${store.start},brake_plus.is.true`)
+        // Every open deal, and everything closed since the store started Brake Plus.
+        .or(`status.in.(pending,delivered),closed_on.gte.${store.start}`)
         .order("id", { ascending: true })
         .range(from, to)
     ),

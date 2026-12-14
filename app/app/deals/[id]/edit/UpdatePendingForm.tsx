@@ -965,7 +965,7 @@ export default function UpdatePendingForm({
       }
     }
 
-    errs.push(...brakePlusErrors(brakePlusStart, saleDate, brakePlus, splits));
+    errs.push(...brakePlusErrors(brakePlusStart, closedOn, brakePlus, splits));
 
     // Trades
     tradeRows.forEach((t, i) => {
@@ -1703,7 +1703,7 @@ export default function UpdatePendingForm({
       {brakePlusStart && (
         <BrakePlusCard
           start={brakePlusStart}
-          saleDate={saleDate}
+          closedOn={closedOn}
           answer={brakePlus}
           onAnswer={setBrakePlus}
           splits={splits}

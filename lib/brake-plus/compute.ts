@@ -102,11 +102,11 @@ export function brakePlusShare(split: BrakePlusSplit): number {
 // ── Which deals count ─────────────────────────────────────────────────────────
 
 /**
- * Cars sold before the store started Brake Plus were never offered it, so they don't
- * drag the percentage down. One still counts if the customer bought it anyway.
+ * Every deal closed since the store started Brake Plus counts, whenever the car was sold:
+ * an open deal can still be sold Brake Plus. Deals first closed before that never could.
  */
 export function isEligible(deal: CountedDeal, launch: string): boolean {
-  return deal.sale_date >= launch || deal.brake_plus === true;
+  return deal.closed_on === null || deal.closed_on >= launch || deal.brake_plus === true;
 }
 
 export function closedIn<T extends CountedDeal>(deals: T[], range: Range, launch: string): T[] {

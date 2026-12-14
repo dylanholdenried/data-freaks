@@ -8,6 +8,7 @@ import {
   closedIn,
   commissionRate,
   GREEN_AT,
+  isEligible,
   payWeekRange,
   payWeeks,
   percentSold,
@@ -144,9 +145,12 @@ export default function BrakePlusClient({
   const waiting = useMemo(() => waitingToClose(deals, launch), [deals, launch]);
   const waitingYes = useMemo(() => waiting.filter((d) => d.brake_plus === true), [waiting]);
   const unanswered = useMemo(
-    () => deals.filter((d) => d.brake_plus === null && d.sale_date >= launch),
+    () => deals.filter((d) => d.brake_plus === null && isEligible(d, launch)),
     [deals, launch]
   );
+
+  const unansweredClosed = unanswered.filter((d) => d.status === "closed");
+  const unansweredOpen = unanswered.filter((d) => d.status !== "closed");
 
   // Everyone active, plus anyone who left but still has cars in the period or this year.
   const rows = useMemo(
@@ -429,25 +433,41 @@ export default function BrakePlusClient({
         </p>
       )}
 
-      {unanswered.length > 0 && (
+      {unansweredClosed.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[color-mix(in_srgb,var(--da-amber)_35%,transparent)] bg-[color-mix(in_srgb,var(--da-amber)_12%,transparent)] px-4 py-3">
           <p className="text-sm text-[var(--da-text)]">
             <span className="font-semibold">
-              {unanswered.length} {unanswered.length === 1 ? "deal needs" : "deals need"} a Brake
-              Plus answer.
+              {unansweredClosed.length} closed {unansweredClosed.length === 1 ? "deal has" : "deals have"} no
+              Brake Plus answer.
             </span>{" "}
-            {unanswered.length === 1 ? "It" : "They"} can&apos;t be closed without one.
+            Reopen {unansweredClosed.length === 1 ? "it" : "each one"}, choose Yes or No, then close
+            it again. Until then it counts as not sold.
           </p>
           <button
             type="button"
             className="pc-pill is-soft"
             onClick={() =>
-              setDrill({ title: "Needs a Brake Plus answer", deals: unanswered, personId: null })
+              setDrill({ title: "Closed with no Brake Plus answer", deals: unansweredClosed, personId: null })
             }
           >
             Show deals
           </button>
         </div>
+      )}
+      {unansweredOpen.length > 0 && (
+        <p className="text-sm text-[var(--da-muted)]">
+          {unansweredOpen.length} open {unansweredOpen.length === 1 ? "deal needs" : "deals need"} a
+          Brake Plus Yes or No before closing.{" "}
+          <button
+            type="button"
+            className="font-semibold text-[var(--da-blue)] hover:underline"
+            onClick={() =>
+              setDrill({ title: "Open deals that need a Brake Plus answer", deals: unansweredOpen, personId: null })
+            }
+          >
+            Show deals
+          </button>
+        </p>
       )}
 
       <GoalBar total={board.total} />
@@ -530,8 +550,8 @@ export default function BrakePlusClient({
         </div>
         <p className="px-4 py-3 text-xs text-[var(--da-muted)]">
           Sold is Brake Plus, Closed is all cars closed. MTD and YTD run through today. Green is {GOAL}% or more, yellow is {CLOSE}% to {GOAL - 1}%, red is under {CLOSE}%. On split deals, Sold
-          follows the Brake Plus split and the percentage follows the deal split. Cars
-          sold before {fmtDate(launch, true)} count only if the customer bought Brake Plus.
+          follows the Brake Plus split and the percentage follows the deal split. Every
+          deal closed since {fmtDate(launch, true)} counts, whenever the car was sold.
         </p>
       </section>
 

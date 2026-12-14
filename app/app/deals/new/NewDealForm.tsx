@@ -1258,7 +1258,7 @@ export default function NewDealForm({
       {brakePlusStart && (
         <BrakePlusCard
           start={brakePlusStart}
-          saleDate={saleDate}
+          closedOn={null}
           answer={brakePlus}
           onAnswer={setBrakePlus}
           splits={splits}
