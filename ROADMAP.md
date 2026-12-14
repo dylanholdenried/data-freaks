@@ -357,7 +357,8 @@ there is a record.
   - [x] Brake Plus page: daily board, percent sold, commission, weekly history, custom dates, cars behind each number, Excel download for payroll.
   - [x] Tested: 35 new automated tests, 54 permission checks on the scratch database, and a trial run on the live database that saved nothing.
   - [x] Dylan confirmed 12/14: the $100 rate follows the **closed** date (a car sold 1/30 and closed 2/3 pays $50).
-  - [ ] Go live, in this order: (1) apply `brake_plus` (adds the fields, feature still off), rename the file to the recorded version, re-run the permission suite and advisor, update the fingerprint; (2) push the code and confirm the deploy; (3) apply `brake_plus_turn_on` for Linn and Centralia; (4) smoke-test.
+  - [x] Database update applied 12/14 (`20261214191414_brake_plus`, feature still off). 2,258 closed dates filled, fingerprint MATCH, no new advisor warnings.
+  - [ ] Go live, in this order: (1, done) apply `brake_plus` (adds the fields, feature still off), rename the file to the recorded version, re-run the permission suite and advisor, update the fingerprint; (2) push the code and confirm the deploy; (3) apply `brake_plus_turn_on` for Linn and Centralia; (4) smoke-test.
   - [ ] After go-live: answer Brake Plus on the Linn and Centralia deals booked 12/14 before it went live.
   - To turn it on for another store: set `stores.brake_plus_start` (by migration). Rates live in `lib/brake-plus/compute.ts`.
 
