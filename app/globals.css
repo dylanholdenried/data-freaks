@@ -2199,6 +2199,59 @@ main:has(.da-app) + footer {
   background: rgba(255, 176, 32, 0.05);
 }
 
+/* Brake Plus: goal bar, and a table where the totals stand apart from the days */
+.da-app {
+  --bp-yellow: #facc15;
+}
+
+.da-app.light {
+  --bp-yellow: #ca8a04;
+}
+
+.bp-bar {
+  position: relative;
+  height: 22px;
+  margin-top: 12px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bp-tone) 18%, transparent);
+}
+
+.bp-bar-fill {
+  height: 100%;
+  border-radius: 6px;
+  background: var(--bp-tone);
+  transition: width 0.3s ease;
+}
+
+.bp-bar-goal {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--da-text);
+  box-shadow: 0 0 0 2px var(--da-panel);
+}
+
+.da-demo-table.bp-table .bp-total {
+  background: color-mix(in srgb, var(--da-blue) 10%, transparent);
+}
+
+.da-demo-table.bp-table td.bp-total {
+  font-size: 14px;
+}
+
+.da-demo-table.bp-table .bp-start {
+  border-left: 2px solid color-mix(in srgb, var(--da-muted) 55%, transparent);
+}
+
+.da-demo-table.bp-table .bp-groups th {
+  text-align: center;
+  color: var(--da-text);
+  font-weight: 600;
+}
+
 .da-demo-rank-pill {
   display: inline-block;
   min-width: 34px;

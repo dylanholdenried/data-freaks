@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import {
@@ -8,12 +8,15 @@ import {
   buildBoard,
   closedIn,
   commissionRate,
+  GREEN_AT,
   payWeekRange,
   payWeeks,
   percentSold,
   percentTone,
   waitingToClose,
   weekDays,
+  wholePercent,
+  YELLOW_AT,
   type BrakePlusDeal,
   type Range,
   type Tally,
@@ -36,9 +39,11 @@ const MODES: [Mode, string][] = [
 const DAY_LABELS = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
 const TONE_COLOR = {
   green: "var(--da-green)",
-  yellow: "var(--da-amber)",
+  yellow: "var(--bp-yellow)",
   red: "var(--da-red)",
 } as const;
+const GOAL = Math.round(GREEN_AT * 100);
+const CLOSE = Math.round(YELLOW_AT * 100);
 const DATE_INPUT =
   "rounded-lg border border-[var(--da-line)] bg-[var(--da-panel)] px-3 py-1.5 text-sm text-[var(--da-text)]";
 
@@ -47,8 +52,46 @@ function Percent({ value }: { value: number | null }) {
   if (value === null || !tone) return <span className="text-[var(--da-muted)]">—</span>;
   return (
     <span className="font-semibold" style={{ color: TONE_COLOR[tone] }}>
-      {Math.round(value * 100)}%
+      {wholePercent(value)}%
     </span>
+  );
+}
+
+/** Store percent sold for the chosen period, against the goal. */
+function GoalBar({ total }: { total: Tally }) {
+  const value = percentSold(total);
+  const tone = percentTone(value);
+  const shown = value === null ? 0 : wholePercent(value);
+  const color = tone ? TONE_COLOR[tone] : "var(--da-muted)";
+  return (
+    <section className="da-demo-panel px-5 pb-4 pt-4" aria-label="Brake Plus percent sold">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div className="flex items-baseline gap-3">
+          <span className="text-4xl font-bold tabular-nums" style={{ color }}>
+            {value === null ? "—" : `${shown}%`}
+          </span>
+          <span className="text-sm text-[var(--da-text)]">
+            {value === null
+              ? "No cars closed in this period yet"
+              : `${total.carsWithBrakePlus} of ${total.cars} cars closed had Brake Plus`}
+          </span>
+        </div>
+        <span className="text-sm font-semibold text-[var(--da-text)]">Goal: {GOAL}%</span>
+      </div>
+      <div
+        className="bp-bar"
+        role="meter"
+        aria-label={`Percent sold, goal ${GOAL}%`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={shown}
+        aria-valuetext={value === null ? "No cars closed yet" : `${shown}%`}
+        style={{ "--bp-tone": color } as CSSProperties}
+      >
+        <div className="bp-bar-fill" style={{ width: `${shown}%` }} />
+        <div className="bp-bar-goal" style={{ left: `${GOAL}%` }} />
+      </div>
+    </section>
   );
 }
 
@@ -216,34 +259,29 @@ export default function BrakePlusClient({
             )}
           </td>
         ))}
-        <td className="r strong">
+        <td className="r strong bp-total bp-start">
           <Count
             value={t?.units ?? 0}
             label={`${who}: show cars with and without Brake Plus`}
             onClick={() => openDrill(`${who}: ${fmtRange(range)}`, range, id)}
           />
         </td>
-        <td className="r">
+        <td className="r bp-total">
           <Count
             value={t?.cars ?? 0}
             label={`${who}: show all cars closed`}
             onClick={() => openDrill(`${who}: ${fmtRange(range)}`, range, id)}
           />
         </td>
-        <td className="r">
+        <td className="r bp-total">
           <Percent value={percentSold(t)} />
         </td>
-        <td className="r strong">{fmtMoney(t?.pay ?? 0)}</td>
+        <td className="r strong bp-total">{fmtMoney(t?.pay ?? 0)}</td>
       </>
     );
   }
 
   const tiles = [
-    {
-      label: "Brake Plus %",
-      value: <Percent value={percentSold(board.total)} />,
-      sub: "Goal: 55%",
-    },
     {
       label: "Brake Plus sold",
       value: fmtUnits(board.total.units),
@@ -413,6 +451,8 @@ export default function BrakePlusClient({
         </div>
       )}
 
+      <GoalBar total={board.total} />
+
       <section className="da-demo-kpi-grid" aria-label="Store totals">
         {tiles.map((tile) => (
           <div key={tile.label} className="da-demo-kpi">
@@ -429,8 +469,25 @@ export default function BrakePlusClient({
           <span>Click a number to see the cars</span>
         </div>
         <div className="da-demo-table-scroll">
-          <table className="da-demo-table">
+          <table className="da-demo-table bp-table">
             <thead>
+              <tr className="bp-groups">
+                <td />
+                {days.length > 0 && (
+                  <th scope="colgroup" colSpan={days.length}>
+                    Brake Plus sold each day
+                  </th>
+                )}
+                <th scope="colgroup" colSpan={4} className="bp-total bp-start">
+                  {mode === "week" ? "Week totals" : "Period totals"}
+                </th>
+                <th scope="colgroup" className="bp-start">
+                  This month
+                </th>
+                <th scope="colgroup" className="bp-start">
+                  Not closed
+                </th>
+              </tr>
               <tr>
                 <th>Salesperson</th>
                 {days.map((day, i) => (
@@ -438,22 +495,22 @@ export default function BrakePlusClient({
                     {DAY_LABELS[i]} {Number(day.slice(5, 7))}/{Number(day.slice(8, 10))}
                   </th>
                 ))}
-                <th className="r">Brake Plus</th>
-                <th className="r">Cars closed</th>
-                <th className="r">%</th>
-                <th className="r">Commission</th>
-                <th className="r">MTD %</th>
-                <th className="r">Waiting</th>
+                <th className="r bp-total bp-start">Brake Plus</th>
+                <th className="r bp-total">Cars closed</th>
+                <th className="r bp-total">%</th>
+                <th className="r bp-total">Commission</th>
+                <th className="r bp-start">MTD %</th>
+                <th className="r bp-start">Waiting</th>
               </tr>
             </thead>
             <tbody>
               <tr className="is-hot">
                 <td className="strong">Store total</td>
                 {tallyCells(board.total, null)}
-                <td className="r">
+                <td className="r bp-start">
                   <Percent value={percentSold(month.total)} />
                 </td>
-                <td className="r">
+                <td className="r bp-start">
                   <Count
                     value={waitingYes.length}
                     label="Store: show cars booked but not closed"
@@ -472,10 +529,10 @@ export default function BrakePlusClient({
                     )}
                   </td>
                   {tallyCells(p.tally, p)}
-                  <td className="r">
+                  <td className="r bp-start">
                     <Percent value={percentSold(month.bySalesperson.get(p.id))} />
                   </td>
-                  <td className="r">
+                  <td className="r bp-start">
                     <Count
                       value={waitingUnits(p.id)}
                       label={`${p.name}: show cars booked but not closed`}
@@ -488,7 +545,7 @@ export default function BrakePlusClient({
           </table>
         </div>
         <p className="px-4 py-3 text-xs text-[var(--da-muted)]">
-          Green is 55% or more, yellow is 45% to 54%, red is under 45%. On split deals, the
+          Green is {GOAL}% or more, yellow is {CLOSE}% to {GOAL - 1}%, red is under {CLOSE}%. On split deals, the
           commission follows the Brake Plus split and the percentage follows the deal split. Cars
           sold before {fmtDate(launch, true)} count only if the customer bought Brake Plus.
         </p>

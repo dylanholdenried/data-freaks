@@ -361,6 +361,7 @@ there is a record.
   - [x] Live 12/14: database update, then the code, then `20261214192025_brake_plus_turn_on` for Linn and Centralia. Public smoke test passed.
   - [x] Dylan checked the live Brake Plus page 12/14: looks good.
   - [ ] Answer Brake Plus on the two Linn deals booked 12/14 before it went live (stock 320183 and 320360A).
+  - [x] Goal raised to 75% (Dylan, 12/14): goal bar at the top of the page, and every percentage is green at 75% or more, yellow 55 to 74%, red under 55%. The table sets the totals apart from the days.
   - To turn it on for another store: set `stores.brake_plus_start` (by migration). Rates live in `lib/brake-plus/compute.ts`.
 
 ## Product: Marketplace (dealer-to-dealer, DealerACQ clients only)

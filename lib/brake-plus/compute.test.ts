@@ -7,6 +7,7 @@ import {
   payWeekStart,
   percentSold,
   percentTone,
+  wholePercent,
   waitingToClose,
   type BrakePlusDeal,
 } from "./compute";
@@ -134,9 +135,15 @@ describe("board", () => {
   });
 });
 
-it("colors match the Brake Plus spreadsheet", () => {
-  expect([0.55, 0.5499, 0.45, 0.4499, null].map(percentTone)).toEqual([
-    "green", "yellow", "yellow", "red", null,
+it("is green at the 75% goal, yellow from 55%, red below", () => {
+  expect([1, 0.75, 0.7499, 0.55, 0.5499, 0, null].map(percentTone)).toEqual([
+    "green", "green", "yellow", "yellow", "red", "red", null,
+  ]);
+});
+
+it("the percent shown never disagrees with its color", () => {
+  expect([0.746, 0.7449, 0.75, 0.546, 0.55, 2 / 3, 0, 1].map(wholePercent)).toEqual([
+    74, 74, 75, 54, 55, 67, 0, 100,
   ]);
 });
 

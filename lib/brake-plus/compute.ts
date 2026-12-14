@@ -10,8 +10,8 @@
  * Dates are plain YYYY-MM-DD strings (Central calendar days), compared as text.
  */
 
-export const GREEN_AT = 0.55;
-export const YELLOW_AT = 0.45;
+export const GREEN_AT = 0.75; // the goal
+export const YELLOW_AT = 0.55;
 
 const NORMAL_RATE = 50;
 const PROMO_RATES: { from: string; to: string; rate: number }[] = [
@@ -185,4 +185,10 @@ export function percentTone(percent: number | null): Tone | null {
   if (percent === null) return null;
   if (percent >= GREEN_AT) return "green";
   return percent >= YELLOW_AT ? "yellow" : "red";
+}
+
+/** Whole percent to show. Never rounds up into the next color: 74.6% reads 74%, not a yellow 75%. */
+export function wholePercent(percent: number): number {
+  const rounded = Math.round(percent * 100);
+  return percentTone(rounded / 100) === percentTone(percent) ? rounded : rounded - 1;
 }
