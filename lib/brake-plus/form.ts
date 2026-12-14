@@ -11,7 +11,7 @@ export function answerToDb(value: BrakePlusAnswer): boolean | null {
   return value === "" ? null : value === "yes";
 }
 
-/** Required from the store's first Brake Plus sale date on. Older deals may answer, but need not. */
+/** Required to close a deal, from the store's first Brake Plus sale date on. Older deals may answer, but need not. */
 export function isBrakePlusRequired(start: string | null, saleDate: string): boolean {
   return start !== null && (!saleDate || saleDate >= start);
 }
@@ -22,6 +22,7 @@ function commissionIsSplit(answer: BrakePlusAnswer, splits: SplitInput[]): boole
   return answer === "yes" && splits.filter((s) => s.salesperson_id).length > 1;
 }
 
+/** Checks before CLOSING a deal. Saving only needs brakePlusSplitErrors. */
 export function brakePlusErrors(
   start: string | null,
   saleDate: string,
@@ -32,6 +33,11 @@ export function brakePlusErrors(
   if (answer === "") {
     return isBrakePlusRequired(start, saleDate) ? ["Brake Plus: choose Yes or No"] : [];
   }
+  return brakePlusSplitErrors(answer, splits);
+}
+
+/** The commission split must add up, whenever one was typed in. */
+export function brakePlusSplitErrors(answer: BrakePlusAnswer, splits: SplitInput[]): string[] {
   // Nothing typed = the commission follows the deal split, which has its own 100% check.
   if (!commissionIsSplit(answer, splits) || splits.every((s) => s.brakePlusShare === null)) return [];
   const shares = splits

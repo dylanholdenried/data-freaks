@@ -61,13 +61,21 @@ async function deal() {
 
 /** Pretend the deal was closed on an earlier day. */
 const backdate = (date: string) =>
-  db.exec(`update deals set closed_on = '${date}' where id = '${DEAL}'`);
+  db.exec(`update deals set closed_on = '${date}',
+    brake_plus_closed_on = case when brake_plus then '${date}'::date end where id = '${DEAL}'`);
 
 beforeEach(async () => {
   await db.exec("delete from deal_events; delete from deals;");
 });
 
 describe("closing a deal at a Brake Plus store", () => {
+  it("saving without an answer is allowed, at any step before closing", async () => {
+    await addDeal(ON, "2026-12-15");
+    await set("customer_last_name = 'Smith'");
+    await set("status = 'delivered'");
+    expect((await deal()).brake_plus).toBeNull();
+  });
+
   it("is blocked until Yes or No is chosen", async () => {
     await addDeal(ON, "2026-12-15");
     await expect(set("status = 'closed'")).rejects.toThrow(/Brake Plus/);
@@ -124,8 +132,8 @@ describe("closed date after a reopen", () => {
     expect(d.closed_on).toBe(d.today);
   });
 
-  it("starts over when the sale was lost and came back", async () => {
-    await set("status = 'closed', brake_plus = true");
+  it("starts over when a sale without Brake Plus was lost and came back", async () => {
+    await set("status = 'closed', brake_plus = false");
     await backdate("2026-12-16");
     await set("status = 'pending'");
     await set("status = 'dead'");
@@ -133,6 +141,31 @@ describe("closed date after a reopen", () => {
     await set("status = 'closed'");
     const d = await deal();
     expect(d.closed_on).toBe(d.today);
+  });
+
+  // Every way a paid car could come back around must return to its first pay week.
+  it.each([
+    ["reopened and closed", ["status = 'pending'"]],
+    ["reopened and closed twice", ["status = 'pending'", "status = 'closed'", "status = 'delivered'"]],
+    ["lost, then brought back", ["status = 'pending'", "status = 'dead'", "status = 'pending'"]],
+    ["unwound, then brought back", ["status = 'unwound'", "status = 'pending'"]],
+    ["switched to No and back to Yes", ["status = 'pending'", "brake_plus = false", "brake_plus = true"]],
+    ["closed as No, then back to Yes", ["status = 'pending'", "status = 'closed', brake_plus = false", "status = 'pending'"]],
+    ["sold again under a new date", ["status = 'pending'", "sale_date = '2027-02-01'"]],
+  ])("is never payable twice: %s", async (_name, steps) => {
+    await set("status = 'closed', brake_plus = true");
+    await backdate("2026-12-16");
+    for (const step of steps) await set(step);
+    await set("status = 'closed', brake_plus = true");
+    expect((await deal()).closed_on).toBe("2026-12-16");
+  });
+
+  it("the first payable date cannot be erased by a signed-in user", async () => {
+    await set("status = 'closed', brake_plus = true");
+    await backdate("2026-12-16");
+    await set("status = 'dead', brake_plus_closed_on = null");
+    await set("status = 'closed'");
+    expect((await deal()).closed_on).toBe("2026-12-16");
   });
 
   it("ignores a closed date sent by a signed-in user", async () => {

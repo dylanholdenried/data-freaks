@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 type Split = { salesperson_id: string; share: string; brakePlusShare: string | null };
 
 /**
- * Yes / No question with no default: nobody can skip it by accident. On a split deal, a Yes
+ * Yes / No question with no default: a deal can be saved without an
+ * answer, but not closed. On a split deal, a Yes
  * also asks how the commission is divided (starts out the same as the deal's split).
  */
 export default function BrakePlusCard({
@@ -55,7 +56,7 @@ export default function BrakePlusCard({
       )}
     >
       <CardHeader className="border-border">
-        <CardTitle className="text-lg">Brake Plus{required ? " *" : ""}</CardTitle>
+        <CardTitle className="text-lg">Brake Plus{required ? " (required to close)" : ""}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <fieldset className="space-y-2" disabled={locked}>
@@ -93,7 +94,8 @@ export default function BrakePlusCard({
           </div>
           {missing && (
             <p className="text-xs text-[var(--da-red)]">
-              Choose Yes or No. The deal can&apos;t be closed without an answer.
+              No answer yet. You can save the deal now, but it can&apos;t be closed until you
+              choose Yes or No.
             </p>
           )}
           {!required && answer === "" && (

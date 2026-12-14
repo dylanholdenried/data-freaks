@@ -399,7 +399,7 @@ export default function BrakePlusClient({
               {unanswered.length} {unanswered.length === 1 ? "deal needs" : "deals need"} a Brake
               Plus answer.
             </span>{" "}
-            Open {unanswered.length === 1 ? "it" : "each one"} and choose Yes or No.
+            {unanswered.length === 1 ? "It" : "They"} can&apos;t be closed without one.
           </p>
           <button
             type="button"

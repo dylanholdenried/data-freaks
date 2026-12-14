@@ -2,15 +2,20 @@
 --
 -- 1. deals.closed_on: the day a deal was closed (Central time). Every store gets it.
 --    Set by the database, never typed in. Reopening a deal and closing it again keeps the
---    first date, so a car cannot land on two Brake Plus pay sheets. It starts over when
---    the deal is marked lost or unwound, or when Brake Plus is added after the first close
---    (nobody has been paid for it yet).
+--    first date. It starts over when the deal is marked lost or unwound, or when Brake
+--    Plus is added after the first close (nobody has been paid for it yet).
 -- 2. deals.brake_plus: did the customer buy Brake Plus? Blank = nobody has answered.
+--    deals.brake_plus_closed_on: the day the commission first became payable. Once set it
+--    never changes or clears, and any later close with Brake Plus goes back to that date.
+--    That is what makes it impossible for one deal to land on two pay sheets, even if it
+--    was lost and came back, or the answer was switched to No and back to Yes.
 -- 3. deal_salespeople.brake_plus_percent: each person's share of the Brake Plus
 --    commission. Blank = same as their share of the deal.
 -- 4. stores.brake_plus_start: the first sale date the store sells Brake Plus.
 --    Blank = the store does not have the feature. From that date on, a deal cannot be
---    closed until the question is answered.
+--    closed until the question is answered. A later migration turns it on, once the app
+--    version with the question is live, so nobody is ever blocked by a question they
+--    cannot see.
 
 alter table public.stores add column brake_plus_start date;
 comment on column public.stores.brake_plus_start is
@@ -18,11 +23,14 @@ comment on column public.stores.brake_plus_start is
 
 alter table public.deals
   add column closed_on date,
-  add column brake_plus boolean;
+  add column brake_plus boolean,
+  add column brake_plus_closed_on date;
 comment on column public.deals.closed_on is
   'Central-time date the deal was first closed. Set by the deals_close_rules trigger. Null for deals imported as already closed before this column existed.';
 comment on column public.deals.brake_plus is
   'Customer bought Brake Plus: true / false. Null = not answered.';
+comment on column public.deals.brake_plus_closed_on is
+  'Date the Brake Plus commission first became payable. Set once by the deals_close_rules trigger and never changed, so a deal is never paid twice.';
 
 alter table public.deal_salespeople
   add column brake_plus_percent numeric,
@@ -66,16 +74,21 @@ begin
     -- unknown, so it stays blank unless the car belongs on a Brake Plus board.
     if not v_trusted then
       new.closed_on := null;
+      new.brake_plus_closed_on := null;
     end if;
     if new.status = 'closed' and new.closed_on is null
        and (new.sale_date >= v_start or new.brake_plus) then
       new.closed_on := v_today;
+    end if;
+    if new.status = 'closed' and new.brake_plus then
+      new.brake_plus_closed_on := coalesce(new.brake_plus_closed_on, new.closed_on);
     end if;
     return new;
   end if;
 
   if not v_trusted then
     new.closed_on := old.closed_on;
+    new.brake_plus_closed_on := old.brake_plus_closed_on;
   end if;
 
   if new.status in ('dead', 'unwound') then
@@ -95,6 +108,11 @@ begin
     if old.status is distinct from 'closed' and new.closed_on is null then
       new.closed_on := v_today;
     end if;
+    if new.brake_plus then
+      -- Already payable once: back to that pay week, never a new one.
+      new.closed_on := coalesce(new.brake_plus_closed_on, new.closed_on);
+      new.brake_plus_closed_on := new.closed_on;
+    end if;
   end if;
 
   return new;
@@ -107,7 +125,3 @@ grant execute on function public.deals_close_rules() to service_role;
 create trigger deals_close_rules
   before insert or update on public.deals
   for each row execute function public.deals_close_rules();
-
--- Turn it on for Jim Butler Centralia and Jim Butler Linn, starting December 14, 2026.
-update public.stores set brake_plus_start = '2026-12-14'
-where id in ('396ae8d2-7c86-4ba7-bda4-c314abef2acb', 'ca0af90a-1ca2-4bd9-b43f-a3ecfe01bd19');

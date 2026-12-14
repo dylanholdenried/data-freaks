@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import BrakePlusCard from "@/components/deals/BrakePlusCard";
 import {
   answerToDb,
-  brakePlusErrors,
+  brakePlusSplitErrors,
   brakePlusPercentToDb,
   type BrakePlusAnswer,
 } from "@/lib/brake-plus/form";
@@ -551,7 +551,8 @@ export default function NewDealForm({
     if (!vehicleMake.trim()) errs.push("Vehicle make is required");
     if (!vehicleModel.trim()) errs.push("Vehicle model is required");
     if (splits.every((s) => !s.salesperson_id)) errs.push("At least one salesperson is required");
-    errs.push(...brakePlusErrors(brakePlusStart, saleDate, brakePlus, splits));
+    // No answer yet is fine here: it's only required to close the deal.
+    if (brakePlusStart) errs.push(...brakePlusSplitErrors(brakePlus, splits));
     if (hasTrade) {
       trades.forEach((t, i) => {
         const label = trades.length > 1 ? ` (trade ${i + 1})` : "";

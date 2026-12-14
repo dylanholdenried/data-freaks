@@ -10,7 +10,12 @@ import {
   waitingToClose,
   type BrakePlusDeal,
 } from "./compute";
-import { brakePlusErrors, brakePlusPercentToDb, isBrakePlusRequired } from "./form";
+import {
+  brakePlusErrors,
+  brakePlusPercentToDb,
+  brakePlusSplitErrors,
+  isBrakePlusRequired,
+} from "./form";
 import { buildPayrollSheets } from "./payroll-export";
 
 const LAUNCH = "2026-12-14"; // a Monday
@@ -55,6 +60,13 @@ it("commission is $100 in December and January, $50 otherwise", () => {
   expect(commissionRate("2027-01-31")).toBe(100);
   expect(commissionRate("2027-02-01")).toBe(50);
   expect(commissionRate("2027-12-15")).toBe(50);
+});
+
+it("the rate goes by the closed date, not the sale date", () => {
+  const pay = (sale_date: string, closed_on: string) =>
+    buildBoard([deal({ sale_date, closed_on })], { from: LAUNCH, to: "2027-12-31" }, LAUNCH).total.pay;
+  expect(pay("2027-01-30", "2027-02-03")).toBe(50);
+  expect(pay("2027-01-30", "2027-01-31")).toBe(100);
 });
 
 describe("board", () => {
@@ -140,6 +152,7 @@ describe("deal form", () => {
     expect(isBrakePlusRequired(LAUNCH, "2026-12-13")).toBe(false);
     expect(isBrakePlusRequired(null, "2026-12-14")).toBe(false);
     expect(brakePlusErrors(LAUNCH, "2026-12-14", "", one)).toHaveLength(1);
+    expect(brakePlusSplitErrors("", one)).toEqual([]); // a new deal may be saved unanswered
     expect(brakePlusErrors(LAUNCH, "2026-12-14", "no", one)).toEqual([]);
     expect(brakePlusErrors(null, "2026-12-14", "", one)).toEqual([]);
   });

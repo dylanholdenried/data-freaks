@@ -350,13 +350,14 @@ there is a record.
 
 - [ ] 🚗 **Brake Plus tracking** (branch `feature/brake-plus`, built 12/14, **not live yet**).
   - **Dylan's rules (12/14):** pay weeks run Thursday to Wednesday, and the first is 12/14 to 12/16. A car is payable in the week its deal is closed. $50 a car; $100 for December 2026 and January 2027. All departments count equally. Each store sees only its own board, View Only included. The office tracks what has been paid outside the app.
-  - [x] Yes / No on New Deal and Update Deal, with no default. A deal can't be closed without an answer (checked in the app and in the database). Cars sold before 12/14 may answer but don't have to.
+  - [x] Yes / No on New Deal and Update Deal, with no default. A deal can be **saved** without an answer, but not **closed** (checked in the app and in the database). Cars sold before 12/14 may answer but don't have to.
   - [x] Brake Plus commission split, separate from the deal split.
-  - [x] Closed Date on every store's deals, stamped by the database. Reopening and re-closing keeps the first date, so a car isn't paid twice (123 deals have been re-closed). It starts over if the deal is lost, or if Brake Plus is added after the first close.
+  - [x] Closed Date on every store's deals, stamped by the database. Reopening and re-closing keeps the first date (123 deals have been re-closed). It starts over if the deal is lost, or if Brake Plus is added after the first close.
+  - [x] **Never paid twice:** `deals.brake_plus_closed_on` permanently records the day the commission first became payable. Any later close with Brake Plus goes back to that pay week, even if the deal was lost and came back or the answer was switched to No and back to Yes.
   - [x] Brake Plus page: daily board, percent sold, commission, weekly history, custom dates, cars behind each number, Excel download for payroll.
-  - [x] Tested: 25 new automated tests, 54 permission checks on the scratch database, and a trial run on the live database that saved nothing.
-  - [ ] Dylan confirms the $100 rate follows the **closed** date (a car sold 1/30 and closed 2/3 pays $50).
-  - [ ] Go live: apply the migration **before** pushing the code, rename the file to the recorded version, re-run the permission suite and advisor, update the fingerprint, push, smoke-test.
+  - [x] Tested: 35 new automated tests, 54 permission checks on the scratch database, and a trial run on the live database that saved nothing.
+  - [x] Dylan confirmed 12/14: the $100 rate follows the **closed** date (a car sold 1/30 and closed 2/3 pays $50).
+  - [ ] Go live, in this order: (1) apply `brake_plus` (adds the fields, feature still off), rename the file to the recorded version, re-run the permission suite and advisor, update the fingerprint; (2) push the code and confirm the deploy; (3) apply `brake_plus_turn_on` for Linn and Centralia; (4) smoke-test.
   - [ ] After go-live: answer Brake Plus on the Linn and Centralia deals booked 12/14 before it went live.
   - To turn it on for another store: set `stores.brake_plus_start` (by migration). Rates live in `lib/brake-plus/compute.ts`.
 
