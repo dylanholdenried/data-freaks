@@ -359,7 +359,7 @@ there is a record.
   - [x] Dylan confirmed 12/14: the $100 rate follows the **closed** date (a car sold 1/30 and closed 2/3 pays $50).
   - [x] Database update applied 12/14 (`20261214191414_brake_plus`, feature still off). 2,258 closed dates filled, fingerprint MATCH, no new advisor warnings.
   - [x] Live 12/14: database update, then the code, then `20261214192025_brake_plus_turn_on` for Linn and Centralia. Public smoke test passed.
-  - [ ] Dylan checks the live Brake Plus page and the Yes / No question while signed in.
+  - [x] Dylan checked the live Brake Plus page 12/14: looks good.
   - [ ] Answer Brake Plus on the two Linn deals booked 12/14 before it went live (stock 320183 and 320360A).
   - To turn it on for another store: set `stores.brake_plus_start` (by migration). Rates live in `lib/brake-plus/compute.ts`.
 
