@@ -35,6 +35,14 @@ import {
 } from "@/lib/buy-box/sale-books";
 import { resolveDealsReturnTo } from "@/lib/deals/registry-url";
 import { cn } from "@/lib/utils";
+import BrakePlusCard from "@/components/deals/BrakePlusCard";
+import {
+  answerFromDb,
+  answerToDb,
+  brakePlusErrors,
+  brakePlusPercentToDb,
+  type BrakePlusAnswer,
+} from "@/lib/brake-plus/form";
 import { filterAcquisitionSourcesForDepartment } from "@/lib/acquisition-sources";
 import DealAuditLog from "./DealAuditLog";
 import InventoryListPricePanel from "./InventoryListPricePanel";
@@ -70,6 +78,8 @@ type EditableTrade = {
 type Split = {
   salesperson_id: string;
   share: string; // UI display: "100" = 100%; stored in DB as whole number
+  /** Share of the Brake Plus commission; null = same as the deal split. */
+  brakePlusShare: string | null;
 };
 
 interface Props {
@@ -135,7 +145,16 @@ interface Props {
   vehicleModels: { id: string; name: string; make_id: string }[];
   departmentMakes: { department_id: string; make: string }[];
   salespeople: { id: string; name: string }[];
-  initialSplits: { salesperson_id: string; share_percent: number }[];
+  initialSplits: {
+    salesperson_id: string;
+    share_percent: number;
+    brake_plus_percent: number | null;
+  }[];
+  /** First Brake Plus sale date; null = this store doesn't sell it. */
+  brakePlusStart: string | null;
+  initialBrakePlus: boolean | null;
+  /** Set by the database when the deal is closed. */
+  closedOn: string | null;
   trades: TradeRow[];
 }
 
@@ -284,6 +303,9 @@ export default function UpdatePendingForm({
   departmentMakes,
   salespeople,
   initialSplits,
+  brakePlusStart,
+  initialBrakePlus,
+  closedOn,
   trades: initialTrades,
 }: Props) {
   const router = useRouter();
@@ -315,13 +337,15 @@ export default function UpdatePendingForm({
   // ── Salesperson splits ────────────────────────────────────────────────────────
   const [splits, setSplits] = useState<Split[]>(() => {
     if (initialSplits.length === 0) {
-      return [{ salesperson_id: "", share: "100" }];
+      return [{ salesperson_id: "", share: "100", brakePlusShare: null }];
     }
     return initialSplits.map((s) => ({
       salesperson_id: s.salesperson_id,
       share: String(s.share_percent ?? 100),
+      brakePlusShare: s.brake_plus_percent === null ? null : String(s.brake_plus_percent),
     }));
   });
+  const [brakePlus, setBrakePlus] = useState<BrakePlusAnswer>(() => answerFromDb(initialBrakePlus));
 
   // ── Trades (editable) ─────────────────────────────────────────────────────────
   const [persistedTradeIds, setPersistedTradeIds] = useState(() =>
@@ -586,16 +610,19 @@ export default function UpdatePendingForm({
 
   // ── Salesperson split helpers ─────────────────────────────────────────────────
   function addSplit() {
-    setSplits([{ ...splits[0], share: "50" }, { salesperson_id: "", share: "50" }]);
+    setSplits([
+      { ...splits[0], share: "50", brakePlusShare: null },
+      { salesperson_id: "", share: "50", brakePlusShare: null },
+    ]);
   }
 
   function removeSplit(idx: number) {
     const next = splits.filter((_, i) => i !== idx);
-    if (next.length === 1) next[0] = { ...next[0], share: "100" };
+    if (next.length === 1) next[0] = { ...next[0], share: "100", brakePlusShare: null };
     setSplits(next);
   }
 
-  function updateSplit(idx: number, field: keyof Split, value: string) {
+  function updateSplit(idx: number, field: "salesperson_id" | "share", value: string) {
     setSplits(splits.map((s, i) => (i === idx ? { ...s, [field]: value } : s)));
   }
 
@@ -616,6 +643,7 @@ export default function UpdatePendingForm({
         deal_id: dealId,
         salesperson_id: s.salesperson_id,
         share_percent: parseFloat(s.share) || 0,
+        brake_plus_percent: brakePlusPercentToDb(s, brakePlus, splits),
       }))
     );
     if (spError) throw new Error(`Salespeople update failed: ${spError.message}`);
@@ -807,6 +835,7 @@ export default function UpdatePendingForm({
           }),
       age: age.trim() ? parseInt(age, 10) : null,
       trade_status: tradeRows.length > 0 ? "has_trade" : "no_trade",
+      ...(brakePlusStart ? { brake_plus: answerToDb(brakePlus) } : {}),
     };
   }
 
@@ -935,6 +964,8 @@ export default function UpdatePendingForm({
         );
       }
     }
+
+    errs.push(...brakePlusErrors(brakePlusStart, saleDate, brakePlus, splits));
 
     // Trades
     tradeRows.forEach((t, i) => {
@@ -1464,8 +1495,8 @@ export default function UpdatePendingForm({
           <CardTitle className="text-lg">Deal Details</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Row 1: Sale Date | Customer Last Name | Stock # */}
-          <div className="grid gap-4 sm:grid-cols-3">
+          {/* Row 1: Sale Date | Closed Date (read-only) | Customer Last Name | Stock # */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
               <label className={LBL}>Sale Date</label>
               <Input
@@ -1475,6 +1506,20 @@ export default function UpdatePendingForm({
                 disabled={isLocked}
                 className={emptyCls(saleDate, isLocked)}
               />
+            </div>
+            <div className="space-y-1">
+              <label className={LBL}>Closed Date</label>
+              <p className="flex h-10 items-center text-sm text-muted-foreground">
+                {closedOn
+                  ? new Date(`${closedOn}T00:00:00`).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })
+                  : isLocked
+                    ? "—"
+                    : "Filled in when you close the deal"}
+              </p>
             </div>
             <div className="space-y-1">
               <label className={LBL}>Customer Last Name</label>
@@ -1654,6 +1699,21 @@ export default function UpdatePendingForm({
           )}
         </CardContent>
       </Card>
+
+      {brakePlusStart && (
+        <BrakePlusCard
+          start={brakePlusStart}
+          saleDate={saleDate}
+          answer={brakePlus}
+          onAnswer={setBrakePlus}
+          splits={splits}
+          onBrakePlusShare={(shares) =>
+            setSplits(splits.map((s, i) => ({ ...s, brakePlusShare: shares[i] })))
+          }
+          salespeople={salespeople}
+          locked={isLocked}
+        />
+      )}
 
       {/* ── VIN decode success banner ─────────────────────────────────────────── */}
       {decodeMsg && (

@@ -97,6 +97,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <AppSidebarNav
             plan={groupPlan}
             acquireEnabled={acquireEnabled}
+            brakePlusEnabled={entitlements.brake_plus_enabled}
             viewOnly={navViewOnly}
             isPlatformAdmin={isPlatformAdmin}
             showBilling={showBilling}
@@ -147,6 +148,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                   selectedGroupId={selectedGroupId}
                   plan={groupPlan}
                   acquireEnabled={acquireEnabled}
+                  brakePlusEnabled={entitlements.brake_plus_enabled}
                   viewOnly={navViewOnly}
                   showBilling={showBilling}
                 />

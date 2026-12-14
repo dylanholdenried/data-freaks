@@ -23,6 +23,7 @@ const SECTIONS: { title: string; links: NavItem[] }[] = [
       { href: "/app/deals", label: "Sales Registry" },
       { href: "/app/calendar", label: "Calendar" },
       { href: "/app/salesperson-leaderboard", label: "Salesperson Leaderboard" },
+      { href: "/app/brake-plus", label: "Brake Plus" },
       { href: "/app/deals/new", label: "New Deal" },
     ],
   },
@@ -67,6 +68,7 @@ export default function AppMobileMenu({
   selectedGroupId = null,
   plan = "log",
   acquireEnabled = false,
+  brakePlusEnabled = false,
   viewOnly = false,
   showBilling = false,
 }: {
@@ -75,6 +77,7 @@ export default function AppMobileMenu({
   selectedGroupId?: string | null;
   plan?: PlanTier | string | null;
   acquireEnabled?: boolean;
+  brakePlusEnabled?: boolean;
   viewOnly?: boolean;
   showBilling?: boolean;
 }) {
@@ -160,6 +163,9 @@ export default function AppMobileMenu({
                   visibleLinks = visibleLinks.filter(
                     (link) => !isAdminOnlyNavHref(link.href)
                   );
+                }
+                if (!brakePlusEnabled) {
+                  visibleLinks = visibleLinks.filter((link) => link.href !== "/app/brake-plus");
                 }
                 if (visibleLinks.length === 0) return null;
                 return (

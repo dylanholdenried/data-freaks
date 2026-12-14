@@ -57,6 +57,8 @@ type DealRow = {
   sale_books_manual: boolean;
   entered_by: string | null;
   created_at: string;
+  closed_on: string | null;
+  brake_plus: boolean | null;
 };
 
 type DealEventDbRow = {
@@ -68,7 +70,11 @@ type DealEventDbRow = {
   actor_profile_id: string | null;
 };
 
-type SpRow = { salesperson_id: string; share_percent: number };
+type SpRow = {
+  salesperson_id: string;
+  share_percent: number;
+  brake_plus_percent: number | null;
+};
 type SalespersonOption = { id: string; name: string };
 type VehicleMakeRow = { id: string; name: string };
 type VehicleModelRow = { id: string; name: string; make_id: string };
@@ -125,7 +131,7 @@ export default async function EditDealPage({
         "front_profit,back_profit,sale_price,list_price,list_price_na,age," +
         "list_price_source,list_price_at,sale_inv_disp,sale_pom," +
         "sale_mmr,sale_jd,sale_books_at,sale_books_source,sale_books_manual," +
-        "entered_by,created_at"
+        "entered_by,created_at,closed_on,brake_plus"
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -162,6 +168,7 @@ export default async function EditDealPage({
     deptMakesResult,
     eventsResult,
     firstSnapshotResult,
+    storeResult,
   ] = await Promise.all([
       supabase
         .from("acquisition_sources")
@@ -181,7 +188,7 @@ export default async function EditDealPage({
         .order("name"),
       supabase
         .from("deal_salespeople")
-        .select("salesperson_id,share_percent")
+        .select("salesperson_id,share_percent,brake_plus_percent")
         .eq("deal_id", deal.id),
       supabase
         .from("salespeople")
@@ -217,6 +224,11 @@ export default async function EditDealPage({
         .eq("store_id", deal.store_id)
         .order("snapshot_date", { ascending: true })
         .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("stores")
+        .select("brake_plus_start")
+        .eq("id", deal.store_id)
         .maybeSingle(),
     ]);
 
@@ -426,6 +438,11 @@ export default async function EditDealPage({
       departmentMakes={departmentMakes}
       salespeople={salespeople}
       initialSplits={dealSalespeople}
+      brakePlusStart={
+        (storeResult.data as { brake_plus_start: string | null } | null)?.brake_plus_start ?? null
+      }
+      initialBrakePlus={deal.brake_plus}
+      closedOn={deal.closed_on}
       trades={trades}
     />
   );

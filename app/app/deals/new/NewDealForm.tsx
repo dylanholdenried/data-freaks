@@ -21,6 +21,13 @@ import {
   type InventoryPrefill,
 } from "@/lib/deals/inventory-prefill";
 import { cn } from "@/lib/utils";
+import BrakePlusCard from "@/components/deals/BrakePlusCard";
+import {
+  answerToDb,
+  brakePlusErrors,
+  brakePlusPercentToDb,
+  type BrakePlusAnswer,
+} from "@/lib/brake-plus/form";
 import {
   adoptCatalogVehicle,
   type AdoptedVehicle,
@@ -39,6 +46,8 @@ interface Props {
   vehicleMakes: { id: string; name: string }[];
   vehicleModels: { id: string; name: string; make_id: string }[];
   departmentMakes: { department_id: string; make: string }[];
+  /** Store id → first Brake Plus sale date. Stores without Brake Plus are absent. */
+  brakePlusStarts: Record<string, string>;
 }
 
 type Trade = {
@@ -58,7 +67,11 @@ type Trade = {
 type Split = {
   salesperson_id: string;
   share: string; // UI display: "100" = 100%; stored in DB as whole number
+  /** Share of the Brake Plus commission; null = same as the deal split. */
+  brakePlusShare: string | null;
 };
+
+const soloSplit = (): Split => ({ salesperson_id: "", share: "100", brakePlusShare: null });
 
 const emptyTrade = (): Trade => ({
   vin: "",
@@ -96,6 +109,7 @@ export default function NewDealForm({
   vehicleMakes,
   vehicleModels,
   departmentMakes,
+  brakePlusStarts,
 }: Props) {
   // ── Form state ──────────────────────────────────────────────────────────────
   const [storeId, setStoreId] = useState("");
@@ -106,7 +120,8 @@ export default function NewDealForm({
   const [vehicleYear, setVehicleYear] = useState("");
   const [vehicleMake, setVehicleMake] = useState("");
   const [vehicleModel, setVehicleModel] = useState("");
-  const [splits, setSplits] = useState<Split[]>([{ salesperson_id: "", share: "100" }]);
+  const [splits, setSplits] = useState<Split[]>([soloSplit()]);
+  const [brakePlus, setBrakePlus] = useState<BrakePlusAnswer>("");
   const [hasTrade, setHasTrade] = useState(false);
   const [trades, setTrades] = useState<Trade[]>([emptyTrade()]);
   const [notes, setNotes] = useState("");
@@ -157,6 +172,7 @@ export default function NewDealForm({
   catalogsRef.current = { vehicleMakes, vehicleModels: catalogModels };
 
   // ── Derived: filter dropdown options to selected store ───────────────────────
+  const brakePlusStart = brakePlusStarts[storeId] ?? null;
   const storeDepts = departments.filter((d) => d.store_id === storeId);
   const storeSalespeople = salespeople.filter((sp) => sp.store_id === storeId);
   const makeDeptMismatch =
@@ -170,7 +186,8 @@ export default function NewDealForm({
   function handleStoreChange(id: string) {
     setStoreId(id);
     setDepartmentId("");
-    setSplits([{ salesperson_id: "", share: "100" }]);
+    setSplits([soloSplit()]);
+    setBrakePlus("");
   }
 
   function rememberModel(added: CatalogModel | null) {
@@ -234,16 +251,19 @@ export default function NewDealForm({
 
   // ── Salesperson split helpers ────────────────────────────────────────────────
   function addSplit() {
-    setSplits([{ ...splits[0], share: "50" }, { salesperson_id: "", share: "50" }]);
+    setSplits([
+      { ...splits[0], share: "50", brakePlusShare: null },
+      { ...soloSplit(), share: "50" },
+    ]);
   }
 
   function removeSplit(idx: number) {
     const next = splits.filter((_, i) => i !== idx);
-    if (next.length === 1) next[0] = { ...next[0], share: "100" };
+    if (next.length === 1) next[0] = { ...next[0], share: "100", brakePlusShare: null };
     setSplits(next);
   }
 
-  function updateSplit(idx: number, field: keyof Split, value: string) {
+  function updateSplit(idx: number, field: "salesperson_id" | "share", value: string) {
     setSplits(splits.map((s, i) => (i === idx ? { ...s, [field]: value } : s)));
   }
 
@@ -485,7 +505,8 @@ export default function NewDealForm({
     setVehicleYear("");
     setVehicleMake("");
     setVehicleModel("");
-    setSplits([{ salesperson_id: "", share: "100" }]);
+    setSplits([soloSplit()]);
+    setBrakePlus("");
     setHasTrade(false);
     setTrades([emptyTrade()]);
     setNotes("");
@@ -530,6 +551,7 @@ export default function NewDealForm({
     if (!vehicleMake.trim()) errs.push("Vehicle make is required");
     if (!vehicleModel.trim()) errs.push("Vehicle model is required");
     if (splits.every((s) => !s.salesperson_id)) errs.push("At least one salesperson is required");
+    errs.push(...brakePlusErrors(brakePlusStart, saleDate, brakePlus, splits));
     if (hasTrade) {
       trades.forEach((t, i) => {
         const label = trades.length > 1 ? ` (trade ${i + 1})` : "";
@@ -596,6 +618,7 @@ export default function NewDealForm({
           body_style: bodyStyle || null,
           drivetrain: drivetrain || null,
           status: "pending",
+          brake_plus: brakePlusStart ? answerToDb(brakePlus) : null,
           trade_status: hasTrade ? "has_trade" : "no_trade",
           entered_by: userId,
         })
@@ -638,6 +661,7 @@ export default function NewDealForm({
             deal_id: dealId,
             salesperson_id: s.salesperson_id,
             share_percent: parseFloat(s.share),
+            brake_plus_percent: brakePlusPercentToDb(s, brakePlus, splits),
           }))
         );
         if (spError) throw new Error(`Salesperson link failed: ${spError.message}`);
@@ -1229,6 +1253,20 @@ export default function NewDealForm({
           )}
         </CardContent>
       </Card>
+
+      {brakePlusStart && (
+        <BrakePlusCard
+          start={brakePlusStart}
+          saleDate={saleDate}
+          answer={brakePlus}
+          onAnswer={setBrakePlus}
+          splits={splits}
+          onBrakePlusShare={(shares) =>
+            setSplits(splits.map((s, i) => ({ ...s, brakePlusShare: shares[i] })))
+          }
+          salespeople={storeSalespeople}
+        />
+      )}
 
       {/* ── Trade-In ───────────────────────────────────────────────────────── */}
       <Card className="app-panel border-border shadow-none">

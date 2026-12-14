@@ -4,7 +4,7 @@ The master to-do list from the November 2026 deep dive. Check items off (`[x]`) 
 and add new items as they come up. Nothing here is deleted. Finished items stay checked so
 there is a record.
 
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-14
 
 **Legend:** 🔒 security · 🧰 operations · 📄 legal/trust · 🚗 product · 💵 business
 
@@ -345,6 +345,39 @@ there is a record.
   - [x] Checked in the local preview 12/2: pills, bands, hover text, Dylan Purchase click (24 prime / 26 subprime / 2 wholesale), Wholesale-only and Subprime-only views, last pill can't be switched off, All stores; no console or server errors.
   - [x] Dylan reviewed it locally; pushed to main 12/2. Deploy READY; live site pages and security headers checked.
   - [ ] Dylan glances at the live Inventory tab (Claude cannot sign in to the live site).
+
+## Product: Brake Plus (Jim Butler Linn and Centralia only)
+
+- [ ] 🚗 **Brake Plus tracking** (branch `feature/brake-plus`, built 12/14, **not live yet**).
+  - **Dylan's rules (12/14):** pay weeks run Thursday to Wednesday, and the first is 12/14 to 12/16. A car is payable in the week its deal is closed. $50 a car; $100 for December 2026 and January 2027. All departments count equally. Each store sees only its own board, View Only included. The office tracks what has been paid outside the app.
+  - [x] Yes / No on New Deal and Update Deal, with no default. A deal can't be closed without an answer (checked in the app and in the database). Cars sold before 12/14 may answer but don't have to.
+  - [x] Brake Plus commission split, separate from the deal split.
+  - [x] Closed Date on every store's deals, stamped by the database. Reopening and re-closing keeps the first date, so a car isn't paid twice (123 deals have been re-closed). It starts over if the deal is lost, or if Brake Plus is added after the first close.
+  - [x] Brake Plus page: daily board, percent sold, commission, weekly history, custom dates, cars behind each number, Excel download for payroll.
+  - [x] Tested: 25 new automated tests, 54 permission checks on the scratch database, and a trial run on the live database that saved nothing.
+  - [ ] Dylan confirms the $100 rate follows the **closed** date (a car sold 1/30 and closed 2/3 pays $50).
+  - [ ] Go live: apply the migration **before** pushing the code, rename the file to the recorded version, re-run the permission suite and advisor, update the fingerprint, push, smoke-test.
+  - [ ] After go-live: answer Brake Plus on the Linn and Centralia deals booked 12/14 before it went live.
+  - To turn it on for another store: set `stores.brake_plus_start` (by migration). Rates live in `lib/brake-plus/compute.ts`.
+
+## Product: Marketplace (dealer-to-dealer, DealerACQ clients only)
+
+- [ ] 🚗 **Marketplace tab** (Dylan's idea, 12/12). Dealers list their own cars for sale and every other DealerACQ client can see them. Listing is nearly automatic because the VIN, year/make/model, miles and price are already in the daily inventory upload. Selling points: move aged cars quickly, and reach other dealers' frontline inventory across the country.
+  - Dylan's starting idea on fees: $0 to sell, $100 to $250 to buy. Not decided.
+  - **Suggested order (Claude, 12/12; Dylan to decide):**
+    - [ ] **Step 0, ask first:** ask the 20 Group dealers and early clients whether they would list cars, what they'd pay, and what they use today (ACV, OPENLANE, Dealerslink).
+    - [ ] **Step 1, inside one group:** flag aged cars that sell better at a sister store and suggest the transfer. Useful with a single client and shares nothing outside the group.
+    - [ ] **Step 2, listing board across groups:** one-click "List this car", search, saved alerts, and a "contact the seller" button. The dealers handle payment, title and transport themselves. No fee while the network is small.
+    - [ ] **Step 3, matching:** tell a seller which dealers sell that car well, and tell a buyer when a car on their buy list is listed. Needs each dealer's consent to use their sales history this way.
+    - [ ] **Step 4, transactions and buy fees:** only once there is steady volume.
+  - **Must have before any cross-group sharing:**
+    - [ ] 🔒 Off by default. A dealer chooses each car (or sets a rule, such as "over 60 days") and who in the store may list.
+    - [ ] 🔒 Listings live in their own table holding only the shared fields. Never open `inv_units` to other groups: it also holds cost, MMR, markup and days on the lot. Add permission-suite checks for it.
+    - [ ] 🔒 Let a dealer hide listings from chosen groups (local competitors).
+    - [ ] 📄 Ask the attorney: whether listing cars, or charging a per-car buy fee, needs an auction, dealer or broker license in Missouri and other states; marketplace terms (condition disclosure, disputes, DealerACQ not a party to the sale); and dealer consent in the agreements.
+    - [ ] 📄 Confirm the vAuto license or partner contract allows showing its data and photos to other dealers.
+  - **Data gaps:** uploads give a photo count, not the photos, and there are no condition details. Until the vAuto connection exists, sellers need to add photos and a short condition form by phone.
+  - 314 Logistics could quote transport on these sales, as a separate company with its own agreement. Dealers stay free to use any carrier.
 
 ## Product: speed & code quality
 

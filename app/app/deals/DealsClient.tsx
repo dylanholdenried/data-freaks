@@ -29,6 +29,7 @@ type Deal = {
   finance_type: string | null;
   finance_manager_id: string | null;
   acquisition_source: string | null;
+  closed_on: string | null;
 };
 
 type Store = { id: string; name: string };
@@ -862,6 +863,9 @@ export default function DealsClient({
                     {/* Stacked summary — hidden at xl+, not a grid cell */}
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground xl:hidden">
                       <StatusBadge status={deal.status} />
+                      {deal.status === "closed" && deal.closed_on && (
+                        <span>Closed {formatDate(deal.closed_on)}</span>
+                      )}
                       {showStore && <span>{storeName}</span>}
                       <span>{deptName}</span>
                       {spNames.length > 0 && <span>{spNames.join(", ")}</span>}
@@ -900,6 +904,11 @@ export default function DealsClient({
                     {/* Status badge */}
                     <span className="hidden xl:block">
                       <StatusBadge status={deal.status} />
+                      {deal.status === "closed" && deal.closed_on && (
+                        <span className="mt-0.5 block whitespace-nowrap text-[11px] text-muted-foreground">
+                          {formatDate(deal.closed_on)}
+                        </span>
+                      )}
                     </span>
 
                     {/* Front */}

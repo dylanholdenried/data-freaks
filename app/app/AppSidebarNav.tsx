@@ -18,6 +18,7 @@ import {
   ShoppingBag,
   BarChart3,
   CreditCard,
+  Disc3,
   Tag,
   Scale,
   Truck,
@@ -63,6 +64,12 @@ const LOG_LINKS: NavItem[] = [
     label: "Salesperson Leaderboard",
     icon: Trophy,
     match: (p) => p.startsWith("/app/salesperson-leaderboard"),
+  },
+  {
+    href: "/app/brake-plus",
+    label: "Brake Plus",
+    icon: Disc3,
+    match: (p) => p.startsWith("/app/brake-plus"),
   },
 ];
 
@@ -187,12 +194,15 @@ function NavLinkRow({
 export default function AppSidebarNav({
   plan = "log",
   acquireEnabled = false,
+  brakePlusEnabled = false,
   viewOnly = false,
   isPlatformAdmin = false,
   showBilling = false,
 }: {
   plan?: PlanTier | string | null;
   acquireEnabled?: boolean;
+  /** Only stores that sell Brake Plus see its page. */
+  brakePlusEnabled?: boolean;
   viewOnly?: boolean;
   /** Unfinished pages (Performance, Pricing Discipline) — only platform admins see the nav link. */
   isPlatformAdmin?: boolean;
@@ -209,6 +219,9 @@ export default function AppSidebarNav({
             visibleLinks = visibleLinks.filter(
               (link) => !isAdminOnlyNavHref(link.href)
             );
+          }
+          if (!brakePlusEnabled) {
+            visibleLinks = visibleLinks.filter((link) => link.href !== "/app/brake-plus");
           }
           if (visibleLinks.length === 0) return null;
           return (

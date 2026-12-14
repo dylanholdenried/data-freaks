@@ -537,6 +537,52 @@ begin
   end;
   perform pg_temp.trusted();
 
+  -- W18 Brake Plus: a store admin answers and closes their own deals; View Only cannot;
+  --     closing needs an answer; nobody can type a closed date or turn the feature on
+  begin
+    update public.stores set brake_plus_start = current_date - 30 where id = s_a1;
+    perform pg_temp.become(u_va1);
+    update public.deals set brake_plus = true where id = deal_a1;
+    get diagnostics m = row_count;
+    if m = 0 then pass := pass + 1; r := r || E'\nPASS W18a View Only cannot answer Brake Plus';
+    else fail := fail + 1; r := r || E'\nFAIL W18a View Only answered Brake Plus'; end if;
+
+    perform pg_temp.become(u_sa1);
+    begin
+      update public.deals set status = 'closed' where id = deal_a1;
+      fail := fail + 1; r := r || E'\nFAIL W18b deal closed without a Brake Plus answer';
+    exception when others then
+      if sqlerrm like '%Brake Plus%' then
+        pass := pass + 1; r := r || E'\nPASS W18b a deal cannot close without a Brake Plus answer';
+      else fail := fail + 1; r := r || E'\nFAIL W18b wrong error: ' || sqlerrm; end if;
+    end;
+
+    update public.deals set brake_plus = true, closed_on = '2020-01-01' where id = deal_a1;
+    update public.deals set status = 'closed' where id = deal_a1;
+    if exists (select 1 from public.deals where id = deal_a1 and status = 'closed'
+               and closed_on = (now() at time zone 'America/Chicago')::date) then
+      pass := pass + 1; r := r || E'\nPASS W18c closed date is today, whatever the user sends';
+    else fail := fail + 1; r := r || E'\nFAIL W18c closed date is wrong'; end if;
+
+    begin
+      update public.stores set brake_plus_start = null where id = s_a1;
+      get diagnostics m = row_count;
+      if m = 0 then pass := pass + 1; r := r || E'\nPASS W18d stores cannot switch Brake Plus on or off';
+      else fail := fail + 1; r := r || E'\nFAIL W18d store admin changed the Brake Plus switch'; end if;
+    exception when others then
+      pass := pass + 1; r := r || E'\nPASS W18d stores cannot switch Brake Plus on or off';
+    end;
+
+    update public.deals set brake_plus = true where id = deal_b1;
+    get diagnostics m = row_count;
+    if m = 0 then pass := pass + 1; r := r || E'\nPASS W18e store admin cannot answer for another tenant';
+    else fail := fail + 1; r := r || E'\nFAIL W18e store admin changed another tenant''s deal'; end if;
+    raise exception 'rollback_ok';
+  exception when others then
+    if sqlerrm <> 'rollback_ok' then fail := fail + 1; r := r || E'\nFAIL W18 error: ' || sqlerrm; end if;
+  end;
+  perform pg_temp.trusted();
+
   -- ── PROFILES / ROLES ────────────────────────────────────────────────────────
   -- P01 nobody can create a profile through the API
   begin

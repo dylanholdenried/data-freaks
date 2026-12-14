@@ -15,6 +15,8 @@ export type EffectiveEntitlements = {
   plan: PlanTier;
   acquire_enabled: boolean;
   groupName: string | null;
+  /** At least one accessible store sells Brake Plus. */
+  brake_plus_enabled: boolean;
 };
 
 export async function getEffectiveEntitlements(
@@ -22,7 +24,7 @@ export async function getEffectiveEntitlements(
   profile: StoreAccessProfile | null | undefined
 ): Promise<EffectiveEntitlements> {
   if (!profile) {
-    return { plan: "log", acquire_enabled: false, groupName: null };
+    return { plan: "log", acquire_enabled: false, groupName: null, brake_plus_enabled: false };
   }
 
   const dealerGroupId = await getEffectiveDealerGroupId(profile);
@@ -34,13 +36,14 @@ export async function getEffectiveEntitlements(
       plan: "log",
       acquire_enabled: false,
       groupName: groupInfo?.name ?? null,
+      brake_plus_enabled: false,
     };
   }
 
   const service = createSupabaseServiceClient();
   const { data, error } = await service
     .from("stores")
-    .select("plan, acquire_enabled, is_active")
+    .select("plan, acquire_enabled, is_active, brake_plus_start")
     .in(
       "id",
       accessible.map((s) => s.id)
@@ -52,6 +55,7 @@ export async function getEffectiveEntitlements(
       plan: "log",
       acquire_enabled: false,
       groupName: groupInfo?.name ?? null,
+      brake_plus_enabled: false,
     };
   }
 
@@ -65,5 +69,6 @@ export async function getEffectiveEntitlements(
     plan,
     acquire_enabled,
     groupName: groupInfo?.name ?? null,
+    brake_plus_enabled: active.some((s) => s.brake_plus_start !== null),
   };
 }

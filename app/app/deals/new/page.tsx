@@ -3,6 +3,7 @@ import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { getAccessibleStores } from "@/lib/store-access";
 import { isAppViewOnly } from "@/lib/view-only";
+import { getBrakePlusStores } from "@/lib/brake-plus/stores";
 import { redirect } from "next/navigation";
 import NewDealForm from "./NewDealForm";
 import SelectAutoGroupEmptyState from "../../SelectAutoGroupEmptyState";
@@ -41,7 +42,7 @@ export default async function NewDealPage() {
   let departments: ItemRow[] = [];
   let salespeople: ItemRow[] = [];
 
-  const [deptResult, spResult, vMakesResult, vModelsResult, deptMakesResult] = await Promise.all([
+  const [deptResult, spResult, vMakesResult, vModelsResult, deptMakesResult, brakePlusStores] = await Promise.all([
     storeIds.length > 0
       ? supabase
           .from("departments")
@@ -56,6 +57,7 @@ export default async function NewDealPage() {
     supabase.from("vehicle_makes").select("id,name").eq("active", true).order("name"),
     supabase.from("vehicle_models").select("id,name,make_id").eq("active", true).order("name"),
     supabase.from("department_makes").select("department_id,make"),
+    getBrakePlusStores(supabase, profile),
   ]);
 
   departments = (deptResult.data ?? []) as unknown as ItemRow[];
@@ -73,6 +75,7 @@ export default async function NewDealPage() {
       vehicleMakes={vehicleMakes}
       vehicleModels={vehicleModels}
       departmentMakes={departmentMakes}
+      brakePlusStarts={Object.fromEntries(brakePlusStores.map((s) => [s.id, s.start]))}
     />
   );
 }

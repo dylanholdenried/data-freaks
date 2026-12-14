@@ -26,6 +26,7 @@ type Deal = {
   finance_type: string | null;
   finance_manager_id: string | null;
   acquisition_source: string | null;
+  closed_on: string | null;
 };
 
 type Store = { id: string; name: string };
@@ -172,7 +173,7 @@ export default async function DealsPage({
             "vehicle_year,vehicle_make,vehicle_model," +
             "store_id,department_id," +
             "front_profit,back_profit,finance_type,finance_manager_id," +
-            "acquisition_source,deal_salespeople(salesperson_id)"
+            "acquisition_source,closed_on,deal_salespeople(salesperson_id)"
         )
         .in("store_id", storeIds)
         .order("sale_date", { ascending: false })
