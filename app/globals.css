@@ -2238,8 +2238,15 @@ main:has(.da-app) + footer {
   background: color-mix(in srgb, var(--da-blue) 10%, transparent);
 }
 
-.da-demo-table.bp-table td.bp-total {
-  font-size: 14px;
+.da-demo-table.bp-table th,
+.da-demo-table.bp-table td {
+  padding-left: 9px;
+  padding-right: 9px;
+}
+
+.da-demo-table.bp-table th:first-child,
+.da-demo-table.bp-table td:first-child {
+  padding-left: 14px;
 }
 
 .da-demo-table.bp-table .bp-start {

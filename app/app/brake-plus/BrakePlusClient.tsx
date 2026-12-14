@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import {
-  brakePlusShare,
   buildBoard,
   closedIn,
   commissionRate,
@@ -17,10 +16,12 @@ import {
   weekDays,
   wholePercent,
   YELLOW_AT,
+  type Board,
   type BrakePlusDeal,
   type Range,
   type Tally,
 } from "@/lib/brake-plus/compute";
+import Percent, { TONE_COLOR } from "@/components/deals/BrakePlusPercent";
 import { fmtDate, fmtMoney, fmtRange, fmtUnits } from "@/lib/brake-plus/format";
 import { buildPayrollSheets } from "@/lib/brake-plus/payroll-export";
 import type { BrakePlusStore } from "@/lib/brake-plus/stores";
@@ -37,25 +38,10 @@ const MODES: [Mode, string][] = [
   ["custom", "Custom dates"],
 ];
 const DAY_LABELS = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-const TONE_COLOR = {
-  green: "var(--da-green)",
-  yellow: "var(--bp-yellow)",
-  red: "var(--da-red)",
-} as const;
 const GOAL = Math.round(GREEN_AT * 100);
 const CLOSE = Math.round(YELLOW_AT * 100);
 const DATE_INPUT =
   "rounded-lg border border-[var(--da-line)] bg-[var(--da-panel)] px-3 py-1.5 text-sm text-[var(--da-text)]";
-
-function Percent({ value }: { value: number | null }) {
-  const tone = percentTone(value);
-  if (value === null || !tone) return <span className="text-[var(--da-muted)]">—</span>;
-  return (
-    <span className="font-semibold" style={{ color: TONE_COLOR[tone] }}>
-      {wholePercent(value)}%
-    </span>
-  );
-}
 
 /** Store percent sold for the chosen period, against the goal. */
 function GoalBar({ total }: { total: Tally }) {
@@ -162,11 +148,11 @@ export default function BrakePlusClient({
     [deals, launch]
   );
 
-  // Everyone active, plus anyone who left but still has cars in the period.
+  // Everyone active, plus anyone who left but still has cars in the period or this year.
   const rows = useMemo(
     () =>
       salespeople
-        .filter((p) => p.active || board.bySalesperson.has(p.id) || month.bySalesperson.has(p.id))
+        .filter((p) => p.active || [board, year].some((b) => b.bySalesperson.has(p.id)))
         .map((p) => ({ ...p, tally: board.bySalesperson.get(p.id) }))
         .sort(
           (a, b) =>
@@ -174,8 +160,25 @@ export default function BrakePlusClient({
             (b.tally?.cars ?? 0) - (a.tally?.cars ?? 0) ||
             a.name.localeCompare(b.name)
         ),
-    [salespeople, board, month]
+    [salespeople, board, year]
   );
+
+  // The running columns. The first follows the pay week (or the custom dates) being viewed.
+  const firstRange = useMemo(
+    () => (mode === "week" || mode === "custom" ? range : payWeekRange(weeks[0], launch)),
+    [mode, range, weeks, launch]
+  );
+  const first = useMemo(() => buildBoard(deals, firstRange, launch), [deals, firstRange, launch]);
+  const isPastWeek = mode === "week" && weekStart !== weeks[0];
+  const columns = [
+    {
+      title: mode === "custom" ? "Selected dates" : isPastWeek ? "Full week" : "WTD",
+      range: firstRange,
+      board: first,
+    },
+    { title: "MTD", range: monthRange, board: month },
+    { title: "YTD", range: yearRange, board: year },
+  ];
 
   const history = useMemo(
     () =>
@@ -195,21 +198,8 @@ export default function BrakePlusClient({
     setDrill({ title, deals: list, personId });
   }
 
-  function openWaiting(person: Person | null) {
-    setDrill({
-      title: `${person?.name ?? store.name}: booked, not closed yet`,
-      deals: person
-        ? waiting.filter((d) => d.splits.some((s) => s.salesperson_id === person.id))
-        : waiting,
-      personId: person?.id ?? null,
-    });
-  }
-
-  function waitingUnits(personId: string): number {
-    return waitingYes.reduce((sum, d) => {
-      const split = d.splits.find((s) => s.salesperson_id === personId);
-      return split ? sum + brakePlusShare(split) : sum;
-    }, 0);
+  function openWaiting() {
+    setDrill({ title: `${store.name}: booked, not closed yet`, deals: waiting, personId: null });
   }
 
   async function download() {
@@ -239,9 +229,10 @@ export default function BrakePlusClient({
   const rateChanges =
     commissionRate(range.from < launch ? launch : range.from) !== rate;
 
-  function tallyCells(t: Tally | undefined, person: Person | null) {
+  function tallyCells(person: Person | null) {
     const who = person?.name ?? store.name;
     const id = person?.id ?? null;
+    const tallyOf = (b: Board) => (person ? b.bySalesperson.get(person.id) : b.total);
     return (
       <>
         {days.map((day) => (
@@ -250,7 +241,7 @@ export default function BrakePlusClient({
               <span className="text-[var(--da-muted)]">·</span>
             ) : (
               <Count
-                value={t?.unitsByDay[day] ?? 0}
+                value={tallyOf(first)?.unitsByDay[day] ?? 0}
                 label={`${who}, ${fmtDate(day)}: show cars`}
                 onClick={() =>
                   openDrill(`${who}: ${fmtDate(day)}`, { from: day, to: day }, id, true)
@@ -259,24 +250,32 @@ export default function BrakePlusClient({
             )}
           </td>
         ))}
-        <td className="r strong bp-total bp-start">
-          <Count
-            value={t?.units ?? 0}
-            label={`${who}: show cars with and without Brake Plus`}
-            onClick={() => openDrill(`${who}: ${fmtRange(range)}`, range, id)}
-          />
-        </td>
-        <td className="r bp-total">
-          <Count
-            value={t?.cars ?? 0}
-            label={`${who}: show all cars closed`}
-            onClick={() => openDrill(`${who}: ${fmtRange(range)}`, range, id)}
-          />
-        </td>
-        <td className="r bp-total">
-          <Percent value={percentSold(t)} />
-        </td>
-        <td className="r strong bp-total">{fmtMoney(t?.pay ?? 0)}</td>
+        {columns.map((col, i) => {
+          const t = tallyOf(col.board);
+          const tint = i % 2 === 0 && "bp-total";
+          const title = `${who}: ${col.title}, ${fmtRange(col.range)}`;
+          return (
+            <Fragment key={col.title}>
+              <td className={cn("r strong bp-start", tint)}>
+                <Count
+                  value={t?.units ?? 0}
+                  label={`${title}. Show cars with and without Brake Plus`}
+                  onClick={() => openDrill(title, col.range, id)}
+                />
+              </td>
+              <td className={cn("r", tint)}>
+                <Count
+                  value={t?.cars ?? 0}
+                  label={`${title}. Show all cars closed`}
+                  onClick={() => openDrill(title, col.range, id)}
+                />
+              </td>
+              <td className={cn("r", tint)}>
+                <Percent value={percentSold(t)} />
+              </td>
+            </Fragment>
+          );
+        })}
       </>
     );
   }
@@ -298,7 +297,7 @@ export default function BrakePlusClient({
         <Count
           value={waitingYes.length}
           label="Show cars booked but not closed"
-          onClick={() => openWaiting(null)}
+          onClick={openWaiting}
         />
       ),
       sub: "Booked, not payable yet",
@@ -478,15 +477,16 @@ export default function BrakePlusClient({
                     Brake Plus sold each day
                   </th>
                 )}
-                <th scope="colgroup" colSpan={4} className="bp-total bp-start">
-                  {mode === "week" ? "Week totals" : "Period totals"}
-                </th>
-                <th scope="colgroup" className="bp-start">
-                  This month
-                </th>
-                <th scope="colgroup" className="bp-start">
-                  Not closed
-                </th>
+                {columns.map((col, i) => (
+                  <th
+                    key={col.title}
+                    scope="colgroup"
+                    colSpan={3}
+                    className={cn("bp-start", i % 2 === 0 && "bp-total")}
+                  >
+                    {col.title}
+                  </th>
+                ))}
               </tr>
               <tr>
                 <th>Salesperson</th>
@@ -495,28 +495,22 @@ export default function BrakePlusClient({
                     {DAY_LABELS[i]} {Number(day.slice(5, 7))}/{Number(day.slice(8, 10))}
                   </th>
                 ))}
-                <th className="r bp-total bp-start">Brake Plus</th>
-                <th className="r bp-total">Cars closed</th>
-                <th className="r bp-total">%</th>
-                <th className="r bp-total">Commission</th>
-                <th className="r bp-start">MTD %</th>
-                <th className="r bp-start">Waiting</th>
+                {columns.map((col, i) => {
+                  const tint = i % 2 === 0 && "bp-total";
+                  return (
+                    <Fragment key={col.title}>
+                      <th className={cn("r bp-start", tint)}>Sold</th>
+                      <th className={cn("r", tint)}>Closed</th>
+                      <th className={cn("r", tint)}>%</th>
+                    </Fragment>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
               <tr className="is-hot">
                 <td className="strong">Store total</td>
-                {tallyCells(board.total, null)}
-                <td className="r bp-start">
-                  <Percent value={percentSold(month.total)} />
-                </td>
-                <td className="r bp-start">
-                  <Count
-                    value={waitingYes.length}
-                    label="Store: show cars booked but not closed"
-                    onClick={() => openWaiting(null)}
-                  />
-                </td>
+                {tallyCells(null)}
               </tr>
               {rows.map((p) => (
                 <tr key={p.id}>
@@ -528,25 +522,15 @@ export default function BrakePlusClient({
                       </span>
                     )}
                   </td>
-                  {tallyCells(p.tally, p)}
-                  <td className="r bp-start">
-                    <Percent value={percentSold(month.bySalesperson.get(p.id))} />
-                  </td>
-                  <td className="r bp-start">
-                    <Count
-                      value={waitingUnits(p.id)}
-                      label={`${p.name}: show cars booked but not closed`}
-                      onClick={() => openWaiting(p)}
-                    />
-                  </td>
+                  {tallyCells(p)}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="px-4 py-3 text-xs text-[var(--da-muted)]">
-          Green is {GOAL}% or more, yellow is {CLOSE}% to {GOAL - 1}%, red is under {CLOSE}%. On split deals, the
-          commission follows the Brake Plus split and the percentage follows the deal split. Cars
+          Sold is Brake Plus, Closed is all cars closed. MTD and YTD run through today. Green is {GOAL}% or more, yellow is {CLOSE}% to {GOAL - 1}%, red is under {CLOSE}%. On split deals, Sold
+          follows the Brake Plus split and the percentage follows the deal split. Cars
           sold before {fmtDate(launch, true)} count only if the customer bought Brake Plus.
         </p>
       </section>
@@ -564,7 +548,6 @@ export default function BrakePlusClient({
                 <th className="r">Cars closed</th>
                 <th className="r">Brake Plus</th>
                 <th className="r">%</th>
-                <th className="r">Commission</th>
               </tr>
             </thead>
             <tbody>
@@ -591,7 +574,6 @@ export default function BrakePlusClient({
                   <td className="r">
                     <Percent value={percentSold(h.total)} />
                   </td>
-                  <td className="r strong">{fmtMoney(h.total.pay)}</td>
                 </tr>
               ))}
             </tbody>

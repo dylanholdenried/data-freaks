@@ -362,6 +362,8 @@ there is a record.
   - [x] Dylan checked the live Brake Plus page 12/14: looks good.
   - [ ] Answer Brake Plus on the two Linn deals booked 12/14 before it went live (stock 320183 and 320360A).
   - [x] Goal raised to 75% (Dylan, 12/14): goal bar at the top of the page, and every percentage is green at 75% or more, yellow 55 to 74%, red under 55%. The table sets the totals apart from the days.
+  - [x] Salesperson table shows WTD, MTD and YTD (sold, closed, %); commission and waiting columns removed (Dylan, 12/14). Commission stays in the store boxes, the click-through and the payroll download.
+  - [x] Sales leaderboard: Brake Plus MTD and Brake Plus % columns, shown only when a Brake Plus store is in view. Counts deals closed in the month, same as the Brake Plus page.
   - To turn it on for another store: set `stores.brake_plus_start` (by migration). Rates live in `lib/brake-plus/compute.ts`.
 
 ## Product: Marketplace (dealer-to-dealer, DealerACQ clients only)

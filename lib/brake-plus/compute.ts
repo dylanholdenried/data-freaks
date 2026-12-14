@@ -38,6 +38,12 @@ export type BrakePlusDeal = {
   splits: BrakePlusSplit[];
 };
 
+/** The parts of a deal the math needs. */
+export type CountedDeal = Pick<
+  BrakePlusDeal,
+  "status" | "sale_date" | "closed_on" | "brake_plus" | "splits"
+>;
+
 export type Range = { from: string; to: string };
 
 // ── Dates ─────────────────────────────────────────────────────────────────────
@@ -99,11 +105,11 @@ export function brakePlusShare(split: BrakePlusSplit): number {
  * Cars sold before the store started Brake Plus were never offered it, so they don't
  * drag the percentage down. One still counts if the customer bought it anyway.
  */
-export function isEligible(deal: BrakePlusDeal, launch: string): boolean {
+export function isEligible(deal: CountedDeal, launch: string): boolean {
   return deal.sale_date >= launch || deal.brake_plus === true;
 }
 
-export function closedIn(deals: BrakePlusDeal[], range: Range, launch: string): BrakePlusDeal[] {
+export function closedIn<T extends CountedDeal>(deals: T[], range: Range, launch: string): T[] {
   return deals.filter(
     (d) =>
       d.status === "closed" &&
@@ -144,7 +150,7 @@ const emptyTally = (): Tally => ({
   unitsByDay: {},
 });
 
-export function buildBoard(deals: BrakePlusDeal[], range: Range, launch: string): Board {
+export function buildBoard(deals: CountedDeal[], range: Range, launch: string): Board {
   const total = emptyTally();
   const bySalesperson = new Map<string, Tally>();
 

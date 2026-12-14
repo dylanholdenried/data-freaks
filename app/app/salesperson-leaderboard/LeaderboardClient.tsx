@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import BrakePlusPercent from "@/components/deals/BrakePlusPercent";
+import { percentSold } from "@/lib/brake-plus/compute";
+import { fmtUnits as fmtBrakePlusUnits } from "@/lib/brake-plus/format";
+import type { BrakePlusScores } from "@/lib/brake-plus/leaderboard";
 import { isPreOwnedDepartment } from "@/lib/buy-box/sale-books";
 import {
   MONTH_NAMES,
@@ -37,6 +41,8 @@ type Props = {
   salespeople: Salesperson[];
   dealSalespeople: DealSalesperson[];
   calendarDays: CalendarDay[];
+  /** Null = no Brake Plus stores, so no Brake Plus columns. */
+  brakePlus: BrakePlusScores | null;
   year: number;
   month: number;
   isCurrentMonth: boolean;
@@ -79,7 +85,9 @@ type SortKey =
   | "preowned"
   | "mtd"
   | "pace"
-  | "ytd";
+  | "ytd"
+  | "bpUnits"
+  | "bpPercent";
 
 const SORT_LABEL: Record<SortKey, string> = {
   rank: "rank",
@@ -91,6 +99,8 @@ const SORT_LABEL: Record<SortKey, string> = {
   mtd: "MTD total",
   pace: "pace",
   ytd: "YTD units",
+  bpUnits: "Brake Plus MTD",
+  bpPercent: "Brake Plus %",
 };
 
 function defaultSortDir(key: SortKey): "asc" | "desc" {
@@ -133,6 +143,7 @@ export default function LeaderboardClient({
   salespeople,
   dealSalespeople,
   calendarDays,
+  brakePlus,
   year,
   month,
   isCurrentMonth,
@@ -182,7 +193,7 @@ export default function LeaderboardClient({
     return years.sort((a, b) => b - a);
   }, [currentYear, year]);
 
-  const { monthLabel, leaderboard, showStoreCol } = useMemo(() => {
+  const { monthLabel, leaderboard, showStoreCol, showBrakePlus } = useMemo(() => {
     const selectedStoreIds =
       selectedStore === "all" ? stores.map((s) => s.id) : [selectedStore];
     const showStoreCol = selectedStore === "all" && stores.length > 1;
@@ -250,6 +261,21 @@ export default function LeaderboardClient({
       spAcc.set(ds.salesperson_id, acc);
     }
 
+    const showBrakePlus = brakePlus?.storeIds.some((id) => selectedStoreIds.includes(id)) ?? false;
+    const bpBySp = new Map<string, { units: number; cars: number; carsWithBrakePlus: number }>();
+    for (const s of brakePlus?.scores ?? []) {
+      if (!selectedStoreIds.includes(s.store_id)) continue;
+      const t = bpBySp.get(s.salesperson_id) ?? { units: 0, cars: 0, carsWithBrakePlus: 0 };
+      t.units += s.units;
+      t.cars += s.cars;
+      t.carsWithBrakePlus += s.carsWithBrakePlus;
+      bpBySp.set(s.salesperson_id, t);
+      // Sold last month, closed this month: still belongs on this month's board.
+      if (s.units > 0 && !spAcc.has(s.salesperson_id)) {
+        spAcc.set(s.salesperson_id, { chevy: 0, cdjr: 0, preowned: 0, mtdUnits: 0, ytdUnits: 0 });
+      }
+    }
+
     const spById = new Map(salespeople.map((sp) => [sp.id, sp]));
     const leaderboard = Array.from(spAcc.entries())
       .map(([spId, acc]) => {
@@ -266,6 +292,8 @@ export default function LeaderboardClient({
               isFutureMonth
             ).monthEndProjection
           : null;
+        const bp = bpBySp.get(spId);
+        const sellsBrakePlus = bp !== undefined || !!brakePlus?.storeIds.includes(storeId);
         return {
           id: spId,
           name: sp?.name ?? "Unknown",
@@ -276,9 +304,12 @@ export default function LeaderboardClient({
           mtdUnits: acc.mtdUnits,
           pace,
           ytdUnits: acc.ytdUnits,
+          /** Null = this person's store doesn't sell Brake Plus. */
+          bpUnits: sellsBrakePlus ? (bp?.units ?? 0) : null,
+          bpPercent: percentSold(bp),
         };
       })
-      .filter((r) => r.mtdUnits > 0)
+      .filter((r) => r.mtdUnits > 0 || (r.bpUnits ?? 0) > 0)
       .sort(
         (a, b) =>
           b.mtdUnits - a.mtdUnits || a.name.localeCompare(b.name)
@@ -288,6 +319,7 @@ export default function LeaderboardClient({
       monthLabel: `${MONTH_NAMES[month - 1]} ${year}`,
       leaderboard,
       showStoreCol,
+      showBrakePlus,
     };
   }, [
     selectedStore,
@@ -297,28 +329,38 @@ export default function LeaderboardClient({
     salespeople,
     dealSalespeople,
     calendarDays,
+    brakePlus,
     year,
     month,
     isCurrentMonth,
     isFutureMonth,
   ]);
 
+  // A sorted column can disappear when another store is picked: fall back to MTD.
+  const sortHidden =
+    (sortKey === "store" && !showStoreCol) ||
+    ((sortKey === "bpUnits" || sortKey === "bpPercent") && !showBrakePlus);
+  const activeSortKey = sortHidden ? "mtd" : sortKey;
+  const activeSortDir = sortHidden ? "desc" : sortDir;
+
   const rows = useMemo(() => {
     const ranked = leaderboard.map((row, i) => ({ ...row, rank: i + 1 }));
-    const key = sortKey === "store" && !showStoreCol ? "mtd" : sortKey;
-    const dir = sortKey === "store" && !showStoreCol ? "desc" : sortDir;
-    const mul = dir === "asc" ? 1 : -1;
+    const key = activeSortKey;
+    const mul = activeSortDir === "asc" ? 1 : -1;
     ranked.sort((a, b) => {
       let cmp = 0;
       if (key === "name" || key === "store") {
         const av = key === "name" ? a.name : a.storeName;
         const bv = key === "name" ? b.name : b.storeName;
         cmp = av.localeCompare(bv) * mul;
-      } else if (key === "pace") {
-        if (a.pace == null && b.pace == null) cmp = 0;
-        else if (a.pace == null) cmp = 1;
-        else if (b.pace == null) cmp = -1;
-        else cmp = (a.pace - b.pace) * mul;
+      } else if (key === "pace" || key === "bpUnits" || key === "bpPercent") {
+        // Blanks always sort last.
+        const av = a[key];
+        const bv = b[key];
+        if (av == null && bv == null) cmp = 0;
+        else if (av == null) cmp = 1;
+        else if (bv == null) cmp = -1;
+        else cmp = (av - bv) * mul;
       } else {
         const av =
           key === "rank"
@@ -341,7 +383,7 @@ export default function LeaderboardClient({
       return cmp || a.name.localeCompare(b.name);
     });
     return ranked;
-  }, [leaderboard, showStoreCol, sortKey, sortDir]);
+  }, [leaderboard, activeSortKey, activeSortDir]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -352,11 +394,7 @@ export default function LeaderboardClient({
     setSortDir(defaultSortDir(key));
   }
 
-  const activeSortKey = sortKey === "store" && !showStoreCol ? "mtd" : sortKey;
-  const activeSortDir =
-    sortKey === "store" && !showStoreCol ? "desc" : sortDir;
-
-  const top3 = leaderboard.slice(0, 3);
+  const top3 = leaderboard.filter((r) => r.mtdUnits > 0).slice(0, 3);
   const updatedLabel = updatedAt.toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
@@ -569,13 +607,33 @@ export default function LeaderboardClient({
                   onSort={toggleSort}
                   right
                 />
+                {showBrakePlus && (
+                  <>
+                    <SortTh
+                      k="bpUnits"
+                      label="Brake Plus MTD"
+                      sortKey={activeSortKey}
+                      sortDir={activeSortDir}
+                      onSort={toggleSort}
+                      right
+                    />
+                    <SortTh
+                      k="bpPercent"
+                      label="Brake Plus %"
+                      sortKey={activeSortKey}
+                      sortDir={activeSortDir}
+                      onSort={toggleSort}
+                      right
+                    />
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={showStoreCol ? 9 : 8}
+                    colSpan={8 + (showStoreCol ? 1 : 0) + (showBrakePlus ? 2 : 0)}
                     className="dash-tv-empty-cell"
                   >
                     No deals logged for this view.
@@ -599,6 +657,16 @@ export default function LeaderboardClient({
                     <td className="r strong">{fmtUnits(row.mtdUnits)}</td>
                     <td className="r">{fmtPace(row.pace)}</td>
                     <td className="r">{fmtUnits(row.ytdUnits)}</td>
+                    {showBrakePlus && (
+                      <>
+                        <td className="r strong">
+                          {row.bpUnits === null ? "—" : fmtBrakePlusUnits(row.bpUnits)}
+                        </td>
+                        <td className="r">
+                          <BrakePlusPercent value={row.bpPercent} />
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))
               )}
@@ -611,6 +679,8 @@ export default function LeaderboardClient({
           Total, pace, and YTD include every booked department. Units include
           pending, delivered, and closed. Pace is the month-end projection
           from calendar working days (same as dashboard).
+          {showBrakePlus &&
+            " Brake Plus counts deals closed this month, the same as the Brake Plus page, so it won't always line up with MTD Total."}
         </p>
       </div>
     </div>

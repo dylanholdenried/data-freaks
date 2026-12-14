@@ -7,6 +7,7 @@ import {
   getCentralTimeParts,
   type CalendarDay,
 } from "@/lib/dashboard/pace";
+import { getBrakePlusScores, type BrakePlusScores } from "@/lib/brake-plus/leaderboard";
 import SelectAutoGroupEmptyState from "../SelectAutoGroupEmptyState";
 import LeaderboardClient from "./LeaderboardClient";
 
@@ -86,6 +87,7 @@ export default async function SalespersonLeaderboardPage({
     salespeople: [] as Salesperson[],
     dealSalespeople: [] as DealSalesperson[],
     calendarDays: [] as CalendarDay[],
+    brakePlus: null as BrakePlusScores | null,
     year,
     month,
     isCurrentMonth,
@@ -100,7 +102,7 @@ export default async function SalespersonLeaderboardPage({
 
   // deal_salespeople is embedded so this page (auto-refreshed every minute)
   // doesn't fan out into chunked `.in("deal_id")` requests.
-  const [dealsRes, deptRes, spRes, calRes] = await Promise.all([
+  const [dealsRes, deptRes, spRes, calRes, brakePlus] = await Promise.all([
     fetchAllRows<DealWithSplits>((from, to) =>
       supabase
         .from("deals")
@@ -128,6 +130,7 @@ export default async function SalespersonLeaderboardPage({
       .in("store_id", storeIds)
       .gte("date", firstOfMonth)
       .lte("date", lastOfMonth),
+    getBrakePlusScores(supabase, profile, { from: firstOfMonth, to: lastOfMonth }),
   ]);
 
   const dealSalespeople: DealSalesperson[] = [];
@@ -153,6 +156,7 @@ export default async function SalespersonLeaderboardPage({
       salespeople={salespeople}
       dealSalespeople={dealSalespeople}
       calendarDays={calendarDays}
+      brakePlus={brakePlus}
       year={year}
       month={month}
       isCurrentMonth={isCurrentMonth}
