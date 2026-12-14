@@ -348,7 +348,7 @@ there is a record.
 
 ## Product: Brake Plus (Jim Butler Linn and Centralia only)
 
-- [ ] 🚗 **Brake Plus tracking** (branch `feature/brake-plus`, built 12/14, **not live yet**).
+- [ ] 🚗 **Brake Plus tracking** (branch `feature/brake-plus`, **live 12/14**).
   - **Dylan's rules (12/14):** pay weeks run Thursday to Wednesday, and the first is 12/14 to 12/16. A car is payable in the week its deal is closed. $50 a car; $100 for December 2026 and January 2027. All departments count equally. Each store sees only its own board, View Only included. The office tracks what has been paid outside the app.
   - [x] Yes / No on New Deal and Update Deal, with no default. A deal can be **saved** without an answer, but not **closed** (checked in the app and in the database). Cars sold before 12/14 may answer but don't have to.
   - [x] Brake Plus commission split, separate from the deal split.
@@ -358,8 +358,9 @@ there is a record.
   - [x] Tested: 35 new automated tests, 54 permission checks on the scratch database, and a trial run on the live database that saved nothing.
   - [x] Dylan confirmed 12/14: the $100 rate follows the **closed** date (a car sold 1/30 and closed 2/3 pays $50).
   - [x] Database update applied 12/14 (`20261214191414_brake_plus`, feature still off). 2,258 closed dates filled, fingerprint MATCH, no new advisor warnings.
-  - [ ] Go live, in this order: (1, done) apply `brake_plus` (adds the fields, feature still off), rename the file to the recorded version, re-run the permission suite and advisor, update the fingerprint; (2) push the code and confirm the deploy; (3) apply `brake_plus_turn_on` for Linn and Centralia; (4) smoke-test.
-  - [ ] After go-live: answer Brake Plus on the Linn and Centralia deals booked 12/14 before it went live.
+  - [x] Live 12/14: database update, then the code, then `20261214192025_brake_plus_turn_on` for Linn and Centralia. Public smoke test passed.
+  - [ ] Dylan checks the live Brake Plus page and the Yes / No question while signed in.
+  - [ ] Answer Brake Plus on the two Linn deals booked 12/14 before it went live (stock 320183 and 320360A).
   - To turn it on for another store: set `stores.brake_plus_start` (by migration). Rates live in `lib/brake-plus/compute.ts`.
 
 ## Product: Marketplace (dealer-to-dealer, DealerACQ clients only)

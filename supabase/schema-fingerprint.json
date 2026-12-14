@@ -1,7 +1,7 @@
 {
   "_what": "Schema fingerprint of PRODUCTION (Supabase project wcovtrhaynfvufwdcyjm). The automated test checks that supabase/migrations/ rebuilds exactly this. After applying a migration to production, re-run supabase/tests/schema-fingerprint.sql there and paste the new numbers here.",
   "recorded_at": "2026-12-14",
-  "production_last_migration": "20261214191414",
+  "production_last_migration": "20261214192025",
   "postgres": "17.6 (production); scratch database: PGlite 0.4.6 = Postgres 17.5",
   "fingerprint": {
     "column": {
