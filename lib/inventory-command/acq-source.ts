@@ -137,18 +137,19 @@ export const ALL_DISPS: readonly InvDisposition[] = ["retail", "subprime", "whol
 
 /**
  * Source-health pills. Prime / Subprime / Wholesale pick cars by inventory bucket;
- * sold deals go by the finance type on the deal (prime / subprime / cash), so Cash
- * only affects the sold columns and Wholesale has no sold deals.
+ * sold deals go by the finance type on the deal (prime / subprime / cash / lease), so Cash and Lease
+ * only affect the sold columns and Wholesale has no sold deals.
  */
-export type DispPill = InvDisposition | "cash";
-export const ALL_PILLS: readonly DispPill[] = ["retail", "subprime", "wholesale", "cash"];
+export type DispPill = InvDisposition | "cash" | "lease";
+export const ALL_PILLS: readonly DispPill[] = ["retail", "subprime", "wholesale", "cash", "lease"];
 
-/** Pill a sold deal belongs to, from its finance type (lease etc. = none). */
+/** Pill a sold deal belongs to, from its finance type (bulk upload or blank = none). */
 export function financePill(financeType: string | null | undefined): DispPill | null {
   const f = (financeType ?? "").trim().toLowerCase();
   if (f === "prime") return "retail";
   if (f === "subprime") return "subprime";
   if (f === "cash") return "cash";
+  if (f === "lease") return "lease";
   return null;
 }
 

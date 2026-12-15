@@ -153,7 +153,7 @@ export default function DepartmentPerformanceTab({
         <div className="pc-buybox-head">
           <h2>Department performance</h2>
           <p>
-            Sold-deal KPIs by finance type (Prime, Subprime, Cash). Same cut as
+            Sold-deal KPIs by finance type (Prime, Subprime, Cash, Lease). Same cut as
             the rest of Profit Center — store, date, and org department filters
             apply.
           </p>
@@ -161,7 +161,7 @@ export default function DepartmentPerformanceTab({
 
         {typedVolume === 0 ? (
           <p className="pc-muted">
-            No Prime / Subprime / Cash deals in this cut.
+            No Prime / Subprime / Cash / Lease deals in this cut.
           </p>
         ) : (
           <div className="pc-finance-scoreboard">
@@ -263,8 +263,8 @@ export default function DepartmentPerformanceTab({
         {outsideCount > 0 ? (
           <p className="pc-muted" style={{ marginTop: 8 }}>
             {outsideCount.toLocaleString()} deal
-            {outsideCount === 1 ? "" : "s"} outside Prime / Subprime / Cash
-            (lease, bulk upload, or blank).
+            {outsideCount === 1 ? "" : "s"} outside Prime / Subprime / Cash / Lease
+            (bulk upload or blank).
           </p>
         ) : null}
       </section>

@@ -182,7 +182,8 @@ describe("movement disposition lookup", () => {
     expect(financePill("prime")).toBe("retail");
     expect(financePill("Subprime")).toBe("subprime");
     expect(financePill("cash")).toBe("cash");
-    expect(financePill("lease")).toBeNull();
+    expect(financePill("lease")).toBe("lease");
+    expect(financePill("bulk_upload")).toBeNull();
     expect(financePill(null)).toBeNull();
   });
 });

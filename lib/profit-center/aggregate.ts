@@ -60,7 +60,7 @@ export type Dimension =
   | "finance";
 
 /** Sold-deal finance books used for Department Performance. */
-export const FINANCE_TYPE_KEYS = ["prime", "subprime", "cash"] as const;
+export const FINANCE_TYPE_KEYS = ["prime", "subprime", "cash", "lease"] as const;
 export type FinanceTypeKey = (typeof FINANCE_TYPE_KEYS)[number];
 
 export function financeTypeLabel(key: string): string {
@@ -358,7 +358,7 @@ export function aggregateByDimension(
     rows.push(...ordered);
   }
 
-  // Finance books: Prime → Subprime → Cash, then any other types
+  // Finance books: Prime → Subprime → Cash → Lease, then any other types
   if (dim === "finance") {
     const byKey = new Map(rows.map((r) => [r.key, r]));
     const ordered: RollupRow[] = FINANCE_TYPE_KEYS.map((key) => {
@@ -375,8 +375,8 @@ export function aggregateByDimension(
 }
 
 /**
- * Department Performance: always emit Prime / Subprime / Cash rows for the
- * current deal cut. Deals outside those three (lease, bulk_upload, blank)
+ * Department Performance: always emit Prime / Subprime / Cash / Lease rows for the
+ * current deal cut. Deals outside those four (bulk_upload, blank)
  * are counted separately so volume still reconciles.
  */
 export function aggregateFinanceDepartments(ctx: AggregateContext): {
@@ -389,6 +389,7 @@ export function aggregateFinanceDepartments(ctx: AggregateContext): {
     prime: [],
     subprime: [],
     cash: [],
+    lease: [],
   };
   let outsideCount = 0;
 

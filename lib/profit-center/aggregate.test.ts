@@ -150,11 +150,26 @@ describe("Profit Center roll-up totals", () => {
 });
 
 describe("Department Performance finance books", () => {
-  it("always shows Prime/Subprime/Cash and counts the rest separately", () => {
+  it("always shows Prime/Subprime/Cash/Lease and counts the rest separately", () => {
     const { rows, overall, outsideCount, typedVolume } = aggregateFinanceDepartments(ctx);
-    expect(rows.map((r) => r.key)).toEqual(["prime", "subprime", "cash"]);
-    expect(typedVolume).toBe(3);
-    expect(outsideCount).toBe(1); // the lease deal
+    expect(rows.map((r) => r.key)).toEqual(["prime", "subprime", "cash", "lease"]);
+    expect(rows.find((r) => r.key === "lease")?.volume).toBe(1);
+    expect(typedVolume).toBe(4);
+    expect(outsideCount).toBe(0);
+    expect(typedVolume + outsideCount).toBe(overall.volume);
+  });
+
+  it("counts bulk-upload and blank deals outside the four books", () => {
+    const extra: AggregateContext = {
+      ...ctx,
+      deals: [
+        ...deals,
+        deal({ id: "d5", finance_type: "bulk_upload" }),
+        deal({ id: "d6", finance_type: null }),
+      ],
+    };
+    const { overall, outsideCount, typedVolume } = aggregateFinanceDepartments(extra);
+    expect(outsideCount).toBe(2);
     expect(typedVolume + outsideCount).toBe(overall.volume);
   });
 });

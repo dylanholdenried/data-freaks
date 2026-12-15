@@ -57,6 +57,7 @@ const DISP_PILLS: { disp: DispPill; label: string }[] = [
   { disp: "subprime", label: "Subprime" },
   { disp: "wholesale", label: "Wholesale" },
   { disp: "cash", label: "Cash" },
+  { disp: "lease", label: "Lease" },
 ];
 
 const COLS_STORAGE_KEY = "ic-inventory-cols-v1";
@@ -548,7 +549,7 @@ export default function InventoryTab({
           ))}
           <span className="text-[11px]" style={{ color: IC.muted }}>
             Cars on the lot follow their inventory bucket; Sold, Days Supply and Sold / Stock follow the
-            deal&apos;s finance type (Cash only affects those).
+            deal&apos;s finance type (Cash and Lease only affect those).
           </span>
         </div>
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -609,7 +610,7 @@ export default function InventoryTab({
           window ÷ units on hand. &lt;96% / 96–100% / &gt;100% = cars in each adjusted % of market band
           (96.0% and 100.0% count in the middle; cars with no % of market are left out; hover a count for
           its share). Prime / Subprime / Wholesale choose which cars count, by inventory bucket. Sold, Days Supply
-          and Sold / Stock count deals by the finance type entered on the deal (Prime, Subprime, Cash);
+          and Sold / Stock count deals by the finance type entered on the deal (Prime, Subprime, Cash, Lease);
           Wholesale has no sold deals. Deals with another finance type, and arrivals/exits that never
           matched an upload, only count when every pill is on.
           {scope === "all" ? " The unit list below stays on the selected store." : ""}
