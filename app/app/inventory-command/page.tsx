@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import {
   getEffectiveDealerGroupId,
@@ -38,6 +39,9 @@ import {
 import PlanNoAccessState from "../PlanNoAccessState";
 import SelectAutoGroupEmptyState from "../SelectAutoGroupEmptyState";
 import InventoryCommandClient from "./InventoryCommandClient";
+
+/** How many daily uploads the Trends tab charts (the newest ones). */
+const TREND_DAYS = 60;
 
 function asAcqStage(raw: string | null | undefined): AcqPurchaseStage {
   if (raw && (ACQ_STAGES as readonly string[]).includes(raw)) {
@@ -141,12 +145,13 @@ export default async function InventoryCommandPage({
     metrics = (m as InvDailyMetrics) ?? null;
   }
 
+  // The newest TREND_DAYS uploads (newest first here; Trends sorts them oldest-first).
   const { data: historyRows } = await supabase
     .from("inv_daily_metrics")
     .select("*")
     .eq("store_id", initialStoreId)
-    .order("snapshot_date", { ascending: true })
-    .limit(60);
+    .order("snapshot_date", { ascending: false })
+    .limit(TREND_DAYS);
 
   const metricsHistory = ((historyRows ?? []) as InvDailyMetrics[]).map((m) => {
     // Live-correct TTL for the latest snapshot (older rows stay as stored until re-ingest).
@@ -160,26 +165,39 @@ export default async function InventoryCommandPage({
     metrics = { ...metrics, ttl_fail: countTtlFails(units) };
   }
 
-  // Trends uses the full history window (not just the latest snapshot day).
+  // Trends scores every movement and price change inside that same window, so load
+  // all of them (paged past the 1,000-row cap), not a fixed number of the oldest.
   let movements: InvMovement[] = [];
   let priceActions: InvPriceAction[] = [];
-  {
+  const windowStart = metricsHistory.reduce<string | null>(
+    (min, m) => (min === null || m.snapshot_date < min ? m.snapshot_date : min),
+    null
+  );
+  if (windowStart) {
     const [{ data: mov }, { data: pa }] = await Promise.all([
-      supabase
-        .from("inv_movements")
-        .select("store_id,movement_date,type,stk,veh,age,cost")
-        .eq("store_id", initialStoreId)
-        .order("movement_date", { ascending: true })
-        .limit(2000),
-      supabase
-        .from("inv_price_actions")
-        .select("store_id,action_date,stk,veh,age,type,price,d_p")
-        .eq("store_id", initialStoreId)
-        .order("action_date", { ascending: true })
-        .limit(2000),
+      fetchAllRows<InvMovement>((from, to) =>
+        supabase
+          .from("inv_movements")
+          .select("store_id,movement_date,type,stk,veh,age,cost")
+          .eq("store_id", initialStoreId)
+          .gte("movement_date", windowStart)
+          .order("movement_date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows<InvPriceAction>((from, to) =>
+        supabase
+          .from("inv_price_actions")
+          .select("store_id,action_date,stk,veh,age,type,price,d_p")
+          .eq("store_id", initialStoreId)
+          .gte("action_date", windowStart)
+          .order("action_date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to)
+      ),
     ]);
-    movements = (mov ?? []) as InvMovement[];
-    priceActions = (pa ?? []) as InvPriceAction[];
+    movements = mov;
+    priceActions = pa;
   }
 
   let dhPurchases: DhPurchaseOverlay[] = [];
