@@ -1,0 +1,154 @@
+# DealerACQ Demo Environment: build plan
+
+Status: **plan, approved in principle by Dylan 12/15/2026; nothing built yet.**
+Branch: `demo/environment` (working folder `C:\dev\DealerACQ-demo`).
+
+## What we're building
+
+A second copy of DealerACQ at **demo.dealeracq.com**, with its own Supabase database that holds only
+made-up data. Dylan or Kyle sign in as a group admin and walk a prospect through every tab on a
+video call. The data is reset every night (and on demand), so anything clicked or saved during a
+demo disappears.
+
+## Decisions so far (Dylan, 12/15)
+
+| Topic | Decision |
+|---|---|
+| Where it lives | Separate site + separate Supabase project (never the production DB) |
+| Group | 3 stores: one Ford, one Toyota, one Hyundai (no Kia). Each has a New and a Pre-Owned department |
+| Finance types | Prime, Subprime, Cash, **Lease** (lease already exists in the database and most screens) |
+| Volume | ~100 sales / dept / month (~200 / store, ~600 / group); 130-150 cars in stock per dept |
+| Gross | New front **≤ $500**; Used front **$1,500-2,000**; Back (new and used) **$1,500-2,000** |
+| Turn | Group target 45 days; winners 20-30 days; losers 75-90+ |
+| Salespeople | 12-14 per store; average 13-15 cars/month; stars 25-30+, weak ≤ 10 |
+| Dates | Rolling last 12 months, always ending "today" |
+| Acquire | Hired ~6 months ago; buys 25-30 cars / month; show before vs after |
+| Inventory Command | Pre-Owned only (as today); **per-store targets** replace the hard-coded 225 / 45 / 5 |
+| Jim Butler-only | Write Down and Brake Plus are not in the demo |
+| Existing `/demo` page | Left as is |
+| Logins | One dedicated **group admin** demo login. Prospects never get their own login |
+| Reset | After every demo (nightly automatic + a "reset now" button) |
+| New feature | **Wholesale** page (demo first, live later) |
+
+## Phases
+
+### Phase 0: Live-app fixes and generalizing (normal ship process, each with Dylan's OK)
+These help real dealers too, so they go to the live app through the usual branch → checks → OK → push.
+
+1. **Inventory Command reads the oldest history, not the newest (live bug, found 12/15).** Trends loads
+   the *first* 60 days of metrics and the *first* 2,000 movements / price actions. Linn already has
+   96 days and 2,350 movements, so its charts stop around late October. Fix: load newest-first.
+2. **Per-store Inventory Command targets** (stock, turn days, time-to-line days; plus photo count and
+   stale-price days), a new table like `store_score_settings`, group default = today's numbers so
+   Jim Butler sees no change. Editable in Setup.
+3. **Leaderboard columns** are hard-wired to "New Chevy" and "New CDJR". Make them follow each
+   store's own New department(s).
+4. **Lease** in Profit Center's Department Performance (today it shows Prime / Subprime / Cash and
+   lumps everything else) and in Inventory Command's source-health pills.
+5. **Acquire stock-number rules** are hard-wired to Linn (DHL) and Centralia (DHC) and to a source
+   named "Dylan Purchase". Make the prefix a store setting and the source name generic ("DealerACQ
+   Purchase"), keeping Jim Butler's current behavior.
+6. Rename the "MidMO Inventory Command" heading to "Inventory Command".
+
+### Phase 1: The environment (needs Dylan's clicks and a $10/month Supabase project)
+1. New Supabase project in the DealerACQ org (Postgres 17), built from `supabase/migrations/`
+   plus a demo-only folder `supabase/migrations_demo/` (new features we're trying first, e.g.
+   Wholesale). Turn on email/password sign-in; no email provider.
+2. Reference data: copy the vehicle make/model catalog from production (catalog only, no dealer data).
+3. New Vercel project `dealeracq-demo` from the same GitHub repo, deploying the **`demo` branch**,
+   domain `demo.dealeracq.com`. Env vars: the demo Supabase URL and keys only. No Resend, Sentry or
+   Google Analytics keys, so it can't send email or report anything.
+4. Demo login: `group_admin` of the demo group, password sign-in.
+5. A banner on every page: "Demo environment, sample data" (so nobody mistakes it for a real store).
+
+### Phase 2: The simulator (the fake data)
+A TypeScript script (`scripts/demo/`) that simulates each store day by day for 12 months and
+writes the results to the demo DB with its service key. **It refuses to run against the production
+project id.** It uses a fixed random seed, so every reset produces the same story (shifted to today).
+
+What it simulates, in order each day:
+- **Inventory in:** trade-ins from that day's deals, auction buys, Acquire purchases (from month 7),
+  lease returns, street purchases. Each car gets a valid-format VIN, a stock number in the store's
+  pattern (e.g. `F24512A` trade, `F2451` purchase, `ACQ…` Acquire), mileage matching its age,
+  cost, MMR and J.D. Power values, photos, website views.
+- **Pricing:** initial price vs market, then markdowns around days 7, 14, 21, 30, varying by
+  manager discipline.
+- **Sales:** each department sells to its quota with seasonality (slow January, March tax-season
+  subprime spike, strong December). Model profiles decide how fast a car sells and what it grosses.
+  Each deal gets a salesperson (some split 50/50), an F&I manager, finance type, front and back
+  gross, list vs sale price, sale books, and maybe a trade (which becomes inventory the next day).
+- **New cars:** new-department deals with front ≤ $500, back $1,500-2,000, days-in-stock on each
+  deal; new-car stock lists are not shown anywhere (Inventory Command is Pre-Owned only).
+- **Wholesale:** aged units and unretailable trades go to auction; their outcomes feed the
+  Wholesale page.
+- **Inventory files:** the last ~120 days are written as daily vAuto-style files and loaded through
+  the app's **own** import code, so Inventory Command, Sold vs Stock and Pricing Discipline numbers
+  come from the same logic real dealers' data goes through.
+- **Acquire:** buyers, 25-30 purchases a month for the last 6 months spread over the 3 stores,
+  every stage represented today, stage history with realistic dates, sold results, and a few honest
+  misses (one arbitration, a couple of wholesale losses).
+- Goals per department per month (hit some, miss some), F&I managers (2-3 per store),
+  acquisition sources, store calendar (Sundays closed, holidays).
+
+After writing, it prints a **calibration report** and fails if a target is off: units/month,
+stock counts, average front/back by department, finance mix, turn by model group, salesperson
+spread, Acquire volume.
+
+#### Model profiles (Pre-Owned), the heart of the story
+| Group | Examples | Turn | Front | Back | Trade-in rate |
+|---|---|---|---|---|---|
+| Stars | Tacoma, 4Runner, F-150, Wrangler, RAV4, Tucson (late model) | 18-28 | $2,600-3,400 | $1,900-2,400 | 50-60% |
+| Solid | Camry, Explorer, Santa Fe, Highlander, Escape | 30-45 | $1,600-2,000 | $1,500-1,900 | 35-45% |
+| Weak | Elantra (high miles), Edge, Malibu, Sonata | 50-70 | $600-1,200 | $1,000-1,500 | 20-30% |
+| Dogs | Altima, Chrysler 300, Journey, older luxury (BMW 7, Infiniti Q50), EcoSport | 75-95+ | -$900 to $300 | $400-900 | 10-15% |
+
+Plus a few surprises inside models (e.g. 2021-22 Tacomas under $35k are the sweet spot; Tucsons over
+80k miles turn slowly). Store-level averages land in the agreed ranges.
+
+#### Finance mix
+Prime ~55%, Subprime ~20%, Cash ~15%, Lease ~10% overall. New departments carry most of the
+leases; the Hyundai store carries more subprime. Cash deals have low back gross; subprime high.
+
+### Phase 3: Before vs after Acquire (new, demo first)
+Nothing in the app compares before and after hiring us today. Add an **"Acquire impact"** view
+(Acquire → Performance): Pre-Owned results for the 6 months before vs the 6 months since
+Acquire started (turn, front, back, aged %, units over 60 days, gross per day of supply), and
+Acquire-bought cars vs everything else over the same period. The simulator makes that story true:
+before, the group overstocks dogs; after, the mix shifts toward stars and turn drops.
+
+### Phase 4: Wholesale page (new, demo first)
+A wholesale registry: every unit that leaves through wholesale, from decision to money in the bank.
+- **Each unit:** stock, VIN, year/make/model/trim, miles, where it came from (trade-in, aged retail,
+  Acquire miss, lease return), why it's going (aged out, high miles, mechanical, trade not
+  retailable), cost (book value), ACV or allowance if a trade.
+- **Where it is (status):** Decided → Listed → In transit → At auction → Sold → Funded, plus
+  No sale (re-run), Arbitration, Pulled back to retail.
+- **Channel:** auction house and lane (e.g. Manheim, ADESA, ACV Auctions, a wholesaler, dealer
+  direct), run date(s), floor price, sold price, sell fee, transport, any recon spent.
+- **Money:** net = sold price - fees - transport - cost. Profit or loss per unit.
+- **Reports:** by year range, odometer range, exit reason, channel / auction, source (which trades
+  lose the most, and who appraised them), days from decision to funded.
+- **Board view:** cars by status, like the Acquire board.
+Lives in `supabase/migrations_demo/` and on the `demo` branch until Dylan approves it for live.
+
+### Phase 5: Talk track
+`docs/demo/TALK-TRACK.md`: a click-by-click script for Dylan and Kyle, tab by tab, with the
+planted storylines and what to say about each. Written last, from the final numbers.
+
+### Phase 6: Reset
+A GitHub Action runs the simulator every night (about 2 a.m. Central) and on a "Run workflow"
+click before a demo. Because dates are relative to today, the data always looks current.
+
+## Things to know
+- Talk-track numbers are approximate ("about 9 Altimas"), because the month-to-date views change
+  with the day of the month.
+- Wholesale and Acquire impact start in the demo only; moving them to the live app is a separate,
+  normal ship once Dylan has tried them.
+- Pricing Discipline and Acquire Performance are **staff-only** today, so a group admin can't see
+  them, and Acquire is read-only for dealers. See open question 1.
+
+## Open questions
+1. Should dealers (group admins) see Pricing Discipline and Acquire Performance/Cohort? If yes in
+   the demo only, or in the live app too?
+2. Group and store names (proposals in the chat).
+3. OK to create the Supabase project at $10/month?
