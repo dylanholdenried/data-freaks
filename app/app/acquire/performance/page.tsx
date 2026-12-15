@@ -4,7 +4,7 @@ import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { getEffectiveEntitlements } from "@/lib/entitlements";
 import { getAccessibleStores } from "@/lib/store-access";
 import { canAccessAcquire } from "@/lib/plan-access";
-import { isPlatformStaff } from "@/lib/roles";
+import { canSeeStaffOnlyPages } from "@/lib/demo";
 import { parseStoreIdsParam } from "@/lib/acquire/store-labels";
 import type { AcqPurchase } from "@/lib/acquire/types";
 import { parseAcquirePerfTab } from "@/lib/acquire/performance-analytics";
@@ -64,7 +64,7 @@ export default async function AcquirePerformancePage({
     .or(profileMatchAuthUserId(user!.id))
     .maybeSingle();
 
-  if (!isPlatformStaff(profile?.role)) {
+  if (!canSeeStaffOnlyPages(profile?.role)) {
     return <PerformanceLockedState />;
   }
 

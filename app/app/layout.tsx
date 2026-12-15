@@ -21,6 +21,7 @@ import DealerAcqLogo from "@/components/brand/DealerAcqLogo";
 import { signOut } from "./actions";
 import AppMobileMenu from "./AppMobileMenu";
 import AppSidebarNav from "./AppSidebarNav";
+import { canSeeStaffOnlyPages } from "@/lib/demo";
 import AutoGroupSwitcher from "./AutoGroupSwitcher";
 import WelcomeOnboardingModal from "./WelcomeOnboardingModal";
 
@@ -99,7 +100,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             acquireEnabled={acquireEnabled}
             brakePlusEnabled={entitlements.brake_plus_enabled}
             viewOnly={navViewOnly}
-            isPlatformAdmin={isPlatformAdmin}
+            isPlatformAdmin={canSeeStaffOnlyPages(profile.role)}
             showBilling={showBilling}
           />
           <div className="mt-auto space-y-3 p-3">
@@ -144,6 +145,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 </div>
                 <AppMobileMenu
                   isPlatformAdmin={isPlatformAdmin}
+                  showStaffOnlyPages={canSeeStaffOnlyPages(profile.role)}
                   groups={groups}
                   selectedGroupId={selectedGroupId}
                   plan={groupPlan}

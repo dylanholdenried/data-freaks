@@ -64,6 +64,7 @@ function lockTitle(href: string): string {
 
 export default function AppMobileMenu({
   isPlatformAdmin = false,
+  showStaffOnlyPages = false,
   groups = [],
   selectedGroupId = null,
   plan = "log",
@@ -73,6 +74,8 @@ export default function AppMobileMenu({
   showBilling = false,
 }: {
   isPlatformAdmin?: boolean;
+  /** Pricing Discipline and Acquire Performance links (staff, or the demo's group admin). */
+  showStaffOnlyPages?: boolean;
   groups?: AutoGroupOption[];
   selectedGroupId?: string | null;
   plan?: PlanTier | string | null;
@@ -159,7 +162,7 @@ export default function AppMobileMenu({
                 let visibleLinks = viewOnly
                   ? links.filter((link) => isViewerNavHref(link.href))
                   : links;
-                if (!isPlatformAdmin) {
+                if (!showStaffOnlyPages) {
                   visibleLinks = visibleLinks.filter(
                     (link) => !isAdminOnlyNavHref(link.href)
                   );

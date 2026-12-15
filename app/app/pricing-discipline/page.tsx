@@ -8,6 +8,7 @@ import { getEffectiveEntitlements } from "@/lib/entitlements";
 import { getAccessibleStores } from "@/lib/store-access";
 import { canAccessPricingDiscipline } from "@/lib/plan-access";
 import { isPlatformStaff, isStoreViewer } from "@/lib/roles";
+import { canSeeStaffOnlyPages } from "@/lib/demo";
 import { isAppViewOnly } from "@/lib/view-only";
 import {
   ACTIVE_DATE_PRESETS,
@@ -70,7 +71,7 @@ export default async function PricingDisciplinePage({
     .or(profileMatchAuthUserId(user!.id))
     .maybeSingle();
 
-  if (!isPlatformStaff(profile?.role)) {
+  if (!canSeeStaffOnlyPages(profile?.role)) {
     return <PricingDisciplineLockedState />;
   }
 

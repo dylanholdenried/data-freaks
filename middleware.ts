@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isDefinitiveAuthFailure } from "@/lib/supabase/auth-errors";
+import { IS_DEMO, demoPointsAtProduction } from "@/lib/demo";
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
@@ -14,6 +15,15 @@ function hasSupabaseAuthCookie(request: NextRequest): boolean {
 }
 
 export async function middleware(request: NextRequest) {
+  // The demo site must never run against the production database.
+  if (demoPointsAtProduction()) {
+    return new NextResponse("Demo misconfigured: it points at the production database.", { status: 503 });
+  }
+  // The demo has no marketing site or sign-up: its home page is the login.
+  if (IS_DEMO && (request.nextUrl.pathname === "/" || request.nextUrl.pathname === "/signup")) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
