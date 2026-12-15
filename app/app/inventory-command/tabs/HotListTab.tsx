@@ -6,6 +6,7 @@ import {
 } from "@/lib/inventory-command/compute";
 import { fmtMoney, fmtMoneyCompact } from "@/lib/inventory-command/format";
 import { calledAction, hotUnits, IC, mmrWater } from "@/lib/inventory-command/midmo";
+import type { InvTargets } from "@/lib/inventory-command/settings";
 import type { InvUnitRow } from "@/lib/inventory-command/types";
 import {
   colAge,
@@ -23,9 +24,11 @@ import { IcTable, type IcCol } from "../ui/IcTable";
 export default function HotListTab({
   units,
   snapshotDate,
+  targets,
 }: {
   units: InvUnitRow[];
   snapshotDate: string | null;
+  targets: InvTargets;
 }) {
   if (!snapshotDate) {
     return <IcEmpty>No snapshot date — upload inventory to see the hot list.</IcEmpty>;
@@ -71,7 +74,7 @@ export default function HotListTab({
       label: "Called Action",
       sortable: false,
       render: (u) => {
-        const a = calledAction(u);
+        const a = calledAction(u, targets);
         return <span style={{ color: a.color, fontWeight: 600 }}>{a.label}</span>;
       },
     },

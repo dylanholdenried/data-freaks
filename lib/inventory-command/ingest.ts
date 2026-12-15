@@ -7,6 +7,7 @@ import {
   type PrevUnitLite,
 } from "./compute";
 import { parseVautoExport } from "./parse";
+import { loadInventorySettings } from "./settings";
 
 export type IngestResult = {
   snapshotId: string;
@@ -82,7 +83,8 @@ export async function ingestInventoryExport(opts: {
   const prevByStk = new Map(prevLite.map((u) => [u.stk, u]));
 
   const units = attachDeltas(parsed, prevByStk);
-  const metrics = computeDailyMetrics(storeId, snapshotDate, units);
+  const settings = (await loadInventorySettings(supabase, [storeId]))[storeId];
+  const metrics = computeDailyMetrics(storeId, snapshotDate, units, settings?.targets);
   const movements = computeMovements(storeId, snapshotDate, units, prevLite);
   const priceActions = computePriceActions(storeId, snapshotDate, units, prevByStk);
 

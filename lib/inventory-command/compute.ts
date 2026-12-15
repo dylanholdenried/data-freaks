@@ -1,13 +1,19 @@
-import { FULL_PHOTO_COUNT, INV_TARGETS, STALE_DAYS } from "./config";
+import { DEFAULT_INV_TARGETS, type InvTargets } from "./settings";
 import type { InvDailyMetrics, InvDisposition, InvMovement, InvPriceAction, InvUnitRow } from "./types";
 
-/** MidMo TTL fail: unit age past day 5 with fewer than 16 photos. */
-export function isTtlFail(u: Pick<InvUnitRow, "age" | "ph">): boolean {
-  return (u.age ?? 0) > INV_TARGETS.ttlDays && (u.ph ?? 0) < FULL_PHOTO_COUNT;
+/** TTL fail: past the store's time-to-line day without a full photo set (default: day 5, 16 photos). */
+export function isTtlFail(
+  u: Pick<InvUnitRow, "age" | "ph">,
+  t: InvTargets = DEFAULT_INV_TARGETS
+): boolean {
+  return (u.age ?? 0) > t.ttlDays && (u.ph ?? 0) < t.fullPhotoCount;
 }
 
-export function countTtlFails(units: Pick<InvUnitRow, "age" | "ph">[]): number {
-  return units.filter(isTtlFail).length;
+export function countTtlFails(
+  units: Pick<InvUnitRow, "age" | "ph">[],
+  t: InvTargets = DEFAULT_INV_TARGETS
+): number {
+  return units.filter((u) => isTtlFail(u, t)).length;
 }
 
 /** Days from snapshotDate to the 1st of next month (inclusive of next month start). */
@@ -142,7 +148,8 @@ function numDelta(curr: number | null, prev: number | null): number | null {
 export function computeDailyMetrics(
   storeId: string,
   snapshotDate: string,
-  units: InvUnitRow[]
+  units: InvUnitRow[],
+  t: InvTargets = DEFAULT_INV_TARGETS
 ): InvDailyMetrics {
   let over60 = 0;
   let over90 = 0;
@@ -163,15 +170,15 @@ export function computeDailyMetrics(
   for (const u of operating) {
     if ((u.age ?? 0) >= 60) over60 += 1;
     if ((u.age ?? 0) >= 90) over90 += 1;
-    if ((u.ph ?? 0) >= FULL_PHOTO_COUNT) full += 1;
+    if ((u.ph ?? 0) >= t.fullPhotoCount) full += 1;
     if ((u.ph ?? 0) === 0) noPh += 1;
-    if (isTtlFail(u)) ttlFail += 1;
+    if (isTtlFail(u, t)) ttlFail += 1;
     if (u.disp === "subprime") {
       subprime += 1;
     } else {
       retail += 1;
       const dsr = u.dsr ?? 0;
-      if (dsr >= STALE_DAYS) stale += 1;
+      if (dsr >= t.staleDays) stale += 1;
       if (u.price == null) noPrice += 1;
     }
     if (isHotUnit(u.age, snapshotDate)) {

@@ -1,12 +1,11 @@
 "use client";
 
-import { FULL_PHOTO_COUNT, INV_TARGETS } from "@/lib/inventory-command/config";
+import type { InvTargets, PurchaseRule } from "@/lib/inventory-command/settings";
 import {
   collectDhUnitsForStore,
   dhHighLookersNotSelling,
   dhLowVisibility,
   dhMerchGaps,
-  dhPrefixForStore,
   dhSummary,
   type DhPurchaseOverlay,
   type DhUnitRow,
@@ -104,26 +103,31 @@ export default function DhPurchasesTab({
   units,
   storeId,
   storeName,
+  purchase,
+  targets,
   purchases = [],
 }: {
   units: InvUnitRow[];
   storeId: string;
   storeName: string;
+  purchase: PurchaseRule;
+  targets: InvTargets;
   purchases?: DhPurchaseOverlay[];
 }) {
-  const prefix = dhPrefixForStore(storeName);
-  const rows = collectDhUnitsForStore(units, storeId, storeName, purchases);
-  const summary = dhSummary(rows);
-  const merchGaps = dhMerchGaps(rows);
+  const prefix = purchase.stockPrefixes.join("/");
+  const rows = collectDhUnitsForStore(units, storeId, storeName, purchase.stockPrefixes, purchases);
+  const summary = dhSummary(rows, targets.fullPhotoCount);
+  const merchGaps = dhMerchGaps(rows, targets.fullPhotoCount);
   const lookers = dhHighLookersNotSelling(rows);
   const lowVis = dhLowVisibility(rows);
   const cols = baseDhCols();
 
-  if (!prefix) {
+  if (purchase.stockPrefixes.length === 0) {
     return (
       <IcEmpty>
-        DH Purchases is set up for Linn (DHL) and Centralia (DHC). Switch to one of those
-        stores to track your cars.
+        This store has no purchase stock prefix yet, so {purchase.sourceName} cars can&apos;t
+        be picked out. Add one in Setup → Inventory Command (for example DHL, for stock numbers
+        like DHL1042).
       </IcEmpty>
     );
   }
@@ -131,8 +135,8 @@ export default function DhPurchasesTab({
   if (rows.length === 0) {
     return (
       <IcEmpty>
-        No {prefix} purchases in this store&apos;s latest snapshot. DH cars here are stock
-        numbers that start with &quot;{prefix}&quot;.
+        No {prefix} purchases in this store&apos;s latest snapshot. {purchase.sourceName} cars
+        here are stock numbers that start with {prefix} followed by digits.
       </IcEmpty>
     );
   }
@@ -155,17 +159,17 @@ export default function DhPurchasesTab({
         <IcKpi
           label="Needs photos"
           value={summary.photoGaps}
-          sub={`under ${FULL_PHOTO_COUNT} photos`}
+          sub={`under ${targets.fullPhotoCount} photos`}
           status={summary.photoGaps ? "warn" : "ok"}
         />
         <IcKpi
           label="Avg age"
           value={summary.avgAge != null ? `${fmtNum(summary.avgAge, 0)}d` : "—"}
-          sub={`target ≤ ${INV_TARGETS.turnDays}d`}
+          sub={`target ≤ ${targets.turnDays}d`}
           status={
             summary.avgAge == null
               ? "neutral"
-              : summary.avgAge > INV_TARGETS.turnDays
+              : summary.avgAge > targets.turnDays
                 ? "bad"
                 : "ok"
           }
@@ -295,7 +299,7 @@ export default function DhPurchasesTab({
       </IcPanel>
 
       <p className="mt-2 text-xs" style={{ color: IC.muted }}>
-        Linn = DHL · Centralia = DHC · SRP/VDP = AutoTrader + Cars.com · JD Trade = vAuto JD
+        {prefix} = {purchase.sourceName} · SRP/VDP = AutoTrader + Cars.com · JD Trade = vAuto JD
         Power trade-in · MMR − Cost = wholesale water
       </p>
     </div>

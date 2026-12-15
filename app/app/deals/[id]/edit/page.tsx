@@ -19,6 +19,7 @@ import {
   resolveAcqSource,
 } from "@/lib/inventory-command/acq-source";
 import { safeDealsReturnTo } from "@/lib/deals/registry-url";
+import { loadInventorySettings } from "@/lib/inventory-command/settings";
 
 type DealRow = {
   id: string;
@@ -250,15 +251,19 @@ export default async function EditDealPage({
   const dealDeptName = departments.find((d) => d.id === deal.department_id)?.name;
   const stockKey = normStk(deal.stock_number);
   if (stockKey && isPreOwnedDepartment(dealDeptName)) {
-    const { data: tagRows } = await supabase
-      .from("inv_acq_tags")
-      .select("stk,source")
-      .eq("store_id", deal.store_id)
-      .eq("stk", stockKey);
+    const [{ data: tagRows }, invSettings] = await Promise.all([
+      supabase
+        .from("inv_acq_tags")
+        .select("stk,source")
+        .eq("store_id", deal.store_id)
+        .eq("stk", stockKey),
+      loadInventorySettings(supabase, [deal.store_id]),
+    ]);
     const resolved = resolveAcqSource(
       stockKey,
       manualTagMap((tagRows ?? []) as { stk: string; source: string }[]),
-      preOwnedSourceNames(allAcquisitionSources, acquisitionSourceDepartments, departments)
+      preOwnedSourceNames(allAcquisitionSources, acquisitionSourceDepartments, departments),
+      invSettings[deal.store_id]!.purchase
     );
     if (resolved.source && resolved.origin) {
       inventorySuggestedSource = { source: resolved.source, origin: resolved.origin };

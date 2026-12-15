@@ -1,6 +1,7 @@
 "use client";
 
-import { OVER_MARKET_POM, STALE_14_DAYS, STALE_DAYS } from "@/lib/inventory-command/config";
+import { OVER_MARKET_POM, STALE_14_DAYS } from "@/lib/inventory-command/config";
+import type { InvTargets } from "@/lib/inventory-command/settings";
 import { overMarketUnits, retailNoPrice, retailStale } from "@/lib/inventory-command/midmo";
 import type { InvUnitRow } from "@/lib/inventory-command/types";
 import {
@@ -19,7 +20,14 @@ import {
 import { IcKpi, IcPanel } from "../ui/primitives";
 import { IcTable, type IcCol } from "../ui/IcTable";
 
-export default function PricingTab({ units }: { units: InvUnitRow[] }) {
+export default function PricingTab({
+  units,
+  targets,
+}: {
+  units: InvUnitRow[];
+  targets: InvTargets;
+}) {
+  const STALE_DAYS = targets.staleDays;
   const stale7 = retailStale(units, STALE_DAYS).sort((a, b) => (b.dsr ?? 0) - (a.dsr ?? 0));
   const stale14 = retailStale(units, STALE_14_DAYS);
   const noPrice = retailNoPrice(units).sort((a, b) => (b.age ?? 0) - (a.age ?? 0));

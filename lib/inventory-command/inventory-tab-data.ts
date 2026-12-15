@@ -5,6 +5,7 @@ import { flattenAcquisitionSourceDepartmentLinks } from "@/lib/acquisition-sourc
 import { isPreOwnedDepartment } from "@/lib/buy-box/sale-books";
 import { preOwnedSourceNames, type SoldDeal } from "./acq-source";
 import { normalizeDisp } from "./compute";
+import { DEFAULT_INV_SETTINGS, loadInventorySettings, type InvSettings } from "./settings";
 import type { InvDisposition, InvMovement, InvUnitDetailRow } from "./types";
 
 export const INV_UNIT_DETAIL_SELECT =
@@ -45,6 +46,8 @@ export type StoreSourceContext = {
   sourceNames: string[];
   preOwnedDeptIds: string[];
   tags: { stk: string; source: string }[];
+  /** The store's own targets and purchase rule. */
+  settings: InvSettings;
 };
 
 export async function loadStoreSourceContext(
@@ -52,10 +55,12 @@ export async function loadStoreSourceContext(
   storeIds: string[]
 ): Promise<Record<string, StoreSourceContext>> {
   const out: Record<string, StoreSourceContext> = {};
-  for (const id of storeIds) out[id] = { sourceNames: [], preOwnedDeptIds: [], tags: [] };
+  for (const id of storeIds) {
+    out[id] = { sourceNames: [], preOwnedDeptIds: [], tags: [], settings: DEFAULT_INV_SETTINGS };
+  }
   if (storeIds.length === 0) return out;
 
-  const [sources, departments, tags] = await Promise.all([
+  const [sources, departments, tags, settings] = await Promise.all([
     fetchAll<{
       id: string;
       name: string;
@@ -85,6 +90,7 @@ export async function loadStoreSourceContext(
         .order("stk")
         .range(from, to)
     ),
+    loadInventorySettings(supabase, storeIds),
   ]);
 
   for (const storeId of storeIds) {
@@ -100,6 +106,7 @@ export async function loadStoreSourceContext(
       tags: tags
         .filter((t) => t.store_id === storeId)
         .map((t) => ({ stk: t.stk, source: t.source })),
+      settings: settings[storeId] ?? DEFAULT_INV_SETTINGS,
     };
   }
   return out;

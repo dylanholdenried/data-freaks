@@ -19,7 +19,7 @@ import {
   type TaggedUnit,
 } from "@/lib/inventory-command/acq-source";
 import { nonWholesaleUnits } from "@/lib/inventory-command/compute";
-import { FULL_PHOTO_COUNT } from "@/lib/inventory-command/config";
+import type { InvSettings, InvTargets, PurchaseRule } from "@/lib/inventory-command/settings";
 import { fmtMoney, fmtMoneyCompact, fmtNum, fmtPct } from "@/lib/inventory-command/format";
 import { AGE_BUCKETS, ageBucket, IC, type AgeBucket } from "@/lib/inventory-command/midmo";
 import type { InvDisposition, InvMovement, InvUnitDetailRow } from "@/lib/inventory-command/types";
@@ -42,6 +42,8 @@ import UnitDrawer from "../ui/UnitDrawer";
 
 export type InventoryTabData = {
   sourceNames: string[];
+  /** This store's targets and purchase rule. */
+  settings: InvSettings;
   tags: { stk: string; source: string }[];
   recentMovements: InvMovement[];
   soldDeals: SoldDeal[];
@@ -82,10 +84,11 @@ export function tagUnits(
     snapshotDate: string;
     manual: Map<string, string>;
     sourceNames: string[];
+    purchase: PurchaseRule;
   }
 ): TaggedUnit[] {
   return units.map((u) => {
-    const r = resolveAcqSource(u.stk, ctx.manual, ctx.sourceNames);
+    const r = resolveAcqSource(u.stk, ctx.manual, ctx.sourceNames, ctx.purchase);
     return {
       ...u,
       storeId: ctx.storeId,
@@ -101,11 +104,12 @@ export function tagUnits(
 function tagMovements(
   movements: InvMovement[],
   manual: Map<string, string>,
-  sourceNames: string[]
+  sourceNames: string[],
+  purchase: PurchaseRule
 ): TaggedMovement[] {
   return movements.map((m) => ({
     ...m,
-    source: resolveAcqSource(m.stk, manual, sourceNames).source,
+    source: resolveAcqSource(m.stk, manual, sourceNames, purchase).source,
   }));
 }
 
@@ -180,7 +184,9 @@ export default function InventoryTab({
   snapshotDate: string;
   data: InventoryTabData;
 }) {
-  const { sourceNames, tags, recentMovements, soldDeals, canTagSources } = data;
+  const { sourceNames, settings, tags, recentMovements, soldDeals, canTagSources } = data;
+  const purchase = settings.purchase;
+  const fullPhotos = settings.targets.fullPhotoCount;
 
   const [overrides, setOverrides] = useState<Map<string, string | null>>(new Map());
   const [saving, setSaving] = useState<Set<string>>(new Set());
@@ -242,8 +248,8 @@ export default function InventoryTab({
   // Every car in the upload (incl. wholesale) feeds the source-health table only;
   // the KPIs and the car list stay prime + subprime.
   const taggedAll = useMemo(
-    () => tagUnits(units, { storeId, storeName, snapshotDate, manual, sourceNames }),
-    [units, storeId, storeName, snapshotDate, manual, sourceNames]
+    () => tagUnits(units, { storeId, storeName, snapshotDate, manual, sourceNames, purchase }),
+    [units, storeId, storeName, snapshotDate, manual, sourceNames, purchase]
   );
   const tagged = useMemo(() => nonWholesaleUnits(taggedAll), [taggedAll]);
   // The "All inventory" list follows the Prime / Subprime / Wholesale pills too.
@@ -290,7 +296,9 @@ export default function InventoryTab({
       const allUnits: TaggedUnit[] = [];
       const allMoves: TaggedMovement[] = [];
       const asOfByStore: Record<string, string> = {};
+      const targetsByStore: Record<string, InvTargets> = {};
       for (const s of allData.stores) {
+        targetsByStore[s.id] = s.settings.targets;
         const m =
           s.id === storeId ? manual : manualTagMap(s.tags);
         asOfByStore[s.id] = s.snapshotDate;
@@ -301,25 +309,28 @@ export default function InventoryTab({
             snapshotDate: s.snapshotDate,
             manual: m,
             sourceNames: s.sourceNames,
+            purchase: s.settings.purchase,
           })
         );
         allMoves.push(
           ...tagMovements(
             allData.movements.filter((mv) => mv.store_id === s.id),
             m,
-            s.sourceNames
+            s.sourceNames,
+            s.settings.purchase
           )
         );
       }
-      return { units: allUnits, movements: allMoves, sold: allData.sold, asOfByStore };
+      return { units: allUnits, movements: allMoves, sold: allData.sold, asOfByStore, targetsByStore };
     }
     return {
       units: taggedAll,
-      movements: tagMovements(recentMovements, manual, sourceNames),
+      movements: tagMovements(recentMovements, manual, sourceNames, purchase),
       sold: soldDeals,
       asOfByStore: { [storeId]: snapshotDate },
+      targetsByStore: { [storeId]: settings.targets },
     };
-  }, [scope, allData, storeId, manual, taggedAll, recentMovements, sourceNames, soldDeals, snapshotDate]);
+  }, [scope, allData, storeId, manual, taggedAll, recentMovements, sourceNames, purchase, settings, soldDeals, snapshotDate]);
 
   const split = scope === "all" && splitByStore;
 
@@ -334,6 +345,7 @@ export default function InventoryTab({
         asOfByStore: scoped.asOfByStore,
         splitByStore: split,
         storeNames,
+        targetsByStore: scoped.targetsByStore,
       }),
     [scoped, soldWindow, split, storeNames, dispSel]
   );
@@ -384,8 +396,8 @@ export default function InventoryTab({
       if (ageFilter !== "all" && ageBucket(u.age) !== ageFilter) return false;
       if (dispFilter !== "all" && u.disp !== dispFilter) return false;
       const ph = u.ph ?? 0;
-      if (photoFilter === "full" && ph < FULL_PHOTO_COUNT) return false;
-      if (photoFilter === "temp" && (ph === 0 || ph >= FULL_PHOTO_COUNT)) return false;
+      if (photoFilter === "full" && ph < fullPhotos) return false;
+      if (photoFilter === "temp" && (ph === 0 || ph >= fullPhotos)) return false;
       if (photoFilter === "none" && ph !== 0) return false;
       if (priceFilter === "priced" && u.price == null) return false;
       if (priceFilter === "unpriced" && u.price != null) return false;
@@ -398,7 +410,7 @@ export default function InventoryTab({
       }
       return true;
     });
-  }, [listUnits, search, sourceFilter, ageFilter, dispFilter, photoFilter, priceFilter, soldOnly, soldStill]);
+  }, [listUnits, search, sourceFilter, ageFilter, dispFilter, photoFilter, fullPhotos, priceFilter, soldOnly, soldStill]);
 
   const untagged = tagged.filter((u) => !u.source).length;
   const drawerUnit = drawerStk ? taggedAll.find((u) => u.stk === drawerStk) ?? null : null;
@@ -592,6 +604,7 @@ export default function InventoryTab({
           rows={health.rows}
           total={health.total}
           soldWindowDays={soldWindow}
+          turnDays={settings.targets.turnDays}
           showStore={split}
           activeKey={
             sourceFilter == null
@@ -689,7 +702,7 @@ export default function InventoryTab({
             aria-label="Filter by photos"
           >
             <option value="all">All photos</option>
-            <option value="full">Full set ({FULL_PHOTO_COUNT}+)</option>
+            <option value="full">Full set ({fullPhotos}+)</option>
             <option value="temp">Temp set</option>
             <option value="none">No photos</option>
           </select>
@@ -876,8 +889,11 @@ export default function InventoryTab({
         />
         <p className="mt-2 text-[11px] leading-relaxed" style={{ color: IC.muted }}>
           Source rules: 6 digits + A/AA = New Car Trade · 6 digits + B or later = Used Car Trade ·
-          DH + 4 digits = Dylan Purchase · DH/CP/4-digit ending in a letter = Used Car Trade · CP +
-          4 digits and plain 4-digit stocks need a manual tag. A C prefix on 6-digit stocks follows
+          {purchase.stockPrefixes.length > 0
+            ? `${purchase.stockPrefixes.join(" / ")} + digits = ${purchase.sourceName} · the same ending in a letter = Used Car Trade · `
+            : ""}
+          CP/4-digit ending in a letter = Used Car Trade · CP + 4 digits and plain 4-digit stocks
+          need a manual tag. A C prefix on 6-digit stocks follows
           the same trade rules. Manual tags win and are kept forever until changed.
         </p>
       </IcPanel>

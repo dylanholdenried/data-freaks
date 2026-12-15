@@ -1,7 +1,7 @@
 "use client";
 
 import { priceBand, type SourceHealthRow } from "@/lib/inventory-command/acq-source";
-import { INV_TARGETS } from "@/lib/inventory-command/config";
+import { DEFAULT_INV_TARGETS } from "@/lib/inventory-command/settings";
 import { fmtMoney, fmtNum, fmtPct } from "@/lib/inventory-command/format";
 import {
   AGE_BUCKET_COLORS,
@@ -24,9 +24,9 @@ export function spreadTone(n: number | null | undefined): string {
   return n < 0 ? IC.red : IC.green;
 }
 
-function daysSupplyTone(n: number | null): string {
+function daysSupplyTone(n: number | null, turnDays: number): string {
   if (n == null) return IC.muted;
-  if (n <= INV_TARGETS.turnDays) return IC.green;
+  if (n <= turnDays) return IC.green;
   if (n <= 60) return IC.yellow;
   return IC.red;
 }
@@ -64,6 +64,7 @@ export default function SourceHealthTable({
   rows,
   total,
   soldWindowDays,
+  turnDays = DEFAULT_INV_TARGETS.turnDays,
   showStore,
   activeKey,
   onSelect,
@@ -71,6 +72,8 @@ export default function SourceHealthTable({
   rows: SourceHealthRow[];
   total: SourceHealthRow;
   soldWindowDays: number;
+  /** The store's turn target (days); days supply at or under it shows green. */
+  turnDays?: number;
   showStore: boolean;
   activeKey: string | null;
   onSelect?: (row: SourceHealthRow) => void;
@@ -231,7 +234,7 @@ export default function SourceHealthTable({
       key: "daysSupply",
       label: "Days Supply",
       right: true,
-      color: (r) => daysSupplyTone(r.daysSupply),
+      color: (r) => daysSupplyTone(r.daysSupply, turnDays),
       render: (r) => (r.daysSupply == null ? "—" : fmtNum(r.daysSupply, 0)),
     },
     {

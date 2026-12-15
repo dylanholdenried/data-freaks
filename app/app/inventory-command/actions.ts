@@ -17,6 +17,7 @@ import {
   SOLD_LOOKBACK_DAYS,
   toDetailUnits,
 } from "@/lib/inventory-command/inventory-tab-data";
+import { DEFAULT_INV_SETTINGS, type InvSettings } from "@/lib/inventory-command/settings";
 import type { InvMovement, InvUnitDetailRow } from "@/lib/inventory-command/types";
 import { normalizeVin, type SoldDealByVin } from "@/lib/inventory-command/sold-still-listed";
 
@@ -150,6 +151,7 @@ export type AllStoresHealthPayload = {
     snapshotDate: string;
     sourceNames: string[];
     tags: { stk: string; source: string }[];
+    settings: InvSettings;
     units: InvUnitDetailRow[];
   }[];
   movements: InvMovement[];
@@ -220,6 +222,7 @@ export async function getAllStoresSourceHealthAction(): Promise<
           snapshotDate: latest.get(s.id)!.snapshot_date,
           sourceNames: contexts[s.id]?.sourceNames ?? [],
           tags: contexts[s.id]?.tags ?? [],
+          settings: contexts[s.id]?.settings ?? DEFAULT_INV_SETTINGS,
           units: unitsByStore[i] ?? [],
         })),
         movements,

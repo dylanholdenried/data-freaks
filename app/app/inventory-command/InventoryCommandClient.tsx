@@ -116,17 +116,22 @@ export default function InventoryCommandClient({
     return operatingUnits.filter((u) => isHotUnit(u.age, snapshotDate)).length;
   }, [operatingUnits, snapshotDate]);
 
+  const { targets, purchase } = inventoryTab.settings;
   const dhCount = useMemo(
-    () => collectDhUnitsForStore(operatingUnits, storeId, storeName, dhPurchases).length,
-    [operatingUnits, storeId, storeName, dhPurchases]
+    () =>
+      collectDhUnitsForStore(operatingUnits, storeId, storeName, purchase.stockPrefixes, dhPurchases)
+        .length,
+    [operatingUnits, storeId, storeName, purchase.stockPrefixes, dhPurchases]
   );
 
   const untaggedCount = useMemo(() => {
     const manual = manualTagMap(inventoryTab.tags);
     return operatingUnits.filter(
-      (u) => !resolveAcqSource(u.stk, manual, inventoryTab.sourceNames).source
+      (u) =>
+        !resolveAcqSource(u.stk, manual, inventoryTab.sourceNames, inventoryTab.settings.purchase)
+          .source
     ).length;
-  }, [operatingUnits, inventoryTab.tags, inventoryTab.sourceNames]);
+  }, [operatingUnits, inventoryTab.tags, inventoryTab.sourceNames, inventoryTab.settings]);
 
   const totalCost = useMemo(
     () => operatingUnits.reduce((s, u) => s + (u.cost || 0), 0),
@@ -149,7 +154,7 @@ export default function InventoryCommandClient({
               textTransform: "uppercase",
             }}
           >
-            MidMO Inventory Command
+            Inventory Command
           </div>
           <h1
             style={{
@@ -211,7 +216,7 @@ export default function InventoryCommandClient({
             t.id === "hot"
               ? `Hot List (${hotCount})`
               : t.id === "dh"
-                ? `DH Purchases (${dhCount})`
+                ? `${purchase.sourceName}s (${dhCount})`
                 : t.id === "inventory" && untaggedCount > 0
                   ? `Inventory (${untaggedCount} untagged)`
                   : t.id === "wholesale" && wholesaleOnly.length > 0
@@ -250,7 +255,7 @@ export default function InventoryCommandClient({
         ) : (
           <>
             {tab === "overview" ? (
-              <OverviewTab units={operatingUnits} snapshotDate={snapshotDate} />
+              <OverviewTab units={operatingUnits} snapshotDate={snapshotDate} targets={targets} />
             ) : null}
             {tab === "inventory" && snapshotDate ? (
               <InventoryTab
@@ -267,6 +272,8 @@ export default function InventoryCommandClient({
                 units={operatingUnits}
                 storeId={storeId}
                 storeName={storeName}
+                purchase={purchase}
+                targets={targets}
                 purchases={dhPurchases}
               />
             ) : null}
@@ -277,17 +284,18 @@ export default function InventoryCommandClient({
                 movements={movements}
                 priceActions={priceActions}
                 snapshotDate={snapshotDate}
+                targets={targets}
               />
             ) : null}
             {tab === "hot" ? (
-              <HotListTab units={operatingUnits} snapshotDate={snapshotDate} />
+              <HotListTab units={operatingUnits} snapshotDate={snapshotDate} targets={targets} />
             ) : null}
             {tab === "merchandising" ? (
-              <MerchandisingTab units={operatingUnits} />
+              <MerchandisingTab units={operatingUnits} targets={targets} />
             ) : null}
-            {tab === "pricing" ? <PricingTab units={operatingUnits} /> : null}
+            {tab === "pricing" ? <PricingTab units={operatingUnits} targets={targets} /> : null}
             {tab === "demand" ? <DemandTab units={operatingUnits} /> : null}
-            {tab === "mix" ? <MixTab units={operatingUnits} /> : null}
+            {tab === "mix" ? <MixTab units={operatingUnits} targets={targets} /> : null}
             {tab === "subprime" ? <SubprimeTab units={operatingUnits} /> : null}
             {tab === "wholesale" ? <WholesaleTab units={units} /> : null}
             {tab === "write_down_2026" && showWriteDown ? (

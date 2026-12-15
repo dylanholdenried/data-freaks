@@ -1,11 +1,15 @@
-/** DH Purchases — personal inventory by store stock prefix (DHL / DHC). */
+/**
+ * DealerACQ purchases on the lot: the cars whose stock number is one of the store's
+ * purchase prefixes followed by digits (Setup → Inventory Command; e.g. DHL1042).
+ */
 
 import {
   ACQ_STAGE_LABELS,
   type AcqPurchaseStage,
 } from "@/lib/acquire/types";
 import { displayYmm } from "@/lib/acquire/incoming";
-import { FULL_PHOTO_COUNT } from "./config";
+import { isPurchaseStock } from "./acq-source";
+import { DEFAULT_INV_TARGETS } from "./settings";
 import {
   calledAction,
   formatVehYmm,
@@ -83,31 +87,12 @@ function vehFromPurchase(p: DhPurchaseOverlay | undefined, fallbackVeh: string |
   return formatVehYmm(fallbackVeh);
 }
 
-/** Linn → DHL, Centralia → DHC. */
-export function dhPrefixForStore(storeName: string): string | null {
-  const n = storeName.toLowerCase();
-  if (n.includes("linn")) return "DHL";
-  if (n.includes("centralia")) return "DHC";
-  return null;
-}
-
 /**
- * True for DH purchases only — prefix DHL/DHC and a numeric suffix.
- * Stocks ending in a letter (e.g. DHL1000A) are trades, not DH purchases.
+ * The store's purchases: prefix + digits only. A stock ending in a letter (e.g. DHL1000A)
+ * is a trade taken on a purchase, not a purchase.
  */
-export function isDhStockForStore(
-  stk: string | null | undefined,
-  storeName: string
-): boolean {
-  const prefix = dhPrefixForStore(storeName);
-  if (!prefix) return false;
-  const key = (stk ?? "").trim().toUpperCase();
-  if (!key.startsWith(prefix)) return false;
-  return !/[A-Z]$/.test(key);
-}
-
-export function dhUnitsForStore(units: InvUnitRow[], storeName: string): InvUnitRow[] {
-  return units.filter((u) => isDhStockForStore(u.stk, storeName));
+export function dhUnitsForStore(units: InvUnitRow[], stockPrefixes: string[]): InvUnitRow[] {
+  return units.filter((u) => isPurchaseStock(u.stk, stockPrefixes));
 }
 
 function avgOf(nums: number[]): number | null {
@@ -148,10 +133,11 @@ export function collectDhUnitsForStore(
   units: InvUnitRow[],
   storeId: string,
   storeName: string,
+  stockPrefixes: string[],
   purchases: DhPurchaseOverlay[] = []
 ): DhUnitRow[] {
   const byStock = buildDhPurchaseMap(purchases);
-  return dhUnitsForStore(units, storeName)
+  return dhUnitsForStore(units, stockPrefixes)
     .map((u) => enrichDhUnit(u, storeId, storeName, byStock.get(normStock(u.stk))))
     .sort((a, b) => (b.age ?? 0) - (a.age ?? 0));
 }
@@ -160,17 +146,23 @@ export function dhNeedsPrice(rows: DhUnitRow[]): DhUnitRow[] {
   return rows.filter((u) => u.price == null).sort((a, b) => (b.age ?? 0) - (a.age ?? 0));
 }
 
-export function dhNeedsPhotos(rows: DhUnitRow[]): DhUnitRow[] {
+export function dhNeedsPhotos(
+  rows: DhUnitRow[],
+  fullPhotoCount = DEFAULT_INV_TARGETS.fullPhotoCount
+): DhUnitRow[] {
   return rows
-    .filter((u) => (u.ph ?? 0) < FULL_PHOTO_COUNT)
+    .filter((u) => (u.ph ?? 0) < fullPhotoCount)
     .sort((a, b) => (a.ph ?? 0) - (b.ph ?? 0) || (b.age ?? 0) - (a.age ?? 0));
 }
 
 /** Unpriced and/or incomplete photos — merchandising blockers. */
-export function dhMerchGaps(rows: DhUnitRow[]): DhUnitRow[] {
+export function dhMerchGaps(
+  rows: DhUnitRow[],
+  fullPhotoCount = DEFAULT_INV_TARGETS.fullPhotoCount
+): DhUnitRow[] {
   const seen = new Set<string>();
   const out: DhUnitRow[] = [];
-  for (const u of [...dhNeedsPrice(rows), ...dhNeedsPhotos(rows)]) {
+  for (const u of [...dhNeedsPrice(rows), ...dhNeedsPhotos(rows, fullPhotoCount)]) {
     const key = `${u.storeId}:${u.stk}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -208,7 +200,10 @@ export function dhLowVisibility(rows: DhUnitRow[]): DhUnitRow[] {
     .sort((a, b) => (a.spd ?? 0) - (b.spd ?? 0) || (b.age ?? 0) - (a.age ?? 0));
 }
 
-export function dhSummary(rows: DhUnitRow[]) {
+export function dhSummary(
+  rows: DhUnitRow[],
+  fullPhotoCount = DEFAULT_INV_TARGETS.fullPhotoCount
+) {
   const ages = rows.map((u) => u.age).filter((a): a is number => a != null);
   const mmrSpreads = rows
     .map((u) => u.mmrSpread)
@@ -219,7 +214,7 @@ export function dhSummary(rows: DhUnitRow[]) {
   return {
     count: rows.length,
     noPrice: rows.filter((u) => u.price == null).length,
-    photoGaps: rows.filter((u) => (u.ph ?? 0) < FULL_PHOTO_COUNT).length,
+    photoGaps: rows.filter((u) => (u.ph ?? 0) < fullPhotoCount).length,
     avgAge: avgOf(ages),
     costTied: rows.reduce((s, u) => s + (u.cost || 0), 0),
     avgMmrSpread: avgOf(mmrSpreads),

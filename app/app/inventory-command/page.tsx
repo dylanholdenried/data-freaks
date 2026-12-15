@@ -29,6 +29,7 @@ import {
 import type { DhPurchaseOverlay } from "@/lib/inventory-command/dh-purchases";
 import { ACQ_STAGES, type AcqPurchaseStage } from "@/lib/acquire/types";
 import { countTtlFails } from "@/lib/inventory-command/compute";
+import { DEFAULT_INV_SETTINGS, loadInventorySettings } from "@/lib/inventory-command/settings";
 import {
   isJimButlerStore,
   loadWriteDownDeals,
@@ -125,6 +126,10 @@ export default async function InventoryCommandPage({
   const snapshotId = latestSnapIdByStore[initialStoreId];
   const snapshotDate = latestByStore[initialStoreId];
 
+  const storeTargets =
+    (await loadInventorySettings(supabase, [initialStoreId]))[initialStoreId]?.targets ??
+    DEFAULT_INV_SETTINGS.targets;
+
   let units: InvUnitDetailRow[] = [];
   if (snapshotId) {
     const { data: unitRows } = await supabase
@@ -156,13 +161,13 @@ export default async function InventoryCommandPage({
   const metricsHistory = ((historyRows ?? []) as InvDailyMetrics[]).map((m) => {
     // Live-correct TTL for the latest snapshot (older rows stay as stored until re-ingest).
     if (snapshotDate && m.snapshot_date === snapshotDate && units.length > 0) {
-      return { ...m, ttl_fail: countTtlFails(units) };
+      return { ...m, ttl_fail: countTtlFails(units, storeTargets) };
     }
     return m;
   });
 
   if (metrics && units.length > 0) {
-    metrics = { ...metrics, ttl_fail: countTtlFails(units) };
+    metrics = { ...metrics, ttl_fail: countTtlFails(units, storeTargets) };
   }
 
   // Trends scores every movement and price change inside that same window, so load
@@ -263,6 +268,7 @@ export default async function InventoryCommandPage({
       dhPurchases={dhPurchases}
       inventoryTab={{
         sourceNames: sourceContext.sourceNames,
+        settings: sourceContext.settings,
         tags: sourceContext.tags,
         recentMovements,
         soldDeals,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { FULL_PHOTO_COUNT } from "@/lib/inventory-command/config";
+import type { InvTargets } from "@/lib/inventory-command/settings";
 import { isHotUnit } from "@/lib/inventory-command/compute";
 import { fmtMoney, fmtNum } from "@/lib/inventory-command/format";
 import { IC } from "@/lib/inventory-command/midmo";
@@ -108,12 +108,14 @@ export default function TrendsTab({
   movements,
   priceActions,
   snapshotDate,
+  targets,
 }: {
   history: InvDailyMetrics[];
   units: InvUnitRow[];
   movements: InvMovement[];
   priceActions: InvPriceAction[];
   snapshotDate: string | null;
+  targets: InvTargets;
 }) {
   const series = useMemo(
     () => [...history].sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date)),
@@ -140,12 +142,12 @@ export default function TrendsTab({
   const incompleteReachedFull = units.filter((u) => {
     if (u.d_ph == null) return false;
     const prevPh = (u.ph ?? 0) - u.d_ph;
-    return prevPh < FULL_PHOTO_COUNT && (u.ph ?? 0) >= FULL_PHOTO_COUNT;
+    return prevPh < targets.fullPhotoCount && (u.ph ?? 0) >= targets.fullPhotoCount;
   });
   const stillIncompletePrev = units.filter((u) => {
     if (u.d_ph == null) return false;
     const prevPh = (u.ph ?? 0) - u.d_ph;
-    return prevPh < FULL_PHOTO_COUNT;
+    return prevPh < targets.fullPhotoCount;
   });
 
   const hot = snapshotDate ? units.filter((u) => isHotUnit(u.age, snapshotDate)) : [];

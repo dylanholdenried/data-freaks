@@ -10,6 +10,8 @@ import { CheckCircle2, PlusCircle, UserMinus, UserCheck } from "lucide-react";
 import { updateOnboardingChecklist } from "@/app/app/onboarding-actions";
 import { createAcquireBuyer, toggleAcquireBuyer } from "./acquire-buyer-actions";
 import DepartmentsSection from "./DepartmentsSection";
+import InventorySettingsSection from "./InventorySettingsSection";
+import type { InvSettings } from "@/lib/inventory-command/settings";
 import type { ManagedDepartment } from "./department-actions";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -47,6 +49,8 @@ interface Props {
   readOnly?: boolean;
   /** Platform / owner admins only. */
   canManageDepartments?: boolean;
+  /** Each store's Inventory Command settings (missing = defaults). */
+  inventorySettings?: Record<string, InvSettings>;
 }
 
 // ── Style constants (matches NewDealForm) ─────────────────────────────────────
@@ -1006,6 +1010,7 @@ export default function SetupClient({
   showOnboardingChecklist = false,
   readOnly = false,
   canManageDepartments = false,
+  inventorySettings = {},
 }: Props) {
   const [pending, startTransition] = useTransition();
   const [departmentRows, setDepartmentRows] = useState<DeptRow[]>(departments);
@@ -1167,6 +1172,14 @@ export default function SetupClient({
         hasActive
         readOnly={readOnly}
       />
+
+      {selectedStore ? (
+        <InventorySettingsSection
+          selectedStoreId={selectedStore.id}
+          initialSettings={inventorySettings}
+          canManage={canManageDepartments}
+        />
+      ) : null}
 
       {/* Section 6: Acquire Buyers */}
       <AcquireBuyersSection

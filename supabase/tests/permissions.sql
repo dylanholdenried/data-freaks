@@ -537,6 +537,57 @@ begin
   end;
   perform pg_temp.trusted();
 
+  -- W19 Inventory Command settings: same rules as score settings. Store and group admins
+  --     set their own stores only; View Only reads but cannot change; no other tenant;
+  --     anonymous visitors see nothing
+  begin
+    insert into public.store_inventory_settings (store_id, stock_target, purchase_stock_prefixes, updated_by)
+      values (s_b1, 150, array['ZB'], u_gb);
+    perform pg_temp.become(u_sa1);
+    begin
+      insert into public.store_inventory_settings (store_id, stock_target, purchase_stock_prefixes)
+        values (s_a1, 140, array['ZA']);
+      update public.store_inventory_settings set turn_days = 40 where store_id = s_a1;
+      get diagnostics m = row_count;
+      if m = 1 then pass := pass + 1; r := r || E'\nPASS W19a store admin saves and changes own store''s inventory settings';
+      else fail := fail + 1; r := r || E'\nFAIL W19a store admin updated ' || m || ' rows (expected 1)'; end if;
+    exception when others then
+      fail := fail + 1; r := r || E'\nFAIL W19a store admin blocked: ' || sqlerrm;
+    end;
+    begin
+      update public.store_inventory_settings set updated_by = u_ga where store_id = s_a1;
+      fail := fail + 1; r := r || E'\nFAIL W19b inventory settings change signed as another user';
+    exception when others then
+      pass := pass + 1; r := r || E'\nPASS W19b cannot sign an inventory settings change as another user';
+    end;
+    select count(*) into n from public.store_inventory_settings where store_id = s_b1;
+    update public.store_inventory_settings set stock_target = 1, updated_by = u_sa1 where store_id = s_b1;
+    get diagnostics m = row_count;
+    n := n + m;
+    delete from public.store_inventory_settings where store_id = s_b1;
+    get diagnostics m = row_count;
+    if n = 0 and m = 0 then pass := pass + 1; r := r || E'\nPASS W19c cannot see, change or delete another group''s inventory settings';
+    else fail := fail + 1; r := r || E'\nFAIL W19c reached group B inventory settings'; end if;
+    perform pg_temp.become(u_va1);
+    select count(*) into n from public.store_inventory_settings where store_id in (s_a1, s_b1);
+    update public.store_inventory_settings set stock_target = 1, updated_by = u_va1 where store_id = s_a1;
+    get diagnostics m = row_count;
+    if n = 1 and m = 0 then pass := pass + 1; r := r || E'\nPASS W19d View Only sees own store''s inventory settings and cannot change them';
+    else fail := fail + 1; r := r || E'\nFAIL W19d View Only saw ' || n || ' and changed ' || m || ' inventory settings'; end if;
+    raise exception 'rollback_ok';
+  exception when others then
+    if sqlerrm <> 'rollback_ok' then fail := fail + 1; r := r || E'\nFAIL W19 error: ' || sqlerrm; end if;
+  end;
+  perform pg_temp.trusted();
+  begin
+    perform pg_temp.become(null);
+    select count(*) into n from public.store_inventory_settings;
+    fail := fail + 1; r := r || E'\nFAIL W19e anonymous visitor can read inventory settings';
+  exception when others then
+    pass := pass + 1; r := r || E'\nPASS W19e anonymous visitor cannot read inventory settings';
+  end;
+  perform pg_temp.trusted();
+
   -- W18 Brake Plus: a store admin answers and closes their own deals; View Only cannot;
   --     closing needs an answer; nobody can type a closed date or turn the feature on
   begin

@@ -1,7 +1,8 @@
-/** MidMo Inventory Command helpers — colors, filters, called actions, veh parse. */
+/** Inventory Command helpers — colors, filters, called actions, veh parse. */
 
-import { FULL_PHOTO_COUNT, INV_TARGETS, OVER_MARKET_POM, STALE_DAYS } from "./config";
+import { OVER_MARKET_POM } from "./config";
 import { isHotUnit, isTtlFail } from "./compute";
+import { DEFAULT_INV_TARGETS, type InvTargets } from "./settings";
 import type { InvUnitRow } from "./types";
 
 export const IC = {
@@ -59,10 +60,13 @@ export function pomTone(pom: number | null | undefined): string {
   return IC.red;
 }
 
-export function photoTone(ph: number | null | undefined): string {
+export function photoTone(
+  ph: number | null | undefined,
+  fullPhotoCount = DEFAULT_INV_TARGETS.fullPhotoCount
+): string {
   const n = ph ?? 0;
   if (n === 0) return IC.red;
-  if (n < FULL_PHOTO_COUNT) return IC.yellow;
+  if (n < fullPhotoCount) return IC.yellow;
   return IC.green;
 }
 
@@ -74,20 +78,20 @@ export function mmrWater(u: Pick<InvUnitRow, "mmr" | "cost">): number | null {
 export type CalledAction = { label: string; color: string };
 
 /** Exact MidMo called-action priority order. */
-export function calledAction(u: InvUnitRow): CalledAction {
+export function calledAction(u: InvUnitRow, t: InvTargets = DEFAULT_INV_TARGETS): CalledAction {
   if ((u.age ?? 0) >= 120) {
     return { label: "Wholesale / auction run", color: IC.red };
   }
   if (u.pom != null && u.pom > OVER_MARKET_POM) {
     return { label: "Reprice to ≤100% mkt", color: IC.red };
   }
-  if ((u.ph ?? 0) < FULL_PHOTO_COUNT) {
+  if ((u.ph ?? 0) < t.fullPhotoCount) {
     return { label: "Photos first, then price", color: IC.orange };
   }
   if (u.vr != null && u.vr >= 1.5 && (u.vdp ?? 0) >= 20) {
     return { label: "Price move — demand exists", color: IC.yellow };
   }
-  if ((u.dsr ?? 0) >= STALE_DAYS) {
+  if ((u.dsr ?? 0) >= t.staleDays) {
     return { label: `Reprice today (stale ${u.dsr}d)`, color: IC.orange };
   }
   return { label: "Price move + spiff", color: IC.yellow };
@@ -172,12 +176,18 @@ export function retailNoPrice(units: InvUnitRow[]): InvUnitRow[] {
   return units.filter((u) => u.disp === "retail" && u.price == null);
 }
 
-export function retailStale(units: InvUnitRow[], days = STALE_DAYS): InvUnitRow[] {
+export function retailStale(
+  units: InvUnitRow[],
+  days = DEFAULT_INV_TARGETS.staleDays
+): InvUnitRow[] {
   return units.filter((u) => u.disp === "retail" && (u.dsr ?? -1) >= days);
 }
 
-export function ttlFailUnits(units: InvUnitRow[]): InvUnitRow[] {
-  return units.filter((u) => u.disp !== "wholesale" && isTtlFail(u));
+export function ttlFailUnits(
+  units: InvUnitRow[],
+  t: InvTargets = DEFAULT_INV_TARGETS
+): InvUnitRow[] {
+  return units.filter((u) => u.disp !== "wholesale" && isTtlFail(u, t));
 }
 
 export function hotUnits(units: InvUnitRow[], snapshotDate: string): InvUnitRow[] {
@@ -221,9 +231,12 @@ export function overMarketUnits(units: InvUnitRow[]): InvUnitRow[] {
   return units.filter((u) => u.disp === "retail" && (u.pom ?? 0) > OVER_MARKET_POM);
 }
 
-export function buildToShort(unitsInStock: number): string {
-  const short = INV_TARGETS.stock - unitsInStock;
-  if (short > 0) return `build to ${INV_TARGETS.stock} · ${short} short`;
-  if (short < 0) return `build to ${INV_TARGETS.stock} · ${Math.abs(short)} over`;
-  return `build to ${INV_TARGETS.stock} · on target`;
+export function buildToShort(
+  unitsInStock: number,
+  target = DEFAULT_INV_TARGETS.stock
+): string {
+  const short = target - unitsInStock;
+  if (short > 0) return `build to ${target} · ${short} short`;
+  if (short < 0) return `build to ${target} · ${Math.abs(short)} over`;
+  return `build to ${target} · on target`;
 }

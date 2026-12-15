@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import SetupClient from "./SetupClient";
 import SelectAutoGroupEmptyState from "../SelectAutoGroupEmptyState";
 import { flattenAcquisitionSourceDepartmentLinks } from "@/lib/acquisition-sources";
+import { loadInventorySettings } from "@/lib/inventory-command/settings";
 
 type StoreRow = { id: string; name: string };
 type DeptRow = {
@@ -99,7 +100,7 @@ export default async function SetupPage({
   }
 
   // Parallel: departments, salespeople, acquisition sources, finance managers, acquire buyers
-  const [deptRes, spRes, srcRes, fmRes, buyersRes] = await Promise.all([
+  const [deptRes, spRes, srcRes, fmRes, buyersRes, inventorySettings] = await Promise.all([
     supabase
       .from("departments")
       .select("id,name,store_id,rolls_up_to_department_id,is_active")
@@ -125,6 +126,7 @@ export default async function SetupPage({
       .select("id,name,active")
       .eq("dealer_group_id", dealerGroupId)
       .order("name"),
+    loadInventorySettings(supabase, storeIds),
   ]);
 
   const departments = (deptRes.data ?? []) as unknown as DeptRow[];
@@ -170,6 +172,7 @@ export default async function SetupPage({
       showOnboardingChecklist={showOnboardingChecklist}
       readOnly={readOnly}
       canManageDepartments={canManageDepartments}
+      inventorySettings={inventorySettings}
     />
   );
 }

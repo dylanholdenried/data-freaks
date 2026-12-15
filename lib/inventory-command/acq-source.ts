@@ -7,13 +7,12 @@ import {
 } from "@/lib/acquisition-sources";
 import { isPreOwnedDepartment } from "@/lib/buy-box/sale-books";
 import { isHotUnit, parseDateOnly } from "./compute";
-import { FULL_PHOTO_COUNT, STALE_DAYS } from "./config";
+import { DEFAULT_INV_TARGETS, type InvTargets, type PurchaseRule } from "./settings";
 import { AGE_BUCKETS, ageBucket, type AgeBucket } from "./midmo";
 import type { InvDisposition, InvMovement, InvUnitDetailRow } from "./types";
 
 export const SOURCE_NEW_TRADE = "New Car Trade";
 export const SOURCE_USED_TRADE = "Used Car Trade";
-export const SOURCE_DYLAN = "Dylan Purchase";
 
 /** Group key for units/deals without a source. */
 export const NO_SOURCE_KEY = "__none";
@@ -30,8 +29,24 @@ export function normStk(stk: string | null | undefined): string {
   return (stk ?? "").trim().toUpperCase();
 }
 
-/** Stock-number rules. Order matters: the first match wins. */
-export function autoSourceForStock(stk: string | null | undefined): AutoSourceResult {
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** True when the stock number is one of the store's purchase prefixes followed by digits only. */
+export function isPurchaseStock(stk: string | null | undefined, prefixes: string[]): boolean {
+  const s = normStk(stk);
+  return prefixes.some((p) => p && new RegExp(`^${escapeRe(p.toUpperCase())}\\d+$`).test(s));
+}
+
+/**
+ * Stock-number rules. Order matters: the first match wins. `purchase` is the store's own
+ * rule for the cars DealerACQ bought (its source name and stock prefixes).
+ */
+export function autoSourceForStock(
+  stk: string | null | undefined,
+  purchase: PurchaseRule
+): AutoSourceResult {
   const s = normStk(stk);
   if (!s) return { source: null, note: null };
 
@@ -39,8 +54,17 @@ export function autoSourceForStock(stk: string | null | undefined): AutoSourceRe
   if (/^C?\d{6}A{1,2}$/.test(s)) return { source: SOURCE_NEW_TRADE, note: null };
   if (/^C?\d{6}[A-Z]+$/.test(s)) return { source: SOURCE_USED_TRADE, note: null };
 
-  if (/^DH[A-Z]*\d{4}$/.test(s)) return { source: SOURCE_DYLAN, note: null };
-  if (/^DH.*[A-Z]$/.test(s)) return { source: SOURCE_USED_TRADE, note: null };
+  // A DealerACQ purchase: the store's prefix + digits (e.g. DHL1042).
+  if (isPurchaseStock(s, purchase.stockPrefixes)) {
+    return { source: purchase.sourceName, note: null };
+  }
+  // A trade taken on a purchase: the same prefix, ending in a letter (e.g. DHL1042A).
+  if (
+    /[A-Z]$/.test(s) &&
+    purchase.stockPrefixes.some((p) => p && s.startsWith(p.toUpperCase()))
+  ) {
+    return { source: SOURCE_USED_TRADE, note: null };
+  }
 
   if (/^CP.*\d{4}$/.test(s)) {
     return { source: null, note: "CP purchase: multiple sources, tag manually" };
@@ -68,12 +92,13 @@ export type ResolvedAcqSource = {
 export function resolveAcqSource(
   stk: string | null | undefined,
   manualByStk: Map<string, string>,
-  storeSourceNames: string[]
+  storeSourceNames: string[],
+  purchase: PurchaseRule
 ): ResolvedAcqSource {
   const manual = manualByStk.get(normStk(stk));
   if (manual) return { source: manual, origin: "manual", note: null };
 
-  const auto = autoSourceForStock(stk);
+  const auto = autoSourceForStock(stk, purchase);
   if (!auto.source) return { source: null, origin: null, note: auto.note };
   if (storeSourceNames.length === 0) return { source: auto.source, origin: "auto", note: null };
 
@@ -285,6 +310,8 @@ type HealthOpts = {
   asOfByStore: Record<string, string>;
   splitByStore: boolean;
   storeNames: Record<string, string>;
+  /** Each store's own photo and stale-price targets (defaults when missing). */
+  targetsByStore?: Record<string, InvTargets>;
 };
 
 export function buildSourceHealth(
@@ -337,6 +364,7 @@ export function buildSourceHealth(
         sold: soldByKey.get(k) ?? 0,
         windowDays: opts.soldWindowDays,
         storeName: g.storeId ? opts.storeNames[g.storeId] ?? null : null,
+        targetsByStore: opts.targetsByStore,
       })
     );
   }
@@ -354,6 +382,7 @@ export function buildSourceHealth(
     sold: totalSold,
     windowDays: opts.soldWindowDays,
     storeName: null,
+    targetsByStore: opts.targetsByStore,
   });
 
   return { rows, total };
@@ -366,8 +395,15 @@ function healthRow(
   units: TaggedUnit[],
   totalUnits: number,
   moves: TaggedMovement[],
-  extra: { sold: number; windowDays: number; storeName: string | null }
+  extra: {
+    sold: number;
+    windowDays: number;
+    storeName: string | null;
+    targetsByStore?: Record<string, InvTargets>;
+  }
 ): SourceHealthRow {
+  const targetsFor = (storeId: string): InvTargets =>
+    extra.targetsByStore?.[storeId] ?? DEFAULT_INV_TARGETS;
   const n = units.length;
   const buckets = Object.fromEntries(AGE_BUCKETS.map((b) => [b, 0])) as Record<AgeBucket, number>;
   let totalCost = 0;
@@ -386,17 +422,18 @@ function healthRow(
   const bands: Record<PriceBand, number> = { lt96: 0, "96to100": 0, gt100: 0 };
 
   for (const u of units) {
+    const targets = targetsFor(u.storeId);
     totalCost += u.cost ?? 0;
     buckets[ageBucket(u.age)] += 1;
     if ((u.age ?? 0) > 60) over60 += 1;
     if (isHotUnit(u.age, u.snapshotDate)) hot += 1;
-    if ((u.ph ?? 0) < FULL_PHOTO_COUNT) photoGaps += 1;
+    if ((u.ph ?? 0) < targets.fullPhotoCount) photoGaps += 1;
     if (u.disp === "subprime") subprime += 1;
     else if (u.disp === "wholesale") wholesale += 1;
     else retail += 1;
     // Every column counts whatever cars the Prime / Subprime / Wholesale pills selected.
     if (u.price == null) noPrice += 1;
-    if ((u.dsr ?? 0) >= STALE_DAYS) stale += 1;
+    if ((u.dsr ?? 0) >= targets.staleDays) stale += 1;
     const band = priceBand(u.pom);
     if (band) bands[band] += 1;
     srpSum += u.srp ?? 0;

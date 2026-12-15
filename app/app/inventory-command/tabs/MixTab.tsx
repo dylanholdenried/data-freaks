@@ -1,13 +1,19 @@
 "use client";
 
 import { useMemo } from "react";
-import { INV_TARGETS } from "@/lib/inventory-command/config";
+import type { InvTargets } from "@/lib/inventory-command/settings";
 import { fmtMoneyCompact } from "@/lib/inventory-command/format";
 import { IC, parseVehMakeModel } from "@/lib/inventory-command/midmo";
 import type { InvUnitRow } from "@/lib/inventory-command/types";
 import { IcPanel } from "../ui/primitives";
 
-export default function MixTab({ units }: { units: InvUnitRow[] }) {
+export default function MixTab({
+  units,
+  targets,
+}: {
+  units: InvUnitRow[];
+  targets: InvTargets;
+}) {
   const byMake = useMemo(() => {
     const map = new Map<string, InvUnitRow[]>();
     for (const u of units) {
@@ -52,7 +58,7 @@ export default function MixTab({ units }: { units: InvUnitRow[] }) {
       <IcPanel title="By make" note="count vs. avg age — long and slow is the red flag.">
         <div style={{ display: "grid", gap: 6 }}>
           {byMake.map((u) => {
-            const slow = u.avgAge > INV_TARGETS.turnDays;
+            const slow = u.avgAge > targets.turnDays;
             const color = slow ? IC.red : IC.green;
             return (
               <div
@@ -120,7 +126,7 @@ export default function MixTab({ units }: { units: InvUnitRow[] }) {
           }}
         >
           {byModel.map((u) => {
-            const slow = u.avgAge > INV_TARGETS.turnDays;
+            const slow = u.avgAge > targets.turnDays;
             return (
               <div
                 key={u.model}

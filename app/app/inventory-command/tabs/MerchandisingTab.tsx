@@ -1,6 +1,6 @@
 "use client";
 
-import { FULL_PHOTO_COUNT, INV_TARGETS } from "@/lib/inventory-command/config";
+import type { InvTargets } from "@/lib/inventory-command/settings";
 import { fmtNum } from "@/lib/inventory-command/format";
 import { IC, ttlFailUnits } from "@/lib/inventory-command/midmo";
 import type { InvUnitRow } from "@/lib/inventory-command/types";
@@ -16,11 +16,18 @@ import {
 import { IcKpi, IcPanel } from "../ui/primitives";
 import { IcTable, type IcCol } from "../ui/IcTable";
 
-export default function MerchandisingTab({ units }: { units: InvUnitRow[] }) {
+export default function MerchandisingTab({
+  units,
+  targets,
+}: {
+  units: InvUnitRow[];
+  targets: InvTargets;
+}) {
+  const FULL_PHOTO_COUNT = targets.fullPhotoCount;
   const full = units.filter((u) => (u.ph ?? 0) >= FULL_PHOTO_COUNT);
   const temp = units.filter((u) => (u.ph ?? 0) > 0 && (u.ph ?? 0) < FULL_PHOTO_COUNT);
   const noPh = units.filter((u) => (u.ph ?? 0) === 0);
-  const ttl = ttlFailUnits(units).sort((a, b) => (b.srp ?? 0) - (a.srp ?? 0));
+  const ttl = ttlFailUnits(units, targets).sort((a, b) => (b.srp ?? 0) - (a.srp ?? 0));
   const pctFull = units.length ? Math.round((full.length / units.length) * 100) : 0;
 
   const cols: IcCol<InvUnitRow>[] = [
@@ -52,7 +59,7 @@ export default function MerchandisingTab({ units }: { units: InvUnitRow[] }) {
         <IcKpi label={`Temp photos (1-${FULL_PHOTO_COUNT - 1})`} value={temp.length} status="warn" />
         <IcKpi label="No photos" value={noPh.length} status={noPh.length ? "bad" : "ok"} />
         <IcKpi
-          label={`TTL fails (past day ${INV_TARGETS.ttlDays})`}
+          label={`TTL fails (past day ${targets.ttlDays})`}
           value={ttl.length}
           sub="the accountability number"
           status={ttl.length ? "bad" : "ok"}
@@ -60,7 +67,7 @@ export default function MerchandisingTab({ units }: { units: InvUnitRow[] }) {
       </div>
 
       <IcPanel
-        title={`TTL violations — past day ${INV_TARGETS.ttlDays} without full photos`}
+        title={`TTL violations — past day ${targets.ttlDays} without full photos`}
         note="sorted by demand burned (SRP) — shoot the top of this list first"
       >
         <IcTable cols={cols} rows={ttl} defaultSort="srp" defaultDir="desc" maxH={520} />
