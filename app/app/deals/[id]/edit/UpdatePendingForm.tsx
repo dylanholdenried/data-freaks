@@ -47,6 +47,7 @@ import { filterAcquisitionSourcesForDepartment } from "@/lib/acquisition-sources
 import DealAuditLog from "./DealAuditLog";
 import InventoryListPricePanel from "./InventoryListPricePanel";
 import { LIST_PRICE_ENFORCED_FROM } from "@/lib/pricing-discipline/metrics";
+import { ageConfirmError, ageNeedsConfirm, describeAgeYears, parseAgeDays } from "@/lib/deals/age-check";
 
 type TradeRow = {
   id: string;
@@ -457,6 +458,10 @@ export default function UpdatePendingForm({
     initialListPriceNa ? "" : numStr(initialListPrice)
   );
   const [age, setAge] = useState(numStr(initialAge));
+  // An age over a year is almost always a typo; the user must tick a box to save it.
+  // Changing the age clears the tick.
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const ageUnconfirmed = ageNeedsConfirm(age) && !ageConfirmed;
   const [saleMmr, setSaleMmr] = useState(numStr(initialSaleMmr));
   const [saleJd, setSaleJd] = useState(numStr(initialSaleJd));
   const [saleBooksAt, setSaleBooksAt] = useState(initialSaleBooksAt);
@@ -850,6 +855,9 @@ export default function UpdatePendingForm({
       if (stockBlockingMatch) {
         throw new Error("Duplicate Stock Number Found");
       }
+      if (ageUnconfirmed) {
+        throw new Error(ageConfirmError(age) ?? "Confirm the age before saving");
+      }
 
       const supabase = createSupabaseBrowserClient();
 
@@ -948,6 +956,7 @@ export default function UpdatePendingForm({
       errs.push("List price must be a number");
     }
     if (!age.trim()) errs.push("Age is required");
+    else if (ageUnconfirmed) errs.push(ageConfirmError(age) ?? "Confirm the age");
 
     // Salespeople
     const activeSplits = splits.filter((s) => s.salesperson_id);
@@ -2457,11 +2466,38 @@ export default function UpdatePendingForm({
               <Input
                 type="number"
                 value={age}
-                onChange={(e) => setAge(e.target.value)}
+                onChange={(e) => {
+                  setAge(e.target.value);
+                  setAgeConfirmed(false);
+                }}
                 min={0}
                 disabled={isLocked}
                 className={emptyCls(age, isLocked)}
               />
+              {!isLocked && ageNeedsConfirm(age) ? (
+                <div
+                  role="alert"
+                  className={`rounded-md border px-3 py-2 text-xs ${
+                    ageConfirmed
+                      ? "border-border text-muted-foreground"
+                      : "border-amber-500/60 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                  }`}
+                >
+                  <p>
+                    {parseAgeDays(age)!.toLocaleString("en-US")} days is{" "}
+                    {describeAgeYears(parseAgeDays(age)!)} in stock. Please double-check it.
+                  </p>
+                  <label className="mt-1.5 flex items-center gap-2 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={ageConfirmed}
+                      onChange={(e) => setAgeConfirmed(e.target.checked)}
+                      className="h-4 w-4 rounded border-border"
+                    />
+                    This age is correct
+                  </label>
+                </div>
+              ) : null}
             </div>
           </div>
         </CardContent>
