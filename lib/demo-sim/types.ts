@@ -137,6 +137,8 @@ export type SimResult = {
   trades: TradeRow[];
   dealSalespeople: DealSalespersonRow[];
   snapshots: SnapshotFile[];
+  /** Manual source tags for plain-number stock (auction, street, lease return), as managers set them. */
+  invTags: { store_id: string; stk: string; source: string }[];
   acqBuyers: { id: string; dealer_group_id: string; name: string; active: true }[];
   acqPurchases: AcqPurchaseRow[];
   acqStageEvents: AcqStageEventRow[];

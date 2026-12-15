@@ -59,6 +59,8 @@ type Car = {
   prices: PricePoint[];
   initialPom: number;
   disp: Disp;
+  /** Retail or subprime: what the car was before any move to wholesale. */
+  retailDisp: Disp;
   wholesaleFrom?: string;
   turnMean: number;
   /** Age at which a buyer turns up for this car (sooner if it gets marked down). */
@@ -126,7 +128,7 @@ export function simulate(options: SimOptions): SimResult {
   const result: SimResult = {
     today, start, acqStart,
     salespeople: [], financeManagers: [], sources: [], sourceDepartments: [], departmentMakes: [],
-    goals: [], calendar: [], deals: [], trades: [], dealSalespeople: [], snapshots: [],
+    goals: [], calendar: [], deals: [], trades: [], dealSalespeople: [], snapshots: [], invTags: [],
     acqBuyers: [], acqPurchases: [], acqStageEvents: [],
   };
 
@@ -252,7 +254,7 @@ export function simulate(options: SimOptions): SimResult {
       trim: rng.pick(m.trims), body: m.body, drive: rng.pick(m.drive),
       color: rng.weighted(COLORS, COLOR_WEIGHTS), odometer, group, source: spec.source, inDate: spec.inDate,
       cost, market, mmr, jd, prices: [{ date: spec.inDate, price }], initialPom: (price / market) * 100,
-      disp: lowEnd && rng.chance(0.8) ? "subprime" : "retail", turnMean,
+      disp: lowEnd && rng.chance(0.8) ? "subprime" : "retail", retailDisp: "retail", turnMean,
       sellAge: Math.max(2, rng.normal(turnMean, turnMean * 0.32)),
       photoDelay: rng.int(2, 3) + Math.round(rng.range(0, 7) * lax),
       photoCount: rng.chance(0.05 + lax * 0.08) ? rng.int(6, 12) : rng.int(24, 40),
@@ -261,6 +263,7 @@ export function simulate(options: SimOptions): SimResult {
   }
 
   function addToLot(car: Car) {
+    if (car.disp !== "wholesale") car.retailDisp = car.disp;
     cars.push(car);
     onLot.get(car.store.storeId)!.push(car);
   }
@@ -477,6 +480,10 @@ export function simulate(options: SimOptions): SimResult {
       sold_price: null, front_gross: null, back_gross: null, total_gross: null, wholesale_price: null,
       arb_reason: null, arb_outcome: null, arb_resolved_at: null, notes: null, created_at: stamp(rng, date),
     };
+    if (acqCars.length % 40 === 7) {
+      car.forceWholesaleAge = rng.int(45, 60);
+      car.sellAge = 9999;
+    }
     addToLot(car);
     acqCars.push(car);
   }
@@ -554,7 +561,8 @@ export function simulate(options: SimOptions): SimResult {
           car.prices.push({ date, price: priceOn(car, date) + 500 });
         }
         // Aged units go to wholesale.
-        const wholesaleAge = car.forceWholesaleAge ?? 95 + (car.stk.charCodeAt(car.stk.length - 1) % 25);
+        // Stores slow to mark down also hang on to old cars longer before sending them to auction.
+        const wholesaleAge = car.forceWholesaleAge ?? 92 + Math.round((1 - store.pricingDiscipline) * 50) + (car.stk.charCodeAt(car.stk.length - 1) % 25);
         if (car.disp !== "wholesale" && age >= wholesaleAge) {
           car.disp = "wholesale";
           car.wholesaleFrom = date;
@@ -599,6 +607,11 @@ export function simulate(options: SimOptions): SimResult {
   finishAcquire(result, acqCars, acqRng, idRng, today);
   buildGoals(result, workDaysByMonth, root.fork("goals"));
   result.snapshots = buildSnapshots(cars, snapStart, today);
+  for (const c of cars) {
+    if (/^\d+$/.test(c.stk) && (!c.exitDate || c.exitDate >= snapStart) && c.inDate < today) {
+      result.invTags.push({ store_id: c.store.storeId, stk: c.stk, source: c.source });
+    }
+  }
   return result;
 }
 
@@ -607,8 +620,14 @@ export function simulate(options: SimOptions): SimResult {
 const STAGE_FLOW: AcqStage[] = ["sent_to_office", "in_transit", "awaiting_bos", "need_to_stock_in", "recon", "frontline"];
 
 function finishAcquire(result: SimResult, acqCars: Car[], rng: Rng, idRng: Rng, today: string) {
-  // Honest misses: two early buys that never sold retail, one open arbitration, one settled.
-  const early = acqCars.filter((c) => daysBetween(c.acq!.purchase_date, today) > 120 && c.exitType === "sold");
+  // One car on the line long enough to give up on: waiting in the wholesale queue today.
+  const queued = acqCars.find((c) => !c.exitDate && daysBetween(c.acq!.purchase_date, today) >= 30);
+  if (queued) {
+    queued.wholesaleFrom = addDays(today, -1);
+    queued.exitDate = addDays(today, 3);
+    queued.exitType = "wholesale";
+  }
+  // Honest misses besides the auction losses: one open arbitration, one settled.
   const late = acqCars.filter((c) => {
     const d = daysBetween(c.acq!.purchase_date, today);
     return d >= 5 && d <= 12 && !c.exitDate;
@@ -636,13 +655,18 @@ function finishAcquire(result: SimResult, acqCars: Car[], rng: Rng, idRng: Rng, 
     if (car.exitType === "sold" && car.exitDate) {
       events.push({ stage: "pending_sale", date: car.exitDate });
       if (dealStatus === "closed") events.push({ stage: "sold", date: addDays(car.exitDate, 0) });
-    } else if (car.exitType === "wholesale" && car.exitDate && car.exitDate <= today) {
-      a.exit_strategy = "wholesale_sold";
-      a.wholesale_price = roundTo(car.mmr * rng.range(0.9, 0.97), 25);
-      a.front_gross = Math.round(a.wholesale_price - car.cost);
-      a.total_gross = a.front_gross;
-      a.sold_date = car.exitDate;
-      events.push({ stage: "wholesale", date: car.exitDate, note: "Aged out; sent to auction" });
+    } else if (car.exitType === "wholesale" && car.wholesaleFrom && car.wholesaleFrom <= today) {
+      a.exit_strategy = "wholesale";
+      events.push({ stage: "wholesale", date: car.wholesaleFrom, note: "Not getting looks; sending it to auction" });
+      if (car.exitDate && car.exitDate <= today) {
+        a.wholesale_price = roundTo(car.mmr * rng.range(0.9, 0.97), 25);
+        a.front_gross = Math.round(a.wholesale_price - car.cost);
+        a.back_gross = null;
+        a.total_gross = a.front_gross;
+        a.sold_date = car.exitDate;
+        a.notes = "Missed on this one: it never found a retail buyer.";
+        events.push({ stage: "sold", date: car.exitDate, note: "Sold at auction" });
+      }
     }
     a.stage = events[events.length - 1]?.stage ?? "sent_to_office";
     if (a.stage === "frontline" && !car.exitDate) a.frontline_date = a.frontline_date!;
@@ -663,19 +687,6 @@ function finishAcquire(result: SimResult, acqCars: Car[], rng: Rng, idRng: Rng, 
     result.acqPurchases.push(a);
   }
 
-  // Wholesale losses: re-tell two early "sold" buys as cars that missed and went to auction.
-  for (const car of early.slice(0, 2)) {
-    const a = car.acq!;
-    a.stage = "wholesale";
-    a.exit_strategy = "wholesale_sold";
-    a.wholesale_price = roundTo(car.mmr * 0.9, 25);
-    a.front_gross = Math.round(a.wholesale_price - car.cost);
-    a.back_gross = null;
-    a.total_gross = a.front_gross;
-    a.sold_price = null;
-    a.notes = "Missed on this one: market dropped after purchase.";
-    replaceLastEvent(result, a, "wholesale");
-  }
   const arbOpen = late[0];
   if (arbOpen) {
     const a = arbOpen.acq!;
@@ -774,16 +785,17 @@ function buildSnapshots(cars: Car[], snapStart: string, today: string): Snapshot
         if (c.exitDate && c.exitDate < date) continue;
         const age = daysBetween(c.inDate, date);
         const price = priceOn(c, date);
+        const disp: Disp = c.wholesaleFrom && date >= c.wholesaleFrom ? "wholesale" : c.retailDisp;
         const pom = Math.round((price / c.market) * 1000) / 10;
-        const srp = Math.round(c.srpRate * age * (c.disp === "wholesale" ? 0.2 : 1));
+        const srp = Math.round(c.srpRate * age * (disp === "wholesale" ? 0.2 : 1));
         const vdp = Math.round(srp * c.vr);
         const ph = age >= c.photoDelay ? c.photoCount : age >= c.photoDelay - 1 ? Math.min(c.photoCount, 8) : 0;
         lines.push(
           [
             c.stk, c.vin, `${c.year} ${c.make} ${c.model} ${c.trim}`, c.body, age, ph, c.cost,
-            c.disp === "wholesale" ? "" : price, c.disp === "wholesale" ? "" : pom, lastChangeOn(c, date),
+            disp === "wholesale" ? "" : price, disp === "wholesale" ? "" : pom, lastChangeOn(c, date),
             Math.round(srp * 0.6), Math.round(vdp * 0.6), srp - Math.round(srp * 0.6), vdp - Math.round(vdp * 0.6),
-            c.mmr, c.jd, c.disp === "retail" ? "Retail" : c.disp === "subprime" ? "Subprime" : "Wholesale", c.odometer,
+            c.mmr, c.jd, disp === "retail" ? "Retail" : disp === "subprime" ? "Subprime" : "Wholesale", c.odometer,
           ].join(",")
         );
       }

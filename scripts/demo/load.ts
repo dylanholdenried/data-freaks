@@ -151,6 +151,8 @@ async function main() {
     })
   );
 
+  await insertChunks(sb, "inv_acq_tags", sim.invTags);
+
   step("Deals, trades and salespeople");
   const deals = sim.deals.map((d) => ({ ...d, closed_on: d.status === "closed" ? d.sale_date : null }));
   await insertChunks(sb, "deals", deals, 400);
