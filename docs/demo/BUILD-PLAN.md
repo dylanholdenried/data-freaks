@@ -81,6 +81,21 @@ These help real dealers too, so they go to the live app through the usual branch
 5. A banner on every page: "Demo environment, sample data" (so nobody mistakes it for a real store).
 
 ### Phase 2: The simulator (the fake data)
+**✅ Done 12/15. The demo database holds 12 months of data** (loaded 12/15; not yet reset nightly, see Phase 6).
+- Code: `lib/demo-sim/` (pure, seeded, tested in `simulate.test.ts`). Load: `npx vite-node scripts/demo/load.ts`
+  (needs the demo service key in `.env.local`; `--dry-run` checks without writing; `scripts/demo/report.ts`
+  prints the calibration report). The seed comes from the date; if a seed misses a target the loader tries
+  the next one, up to 10.
+- Loaded: ~7,200 deals, ~2,800 trades, 120 daily inventory files per store (through the app's own import),
+  ~170 Acquire purchases with stage history, goals, calendar, 39 salespeople, 8 F&I managers, 3 buyers.
+- The story it tells (Pre-Owned, all 3 stores): before Acquire ~46 days to sell, ~25% over 60 days; 3+ months
+  in ~36 days, ~10% over 60, about $650 more gross per car and ~20% more cars sold. Acquire cars YTD: ~$4,500
+  total gross, 32-day turn, 3 auction misses.
+- Checked on the live site: dashboard, sales registry, calendar, leaderboard, Profit Center, Pricing Discipline,
+  Trades, Inventory Command, Sold vs Stock, Acquire purchases, Buy Sheet, Buy-Box, Acquire Performance.
+- Polish noted: Acquire on-lot board says "build to 225" (the app's own default target); Acquire purchase cards
+  show Trade % 0 (no trade fields filled); the deals page HTML is ~6 MB for a year of 3 stores (fine, but slow-ish).
+
 A TypeScript script (`scripts/demo/`) that simulates each store day by day for 12 months and
 writes the results to the demo DB with its service key. **It refuses to run against the production
 project id.** It uses a fixed random seed, so every reset produces the same story (shifted to today).
