@@ -106,6 +106,15 @@ export type AcqPurchaseRow = {
   arb_outcome: string | null;
   arb_resolved_at: string | null;
   notes: string | null;
+  /** The trade on the retail deal, as the purchase card records it (Trade % on Acquire Performance). */
+  has_trade: boolean;
+  trade_stock_number: string | null;
+  trade_vin: string | null;
+  trade_year: number | null;
+  trade_make: string | null;
+  trade_model: string | null;
+  trade_acv: number | null;
+  trade_allowance: number | null;
   created_at: string;
 };
 

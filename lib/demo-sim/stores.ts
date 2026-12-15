@@ -70,6 +70,7 @@ export const USED_SOURCES = [
   "Auction",
   "Street Purchase",
   "Lease Return",
+  "Internal Transfer",
 ] as const;
 export type UsedSource = (typeof USED_SOURCES)[number];
 

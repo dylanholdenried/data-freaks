@@ -34,15 +34,15 @@ export function calibrate(sim: SimResult): Check[] {
       if (label === "New") {
         checks.push(check(`${store.brand} New: avg front`, avg(rows.map((d) => d.front_profit)), 0, 500));
       } else {
-        checks.push(check(`${store.brand} Used: avg front`, avg(rows.map((d) => d.front_profit)), 1450, 2100));
+        checks.push(check(`${store.brand} Used: avg front`, avg(rows.map((d) => d.front_profit)), 1150, 1700));
         const before = rows.filter((d) => d.sale_date < sim.acqStart);
         const after = rows.filter((d) => daysBetween(sim.acqStart, d.sale_date) >= 90);
-        checks.push(check(`${store.brand} Used: avg age before Acquire`, avg(before.map((d) => d.age)), 41, 56));
-        checks.push(check(`${store.brand} Used: avg age, 90+ days into Acquire`, avg(after.map((d) => d.age)), 28, 42));
-        checks.push(check(`${store.brand} Used: days faster since Acquire`, avg(before.map((d) => d.age)) - avg(after.map((d) => d.age)), 5, 20));
+        checks.push(check(`${store.brand} Used: avg age before Acquire`, avg(before.map((d) => d.age)), 38, 52));
+        checks.push(check(`${store.brand} Used: avg age, 90+ days into Acquire`, avg(after.map((d) => d.age)), 34, 48));
+        checks.push(check(`${store.brand} Used: days faster since Acquire`, avg(before.map((d) => d.age)) - avg(after.map((d) => d.age)), -2, 12));
         const csv = lastSnap.get(store.storeId) ?? "";
         const units = csv.split("\n").slice(1).filter((l) => !l.includes(",Wholesale,")).length;
-        checks.push(check(`${store.brand} Used: cars in stock today`, units, 122, 158));
+        checks.push(check(`${store.brand} Used: cars in stock today`, units, 122, 162));
       }
     }
   }
@@ -52,9 +52,39 @@ export function calibrate(sim: SimResult): Check[] {
   checks.push(check("Cash share %", byFinance("cash") * 100, 10, 20));
   checks.push(check("Lease share %", byFinance("lease") * 100, 6, 16));
 
+  // Used cars by source, whole group, whole year: Dylan's ranking (12/15).
+  const usedDepts = new Set(STORES.map((s) => s.usedDeptId));
+  const used = sold.filter((d) => usedDepts.has(d.department_id));
+  const tradeIds = new Set(sim.trades.map((t) => t.deal_id));
+  const src = (name: string) => used.filter((d) => d.acquisition_source === name);
+  const front = (name: string) => avg(src(name).map((d) => d.front_profit));
+  const back = (name: string) => avg(src(name).map((d) => d.back_profit));
+  const acq = src("DealerACQ Purchase");
+  checks.push(check("New Car Trade: avg front", front("New Car Trade"), 1750, 2250));
+  checks.push(check("New Car Trade: avg back", back("New Car Trade"), 1500, 1900));
+  checks.push(check("DealerACQ: avg front", front("DealerACQ Purchase"), 1300, 1650));
+  checks.push(check("DealerACQ: avg back", back("DealerACQ Purchase"), 1900, 2300));
+  checks.push(check("DealerACQ: avg days from purchase", avg(acq.map((d) => d.age)), 40, 50));
+  checks.push(check("DealerACQ: trade %", (acq.filter((d) => tradeIds.has(d.id)).length / Math.max(1, acq.length)) * 100, 38, 60));
+  checks.push(check("Used Car Trade: avg front", front("Used Car Trade"), 1050, 1550));
+  checks.push(check("Used Car Trade: avg back", back("Used Car Trade"), 1150, 1550));
+  checks.push(check("Auction: avg front", front("Auction"), 600, 1000));
+  checks.push(check("Auction: avg back", back("Auction"), 1400, 1800));
+  const ranked =
+    front("New Car Trade") > front("DealerACQ Purchase") &&
+    front("DealerACQ Purchase") > front("Used Car Trade") &&
+    front("Used Car Trade") > front("Auction");
+  checks.push(check("Front ranking: NCT > DealerACQ > UCT > Auction", ranked ? 1 : 0, 1, 1));
+  // More cars in means more out: used sales per month, from month 3 of DealerACQ vs before it.
+  const volume = (keep: (m: string) => boolean) =>
+    avg(months.filter(keep).map((m) => used.filter((d) => d.sale_date.startsWith(m)).length));
+  const beforeVol = volume((m) => `${m}-31` < sim.acqStart);
+  const afterVol = volume((m) => daysBetween(sim.acqStart, `${m}-01`) >= 60);
+  checks.push(check("Used volume lift since DealerACQ %", (afterVol / Math.max(1, beforeVol) - 1) * 100, 3, 25));
+
   const acqMonths = [...new Set(sim.acqPurchases.map((p) => p.purchase_date.slice(0, 7)))].sort().slice(1, -1);
   const acqPerMonth = acqMonths.map((m) => sim.acqPurchases.filter((p) => p.purchase_date.startsWith(m)).length);
-  checks.push(check("Acquire purchases per month", avg(acqPerMonth), 24, 31));
+  checks.push(check("Acquire purchases per month", avg(acqPerMonth), 45, 62));
   const stages = new Set(sim.acqPurchases.map((p) => p.stage));
   checks.push(check("Acquire stages represented", stages.size, 9, 11));
   return checks;

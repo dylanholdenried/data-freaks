@@ -1,24 +1,48 @@
 /**
- * The vehicles the demo stores sell. Pre-Owned models fall into four groups (the heart of the demo
- * story, docs/demo/BUILD-PLAN.md): stars turn fast and gross well; dogs sit and lose money.
+ * The vehicles the demo stores sell. Where a used car came from sets what it typically makes and how
+ * fast it sells (SOURCE_PROFILES, Dylan's numbers from real stores, 12/15). Within a source, the kind
+ * of model moves it up or down: stars turn fast and gross well; dogs sit and make little.
  */
+import type { UsedSource } from "./stores";
 
 export type ModelGroup = "star" | "solid" | "weak" | "dog";
 
-export type GroupProfile = {
-  /** Average days to sell. */
-  turn: [number, number];
-  front: [number, number];
-  back: [number, number];
-  /** Share of this group's sales that bring in a trade. */
+export type SourceProfile = {
+  /** Typical front gross, back gross and days to sell (counted from the day the car was bought). */
+  front: number;
+  back: number;
+  turn: number;
+  /** Share of this source's sales that bring in a trade. */
   tradeRate: number;
 };
 
-export const GROUPS: Record<ModelGroup, GroupProfile> = {
-  star: { turn: [18, 28], front: [2600, 3400], back: [1900, 2400], tradeRate: 0.55 },
-  solid: { turn: [30, 45], front: [1600, 2000], back: [1500, 1900], tradeRate: 0.4 },
-  weak: { turn: [50, 70], front: [600, 1200], back: [1000, 1500], tradeRate: 0.25 },
-  dog: { turn: [75, 95], front: [-900, 300], back: [400, 900], tradeRate: 0.12 },
+/** Ranked by gross: new car trades, DealerACQ, used car trades, auction. */
+export const SOURCE_PROFILES: Record<UsedSource, SourceProfile> = {
+  "New Car Trade": { front: 2000, back: 1700, turn: 40, tradeRate: 0.35 },
+  "DealerACQ Purchase": { front: 1450, back: 2050, turn: 44, tradeRate: 0.45 },
+  "Used Car Trade": { front: 1300, back: 1350, turn: 36, tradeRate: 0.3 },
+  Auction: { front: 800, back: 1600, turn: 48, tradeRate: 0.33 },
+  "Street Purchase": { front: 1600, back: 1500, turn: 40, tradeRate: 0.32 },
+  "Lease Return": { front: 1500, back: 1700, turn: 38, tradeRate: 0.35 },
+  "Internal Transfer": { front: 900, back: 1600, turn: 45, tradeRate: 0.32 },
+};
+
+export type GroupAdjust = {
+  /** Multiplies the source's days to sell. */
+  turn: number;
+  /** Added to the source's front and back gross, and to its trade rate. */
+  front: number;
+  back: number;
+  trade: number;
+  /** Longest typical days on the lot (opening inventory ages). */
+  maxAge: number;
+};
+
+export const GROUPS: Record<ModelGroup, GroupAdjust> = {
+  star: { turn: 0.7, front: 450, back: 200, trade: 0.07, maxAge: 30 },
+  solid: { turn: 0.95, front: 100, back: 50, trade: 0.02, maxAge: 50 },
+  weak: { turn: 1.25, front: -250, back: -150, trade: -0.04, maxAge: 75 },
+  dog: { turn: 1.6, front: -700, back: -350, trade: -0.09, maxAge: 100 },
 };
 
 /** Which groups the stores bought before and after hiring DealerACQ (Acquire). */

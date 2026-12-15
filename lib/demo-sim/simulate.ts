@@ -3,12 +3,15 @@
  * returns every row the demo database needs. Pure and deterministic (same seed + same "today" =
  * same data), so it can be tested without a database. The loader (scripts/demo/load.ts) writes it.
  *
- * The story: before DealerACQ (Acquire) was hired 6 months ago the stores bought too many slow
- * "dog" models; since then the buying shifted toward fast "star" models and turn improved.
+ * The story: before DealerACQ (Acquire) was hired 6 months ago the stores filled the lot mostly from
+ * the auction, their thinnest-margin source. Since then DealerACQ buys 15-20 cars a month per store:
+ * extra cars on top of the usual buying, so volume goes up, and each one makes more than an auction
+ * car (strong back end, more trades) while selling a little slower than a trade-in (it has to ship).
+ * The data also steers buying away from slow "dog" models.
  */
 import { addDays, dayOfWeek, daysBetween, isWorkingDay, monthOf, MONTH_SEASONALITY, WEEKDAY_WEIGHT, yearOf } from "./calendar";
 import {
-  BUY_MIX_AFTER, BUY_MIX_BEFORE, COLOR_WEIGHTS, COLORS, GROUPS, NEW_LINEUPS, USED_MODELS, WMI,
+  BUY_MIX_AFTER, BUY_MIX_BEFORE, COLOR_WEIGHTS, COLORS, GROUPS, NEW_LINEUPS, SOURCE_PROFILES, USED_MODELS, WMI,
   type ModelGroup, type UsedModel,
 } from "./catalog";
 import { ACQ_BUYERS, AUCTION_HOUSES, FINANCE_MANAGERS, LAST_NAMES, SALESPEOPLE } from "./names";
@@ -24,8 +27,25 @@ export const HISTORY_DAYS = 365;
 export const ACQUIRE_DAYS = 183;
 export const SNAPSHOT_DAYS = 120;
 const WARMUP_DAYS = 120;
-/** Group-wide DealerACQ purchases in a full month. */
-const ACQ_PER_MONTH: [number, number] = [25, 30];
+/** DealerACQ purchases per store in a full month. */
+const ACQ_PER_MONTH: [number, number] = [16, 20];
+/** How much larger each lot runs once DealerACQ's extra cars are coming in (reached after ~2 months). */
+const ACQ_STOCK_LIFT = 0.03;
+/** Tuning so the sold averages land on SOURCE_PROFILES (asking price minus markdowns and discounts). */
+const FRONT_BUMP = 250;
+/**
+ * Per-source corrections, measured: each source buys its own mix of models (DealerACQ buys mostly
+ * fast, strong ones), so without these its averages would drift off its SOURCE_PROFILES target.
+ */
+const TUNE: Record<UsedSource, { front: number; back: number; turn: number; trade: number }> = {
+  "New Car Trade": { front: 260, back: -90, turn: 1, trade: 0 },
+  "DealerACQ Purchase": { front: -100, back: -30, turn: 1.27, trade: 0 },
+  "Used Car Trade": { front: -80, back: -70, turn: 1, trade: 0 },
+  Auction: { front: 125, back: 0, turn: 0.97, trade: 0 },
+  "Street Purchase": { front: 0, back: -80, turn: 0.95, trade: 0 },
+  "Lease Return": { front: 0, back: -20, turn: 0.95, trade: 0 },
+  "Internal Transfer": { front: 80, back: 50, turn: 1, trade: 0 },
+};
 /** Share of market value taken off in one markdown. */
 const MARKDOWN_SHARE = 0.01;
 const MEAN_WEEKDAY = WEEKDAY_WEIGHT.slice(1).reduce((a, b) => a + b, 0) / 6;
@@ -50,6 +70,8 @@ type Car = {
   source: UsedSource;
   /** Day it was stocked in (first shows in the vAuto file the next morning). */
   inDate: string;
+  /** Day its age counts from, when that is not inDate (DealerACQ cars: the day they were bought). */
+  ageFrom?: string;
   exitDate?: string;
   exitType?: "sold" | "wholesale" | "arbitration";
   cost: number;
@@ -212,6 +234,7 @@ export function simulate(options: SimOptions): SimResult {
     odometer?: number;
     stk: string;
     buyFactor: [number, number];
+    ageFrom?: string;
   };
 
   function makeCar(spec: NewCarSpec): Car {
@@ -229,18 +252,17 @@ export function simulate(options: SimOptions): SimResult {
     const jd = roundTo(market * rng.range(0.8, 0.84), 25);
     const recon = rng.int(650, 1650);
     const cost = Math.round(mmr * rng.range(spec.buyFactor[0], spec.buyFactor[1]) + recon);
-    const profile = GROUPS[group];
-    let turnMean = rng.range(profile.turn[0], profile.turn[1]);
-    let frontTarget = rng.range(profile.front[0], profile.front[1]) + 250;
+    const src = SOURCE_PROFILES[spec.source];
+    const adj = GROUPS[group];
+    // Days on the lot: the source's days to sell, less any days spent getting here (DealerACQ ships).
+    const preLot = spec.ageFrom ? daysBetween(spec.ageFrom, spec.inDate) : 0;
+    let turnMean = Math.max(6, src.turn * adj.turn * TUNE[spec.source].turn * rng.range(0.85, 1.15) - preLot);
+    let frontTarget = src.front + adj.front + TUNE[spec.source].front + rng.normal(0, 350) + FRONT_BUMP;
     // Surprises inside models: late-model Tacomas under $35k fly; high-mile Tucsons sit.
     if (m.model === "Tacoma" && year >= yearOf(spec.date) - 5 && market < 35000) turnMean *= 0.75;
     if (m.model === "Tucson" && odometer > 80000) {
       turnMean *= 2.3;
       frontTarget -= 1800;
-    }
-    if (spec.source === "DealerACQ Purchase") {
-      turnMean *= 0.85;
-      frontTarget += 250;
     }
     // Price in the markdowns this kind of car usually takes and the usual negotiation discount.
     const expectedCuts = { star: 0.8, solid: 2.6, weak: 4, dog: 5.5 }[group] * store.pricingDiscipline;
@@ -252,7 +274,7 @@ export function simulate(options: SimOptions): SimResult {
     return {
       store, stk: spec.stk, vin: makeVin(rng, WMI[m.make] ?? "1FM", year), year, make: m.make, model: m.model,
       trim: rng.pick(m.trims), body: m.body, drive: rng.pick(m.drive),
-      color: rng.weighted(COLORS, COLOR_WEIGHTS), odometer, group, source: spec.source, inDate: spec.inDate,
+      color: rng.weighted(COLORS, COLOR_WEIGHTS), odometer, group, source: spec.source, inDate: spec.inDate, ageFrom: spec.ageFrom,
       cost, market, mmr, jd, prices: [{ date: spec.inDate, price }], initialPom: (price / market) * 100,
       disp: lowEnd && rng.chance(0.8) ? "subprime" : "retail", retailDisp: "retail", turnMean,
       sellAge: Math.max(2, rng.normal(turnMean, turnMean * 0.32)),
@@ -280,7 +302,7 @@ export function simulate(options: SimOptions): SimResult {
   for (const store of STORES) {
     for (let i = 0; i < store.usedStock; i++) {
       const group = pickGroup(carRng, BUY_MIX_BEFORE);
-      const ageDays = Math.floor(carRng.range(0, 1) * GROUPS[group].turn[1] * 1.2);
+      const ageDays = Math.floor(carRng.range(0, 1) * GROUPS[group].maxAge * 1.2);
       const source = carRng.weighted<UsedSource>(["Auction", "New Car Trade", "Used Car Trade", "Street Purchase"], [5, 3, 1, 1]);
       const car = makeCar({
         store, date: simStart, inDate: addDays(simStart, -ageDays), source, group,
@@ -384,16 +406,18 @@ export function simulate(options: SimOptions): SimResult {
     return trade;
   }
 
+  function tradeRateOf(car: Car): number {
+    return clamp(SOURCE_PROFILES[car.source].tradeRate + GROUPS[car.group].trade + TUNE[car.source].trade, 0.05, 0.7);
+  }
+
   function sellUsed(car: Car, date: string) {
     const rng = dealRng;
     const price = priceOn(car, date);
     const discount = roundTo(price * rng.range(0, 0.028), 50);
     const salePrice = price - discount;
     const fin = financeFor(car.store, false, car.disp);
-    const profile = GROUPS[car.group];
-    const backBase = rng.range(profile.back[0], profile.back[1]) * BACK_MULT[fin];
-    const tradeRate = profile.tradeRate;
-    const trade = rng.chance(tradeRate) ? makeTrade(car.store, date, null) : null;
+    const backBase = Math.max(0, rng.normal(SOURCE_PROFILES[car.source].back + GROUPS[car.group].back + TUNE[car.source].back, 380)) * BACK_MULT[fin];
+    const trade = rng.chance(tradeRateOf(car)) ? makeTrade(car.store, date, null) : null;
     car.exitDate = date;
     car.exitType = "sold";
     const deal = pushDeal(
@@ -402,7 +426,7 @@ export function simulate(options: SimOptions): SimResult {
         vin: car.vin, vehicle_year: car.year, vehicle_make: car.make, vehicle_model: car.model, trim: car.trim,
         body_style: car.body, drivetrain: car.drive, color: car.color, odometer: car.odometer,
         acquisition_source: car.source, finance_type: fin, front_profit: Math.round(salePrice - car.cost),
-        back_profit: Math.max(0, backBase), age: daysBetween(car.inDate, date), sale_price: salePrice,
+        back_profit: Math.max(0, backBase), age: daysBetween(car.ageFrom ?? car.inDate, date), sale_price: salePrice,
         list_price: price, msrp: null, sale_mmr: car.mmr, sale_jd: car.jd, sale_books_source: "inventory_snapshot",
         sale_books_at: stamp(rng, date),
       },
@@ -415,6 +439,12 @@ export function simulate(options: SimOptions): SimResult {
         exit_strategy: exit, sold_price: salePrice, front_gross: deal.front_profit, back_gross: deal.back_profit,
         total_gross: deal.front_profit + deal.back_profit, sold_date: deal.status === "closed" ? date : null,
       });
+      if (trade) {
+        Object.assign(car.acq, {
+          has_trade: true, trade_stock_number: trade.stock_number, trade_vin: trade.vin, trade_year: trade.year,
+          trade_make: trade.make, trade_model: trade.model, trade_acv: trade.acv, trade_allowance: trade.allowance,
+        });
+      }
       (car.acq as AcqPurchaseRow & { _dealStatus?: string })._dealStatus = deal.status;
     }
   }
@@ -456,7 +486,7 @@ export function simulate(options: SimOptions): SimResult {
     const deliveryDate = addDays(date, rng.int(2, 4));
     const inDate = addDays(deliveryDate, 2);
     const stk = nextStock(store, "acq");
-    const car = makeCar({ store, date, inDate, source: "DealerACQ Purchase", group, stk, buyFactor: [0.97, 1.0] });
+    const car = makeCar({ store, date, inDate, ageFrom: date, source: "DealerACQ Purchase", group, stk, buyFactor: [0.97, 1.0] });
     const reconDays = rng.int(2, 5);
     car.photoDelay = reconDays;
     const fees = rng.int(250, 450);
@@ -479,6 +509,8 @@ export function simulate(options: SimOptions): SimResult {
       recon_frontline_done: true, website_price: car.prices[0].price, exit_strategy: null, sold_date: null,
       sold_price: null, front_gross: null, back_gross: null, total_gross: null, wholesale_price: null,
       arb_reason: null, arb_outcome: null, arb_resolved_at: null, notes: null, created_at: stamp(rng, date),
+      has_trade: false, trade_stock_number: null, trade_vin: null, trade_year: null, trade_make: null,
+      trade_model: null, trade_acv: null, trade_allowance: null,
     };
     if (acqCars.length % 40 === 7) {
       car.forceWholesaleAge = rng.int(45, 60);
@@ -490,7 +522,7 @@ export function simulate(options: SimOptions): SimResult {
 
   // ---- The day loop ------------------------------------------------------------------------
   const loopRng = root.fork("loop");
-  let acqMonth = { key: "", goal: 0, bought: 0 };
+  const acqMonth = new Map<string, { key: string; goal: number; bought: number }>();
   /** Monday-to-Friday working days in the month, counting from `from` (inclusive). */
   const monthWeekdays = (key: string, from = `${key}-01`): number => {
     let n = 0;
@@ -506,24 +538,27 @@ export function simulate(options: SimOptions): SimResult {
     const season = MONTH_SEASONALITY[monthOf(date)];
     const record = date >= start;
 
-    // DealerACQ buys a set number each month, spread over the weekdays, to the thinnest lots.
+    // DealerACQ buys a set number for each store each month, spread over the weekdays.
     if (date >= acqStart && working && dow !== 6) {
-      if (acqMonth.key !== monthKey) {
-        const weekdays = monthWeekdays(monthKey);
-        const fromStart = monthWeekdays(monthKey, acqStart);
-        acqMonth = { key: monthKey, goal: Math.round(loopRng.int(ACQ_PER_MONTH[0], ACQ_PER_MONTH[1]) * (fromStart / weekdays)), bought: 0 };
-      }
-      const left = monthWeekdays(monthKey, date);
-      const due = (acqMonth.goal - acqMonth.bought) / left;
-      let n = Math.floor(due) + (loopRng.chance(due - Math.floor(due)) ? 1 : 0);
-      // Keep every incoming stage on the board: at least two buys on each of the last weekdays.
-      if (daysBetween(date, today) <= 6) n = Math.max(n, 2);
-      acqMonth.bought += n;
-      for (let i = 0; i < n; i++) {
-        const store = [...STORES].sort((a, b) => onLot.get(a.storeId)!.length / a.usedStock - onLot.get(b.storeId)!.length / b.usedStock)[loopRng.int(0, 1)];
-        buyAcquire(store, date);
+      for (const store of STORES) {
+        let m = acqMonth.get(store.storeId);
+        if (!m || m.key !== monthKey) {
+          const weekdays = monthWeekdays(monthKey);
+          const fromStart = monthWeekdays(monthKey, acqStart);
+          m = { key: monthKey, goal: Math.round(loopRng.int(ACQ_PER_MONTH[0], ACQ_PER_MONTH[1]) * (fromStart / weekdays)), bought: 0 };
+          acqMonth.set(store.storeId, m);
+        }
+        const left = monthWeekdays(monthKey, date);
+        const due = (m.goal - m.bought) / left;
+        let n = Math.floor(due) + (loopRng.chance(due - Math.floor(due)) ? 1 : 0);
+        // Keep every incoming stage on the board: a buy for each store on each of the last weekdays.
+        if (daysBetween(date, today) <= 6) n = Math.max(n, 1);
+        m.bought += n;
+        for (let i = 0; i < n; i++) buyAcquire(store, date);
       }
     }
+    // Once DealerACQ's cars are flowing the lots carry more, so more go out the door.
+    const lift = 1 + ACQ_STOCK_LIFT * clamp(daysBetween(acqStart, date) / 60, 0, 1);
 
     for (const store of STORES) {
       const lot = onLot.get(store.storeId)!;
@@ -531,20 +566,22 @@ export function simulate(options: SimOptions): SimResult {
       if (working && dow !== 6) {
         const pipeline = lot.filter((c) => c.inDate > date).length;
         const present = lot.filter((c) => !c.exitDate && c.disp !== "wholesale").length - pipeline;
-        const need = store.usedStock - present - pipeline;
+        const need = Math.round(store.usedStock * lift) - present - pipeline;
         const buys = need > 0 ? Math.ceil(need * 0.3) : 0;
         for (let i = 0; i < buys; i++) {
-          const source = loopRng.weighted<UsedSource>(["Auction", "Street Purchase", "Lease Return"], [8, 1.2, 0.8]);
-          const sameBrandLease = source === "Lease Return";
+          const source = loopRng.weighted<UsedSource>(["Auction", "Street Purchase", "Lease Return", "Internal Transfer"], [7.4, 1.1, 0.9, 0.65]);
           const group = pickGroup(loopRng, buyMix(date));
-          const model = sameBrandLease
-            ? loopRng.pick(USED_MODELS.filter((m) => m.make === store.brand))
+          // Lease returns are the store's own brand; transfers come from the sister stores.
+          const sisters = USED_MODELS.filter((m) => m.make !== store.brand && STORES.some((s) => s.brand === m.make) && m.group === group);
+          const model =
+            source === "Lease Return" ? loopRng.pick(USED_MODELS.filter((m) => m.make === store.brand))
+            : source === "Internal Transfer" && sisters.length ? loopRng.pick(sisters)
             : undefined;
           addToLot(
             makeCar({
               store, date, inDate: addDays(date, loopRng.int(2, 5)), source, group: model ? model.group : group, model,
               stk: nextStock(store, "used"),
-              buyFactor: source === "Street Purchase" ? [0.92, 0.98] : source === "Lease Return" ? [0.96, 0.99] : [0.99, 1.045],
+              buyFactor: source === "Street Purchase" ? [0.92, 0.98] : source === "Lease Return" ? [0.96, 0.99] : source === "Internal Transfer" ? [0.98, 1.02] : [0.99, 1.045],
             })
           );
         }
@@ -581,7 +618,7 @@ export function simulate(options: SimOptions): SimResult {
           else {
             car.exitDate = date;
             car.exitType = "sold";
-            if (loopRng.chance(GROUPS[car.group].tradeRate)) makeTrade(store, date, null);
+            if (loopRng.chance(tradeRateOf(car))) makeTrade(store, date, null);
           }
         }
       }
@@ -783,13 +820,14 @@ function buildSnapshots(cars: Car[], snapStart: string, today: string): Snapshot
       for (const c of mine) {
         if (c.inDate >= date) continue;
         if (c.exitDate && c.exitDate < date) continue;
-        const age = daysBetween(c.inDate, date);
+        const age = daysBetween(c.ageFrom ?? c.inDate, date);
         const price = priceOn(c, date);
         const disp: Disp = c.wholesaleFrom && date >= c.wholesaleFrom ? "wholesale" : c.retailDisp;
         const pom = Math.round((price / c.market) * 1000) / 10;
-        const srp = Math.round(c.srpRate * age * (disp === "wholesale" ? 0.2 : 1));
+        const lotAge = daysBetween(c.inDate, date);
+        const srp = Math.round(c.srpRate * lotAge * (disp === "wholesale" ? 0.2 : 1));
         const vdp = Math.round(srp * c.vr);
-        const ph = age >= c.photoDelay ? c.photoCount : age >= c.photoDelay - 1 ? Math.min(c.photoCount, 8) : 0;
+        const ph = lotAge >= c.photoDelay ? c.photoCount : lotAge >= c.photoDelay - 1 ? Math.min(c.photoCount, 8) : 0;
         lines.push(
           [
             c.stk, c.vin, `${c.year} ${c.make} ${c.model} ${c.trim}`, c.body, age, ph, c.cost,

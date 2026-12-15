@@ -18,11 +18,12 @@ demo disappears.
 | Group | 3 stores: one Ford, one Toyota, one Hyundai (no Kia). Each has a New and a Pre-Owned department |
 | Finance types | Prime, Subprime, Cash, **Lease** (lease already exists in the database and most screens) |
 | Volume | ~100 sales / dept / month (~200 / store, ~600 / group); 130-150 cars in stock per dept |
-| Gross | New front **≤ $500**; Used front **$1,500-2,000**; Back (new and used) **$1,500-2,000** |
+| Gross | New front **≤ $500**; Used front **~$1,400-1,500** overall (set by source, below); Back **$1,500-2,000** |
+| Used gross by source (12/15) | New car trade ~$2,000 front / $1,700 back; DealerACQ ~$1,450 / $2,050; used car trade ~$1,300 / $1,350; auction ~$800 / $1,600; plus street purchases, lease returns, internal transfers |
 | Turn | Group target 45 days; winners 20-30 days; losers 75-90+ |
 | Salespeople | 12-14 per store; average 13-15 cars/month; stars 25-30+, weak ≤ 10 |
 | Dates | Rolling last 12 months, always ending "today" |
-| Acquire | Hired ~6 months ago; buys 25-30 cars / month; show before vs after |
+| Acquire | Hired ~6 months ago; buys **15-20 cars / month per store** (~50-60 for the group); turn counted from the purchase day, a little slower than trades (shipping); more trades and back end; slight volume increase; show before vs after |
 | Inventory Command | Pre-Owned only (as today); **per-store targets** replace the hard-coded 225 / 45 / 5 |
 | Jim Butler-only | Write Down and Brake Plus are not in the demo |
 | Existing `/demo` page | Left as is |
@@ -88,13 +89,17 @@ These help real dealers too, so they go to the live app through the usual branch
   the next one, up to 10.
 - Loaded: ~7,200 deals, ~2,800 trades, 120 daily inventory files per store (through the app's own import),
   ~170 Acquire purchases with stage history, goals, calendar, 39 salespeople, 8 F&I managers, 3 buyers.
-- The story it tells (Pre-Owned, all 3 stores): before Acquire ~46 days to sell, ~25% over 60 days; 3+ months
-  in ~36 days, ~10% over 60, about $650 more gross per car and ~20% more cars sold. Acquire cars YTD: ~$4,500
-  total gross, 32-day turn, 3 auction misses.
+- **Reworked 12/15 (Dylan's numbers):** each used car's front, back, days to sell and trade chance now come
+  from its source (`SOURCE_PROFILES` in `lib/demo-sim/catalog.ts`), nudged by the kind of model. Ranking by
+  gross: new car trades, DealerACQ, used car trades, auction. Internal Transfer added as a source.
+  DealerACQ buys 15-20 a month per store; its cars' age counts from the purchase day (~45 days, a little
+  slower than trades); ~50% bring a trade. The lots run ~3% larger once DealerACQ cars flow, so used volume
+  is up ~5-10%. `scripts/demo/sources.ts` prints the by-source table; `scripts/demo/sweep.ts` checks many
+  dates (20/20 pass).
 - Checked on the live site: dashboard, sales registry, calendar, leaderboard, Profit Center, Pricing Discipline,
   Trades, Inventory Command, Sold vs Stock, Acquire purchases, Buy Sheet, Buy-Box, Acquire Performance.
 - Polish noted: Acquire on-lot board says "build to 225" (the app's own default target); Acquire purchase cards
-  show Trade % 0 (no trade fields filled); the deals page HTML is ~6 MB for a year of 3 stores (fine, but slow-ish).
+  show the trade from the retail deal (fixed 12/15); the deals page HTML is ~6 MB for a year of 3 stores (fine, but slow-ish).
 
 A TypeScript script (`scripts/demo/`) that simulates each store day by day for 12 months and
 writes the results to the demo DB with its service key. **It refuses to run against the production
@@ -118,7 +123,7 @@ What it simulates, in order each day:
 - **Inventory files:** the last ~120 days are written as daily vAuto-style files and loaded through
   the app's **own** import code, so Inventory Command, Sold vs Stock and Pricing Discipline numbers
   come from the same logic real dealers' data goes through.
-- **Acquire:** buyers, 25-30 purchases a month for the last 6 months spread over the 3 stores,
+- **Acquire:** buyers, 15-20 purchases a month per store for the last 6 months,
   every stage represented today, stage history with realistic dates, sold results, and a few honest
   misses (one arbitration, a couple of wholesale losses).
 - Goals per department per month (hit some, miss some), F&I managers (2-3 per store),
@@ -148,7 +153,9 @@ Nothing in the app compares before and after hiring us today. Add an **"Acquire 
 (Acquire → Performance): Pre-Owned results for the 6 months before vs the 6 months since
 Acquire started (turn, front, back, aged %, units over 60 days, gross per day of supply), and
 Acquire-bought cars vs everything else over the same period. The simulator makes that story true:
-before, the group overstocks dogs; after, the mix shifts toward stars and turn drops.
+DealerACQ cars out-gross the auction buys they sit beside (more back end, more trades), volume is up a
+little, and the buying mix drifts away from slow models. Turn is about even, by design: DealerACQ cars
+count from the purchase day and have to ship.
 
 ### Phase 4: Wholesale page (new, demo first)
 A wholesale registry: every unit that leaves through wholesale, from decision to money in the bank.
