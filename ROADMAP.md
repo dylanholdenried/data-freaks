@@ -250,6 +250,8 @@ there is a record.
   - [x] Per-store Inventory Command settings (table `store_inventory_settings`, edited in Setup by DealerACQ staff only): stock target, turn, time to line, full photo count, stale-price days, purchase source name and stock prefixes. Jim Butler is seeded with today's numbers, "Dylan Purchase", DHL/DHC. The "DH Purchases" tab is now named after the source; Linn's tab now also lists its 3 DHC cars.
   - [ ] Still on the defaults: Acquire Performance overview, `cohortRecommendations` and `inventoryBridge` (build to 225 / 45-day turn), and the photo-color cell in unit tables (16). Fix with the demo's Acquire impact view (Phase 3 of the build plan).
   - [ ] The other stock-number rules in `acq-source.ts` (6-digit, CP, 4-digit) are still Jim Butler conventions.
+- [x] 🚗 **Deal form: confirm any age over 365 days** (12/15). Two Centralia New CDJR deals were saved with ages of 69,601 and 5,522 days, pushing Profit Center's average turn to 479 days (Cash 1,471d, Ram 1,814d). Centralia corrected both. Now an age over a year shows a warning under the Age box and Save / Close Deal refuse until "This age is correct" is ticked; changing the age clears the tick. Checked in a local copy with database writes blocked: the warning shows and Save refuses with no write attempted.
+  - [ ] The bulk CSV deal import still accepts any age; add the same check there if wanted.
 - [ ] 🚗 **Move hard-coded Jim Butler rules into per-store settings:**
   - targets (225 units, 45-day turn, $4k gross): ✅ Inventory Command targets done 12/15 (see above); $4k gross still hard-coded;
   - subprime thresholds;
