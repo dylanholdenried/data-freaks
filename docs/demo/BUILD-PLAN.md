@@ -29,6 +29,10 @@ demo disappears.
 | Logins | One dedicated **group admin** demo login. Prospects never get their own login |
 | Reset | After every demo (nightly automatic + a "reset now" button) |
 | New feature | **Wholesale** page (demo first, live later) |
+| Names | **Localhost Auto Group**: Localhost Ford, Localhost Toyota, Localhost Hyundai |
+| Staff-only screens | Pricing Discipline and Acquire Performance/Cohort open to group admins **in the demo only**; decide for live later |
+| Demo code | The demo site deploys from its own `demo` branch |
+| Cost | $10/month demo database approved; Dylan turns the org spend cap on |
 
 ## Phases
 
@@ -145,10 +149,15 @@ click before a demo. Because dates are relative to today, the data always looks 
 - Wholesale and Acquire impact start in the demo only; moving them to the live app is a separate,
   normal ship once Dylan has tried them.
 - Pricing Discipline and Acquire Performance are **staff-only** today, so a group admin can't see
-  them, and Acquire is read-only for dealers. See open question 1.
+  them, and Acquire is read-only for dealers. Decided: open them to group admins in the demo only.
+
+## Demo database (created 2026-12-15)
+- Supabase project **`bvqlsibpmvaqrwmjslfe`** ("DealerACQ Demo"), org DealerACQ, us-east-2 (same region as production).
+- Schema loaded from `supabase/migrations/`: the baseline in 3 parts, then the follow-ups through 20261214194857.
+  The Jim Butler-only `brake_plus_turn_on` update was skipped; it targets stores that don't exist here.
+- `supabase/tests/schema-fingerprint.sql` on the demo DB matches `supabase/schema-fingerprint.json` on all 13 kinds.
+- Security advisor: the same intentional findings as production, nothing new.
+- No data and no users yet.
 
 ## Open questions
-1. Should dealers (group admins) see Pricing Discipline and Acquire Performance/Cohort? If yes in
-   the demo only, or in the live app too?
-2. Group and store names (proposals in the chat).
-3. OK to create the Supabase project at $10/month?
+None right now.
