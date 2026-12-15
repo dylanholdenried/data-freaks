@@ -37,6 +37,8 @@ demo disappears.
 ## Phases
 
 ### Phase 0: Live-app fixes and generalizing (normal ship process, each with Dylan's OK)
+**✅ Done and live 12/15** (see ROADMAP, "Phase 0" under "make it work for every dealer group").
+
 These help real dealers too, so they go to the live app through the usual branch → checks → OK → push.
 
 1. **Inventory Command reads the oldest history, not the newest (live bug, found 12/15).** Trends loads
@@ -55,6 +57,19 @@ These help real dealers too, so they go to the live app through the usual branch
 6. Rename the "MidMO Inventory Command" heading to "Inventory Command".
 
 ### Phase 1: The environment (needs Dylan's clicks and a $10/month Supabase project)
+**✅ Done 12/15. demo.dealeracq.com is live** (empty until Phase 2).
+- Supabase `bvqlsibpmvaqrwmjslfe` ("DealerACQ Demo"); sign-ups off; login `demo@dealeracq.com` (password: Dylan).
+- Vercel project `dealeracq-demo` (`prj_cU3djkIPM56PsuMD0ozR6NMSaxQ5`), production branch `demo`;
+  pushes to `main` are skipped there. Env: demo URL + anon key, `NEXT_PUBLIC_SITE_URL`,
+  `NEXT_PUBLIC_DEMO_MODE=1`, and the demo service key (Production only). DNS: GoDaddy CNAME `demo`.
+- Demo-mode code (`lib/demo.ts`): banner, refuses to run against the production project,
+  `/` and `/signup` go to `/login`, noindex, staff-only pages open to the demo group admin.
+- `supabase/demo/catalog.sql` (37 makes, 313 models) and `supabase/demo/setup.sql` (group,
+  3 stores, 6 departments, Inventory Command targets, demo profile) are loaded; the reset reuses them.
+- Not done: `supabase/migrations_demo/` (created when Wholesale needs it). Polish for later: hide the
+  login page's "View Demo / Sign up / Request access" links and the 314 Logistics sidebar link in the
+  demo; a React hydration warning (#425/#422) on the dashboard, likely the live clock (check on live too).
+
 1. New Supabase project in the DealerACQ org (Postgres 17), built from `supabase/migrations/`
    plus a demo-only folder `supabase/migrations_demo/` (new features we're trying first, e.g.
    Wholesale). Turn on email/password sign-in; no email provider.
