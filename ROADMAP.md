@@ -266,6 +266,10 @@ there is a record.
 - [ ] 🚗 **Dealers upload their own data:** inventory exports and deal history, with guidance and validation.
 - [ ] 🚗 **Self-serve onboarding checklist:** stores → departments → salespeople → first upload → invite team.
 - [ ] 🚗 **The demo runs the real app on demo data** (replacing the separate demo copy).
+  - Plan: `docs/demo/BUILD-PLAN.md` on the `demo` branch. Phase 0 (generalizing fixes) live 12/15.
+  - [x] **Phase 1, the demo environment, done 12/15:** demo.dealeracq.com (Vercel `dealeracq-demo`, `demo` branch) on its own Supabase project `bvqlsibpmvaqrwmjslfe`; Localhost Auto Group (Ford, Toyota, Hyundai) with the `demo@dealeracq.com` group-admin login; demo banner and production-database guard.
+  - [ ] Phase 2 simulator (12 months of sales, inventory, Acquire), 3 Acquire impact, 4 Wholesale page, 5 talk track, 6 nightly reset.
+  - [ ] Confirm the Supabase spend cap is on (Billing → Cost Control).
 - [ ] 🚗 **Remove dead code** (`ArchivedSalesSections.tsx`) and stray files (`.DS_Store`), and add `tsconfig.tsbuildinfo` to `.gitignore` (the `.gitignore` part was done in Phase 3 Batch A).
 
 ## Product: 2026 year-end write-down (Jim Butler)
