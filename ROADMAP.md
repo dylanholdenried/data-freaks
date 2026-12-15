@@ -268,7 +268,9 @@ there is a record.
 - [ ] 🚗 **The demo runs the real app on demo data** (replacing the separate demo copy).
   - Plan: `docs/demo/BUILD-PLAN.md` on the `demo` branch. Phase 0 (generalizing fixes) live 12/15.
   - [x] **Phase 1, the demo environment, done 12/15:** demo.dealeracq.com (Vercel `dealeracq-demo`, `demo` branch) on its own Supabase project `bvqlsibpmvaqrwmjslfe`; Localhost Auto Group (Ford, Toyota, Hyundai) with the `demo@dealeracq.com` group-admin login; demo banner and production-database guard.
-  - [ ] Phase 2 simulator (12 months of sales, inventory, Acquire), 3 Acquire impact, 4 Wholesale page, 5 talk track, 6 nightly reset.
+  - [x] **Phase 2, the simulator, done 12/15:** `lib/demo-sim` + `scripts/demo/load.ts` fill the demo database with 12 months of Localhost data (~7,200 deals, daily inventory files through the app's own import, ~170 Acquire purchases). Calibration checks hold it to the targets; the loader refuses any database but the demo one.
+  - [ ] Phase 3 Acquire impact, 4 Wholesale page, 5 talk track, 6 nightly reset.
+  - [ ] Demo polish: Acquire on-lot board's default "build to 225" target; Acquire cards with trade info; hide login page sign-up links and the 314 Logistics link in the demo; hydration warning (React #425/#422).
   - [ ] Confirm the Supabase spend cap is on (Billing → Cost Control).
 - [ ] 🚗 **Remove dead code** (`ArchivedSalesSections.tsx`) and stray files (`.DS_Store`), and add `tsconfig.tsbuildinfo` to `.gitignore` (the `.gitignore` part was done in Phase 3 Batch A).
 
