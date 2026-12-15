@@ -243,15 +243,22 @@ there is a record.
 
 ## Product: make it work for every dealer group (not just Jim Butler)
 
+- **Phase 0 of the demo build (`docs/demo/BUILD-PLAN.md` on the `demo` branch), 2026-12-15:** four fixes so the app works for a dealer that isn't Jim Butler. Migration `20261215182144_store_inventory_settings.sql` applied to production; permission suite 59/59 PASS (new W19a-e); security advisor shows nothing new; fingerprint updated, `npm run db:verify` MATCH on all 13 kinds.
+  - [x] Inventory Command Trends charts the newest 60 days (it showed the oldest 60, so Linn's charts stopped in late October).
+  - [x] Lease gets its own row in Profit Center › Department Performance and its own source-health pill.
+  - [x] Sales leaderboard: one column per New department the stores actually have (was fixed "New Chevy / New CDJR"). Fleet still counts with its brand.
+  - [x] Per-store Inventory Command settings (table `store_inventory_settings`, edited in Setup by DealerACQ staff only): stock target, turn, time to line, full photo count, stale-price days, purchase source name and stock prefixes. Jim Butler is seeded with today's numbers, "Dylan Purchase", DHL/DHC. The "DH Purchases" tab is now named after the source; Linn's tab now also lists its 3 DHC cars.
+  - [ ] Still on the defaults: Acquire Performance overview, `cohortRecommendations` and `inventoryBridge` (build to 225 / 45-day turn), and the photo-color cell in unit tables (16). Fix with the demo's Acquire impact view (Phase 3 of the build plan).
+  - [ ] The other stock-number rules in `acq-source.ts` (6-digit, CP, 4-digit) are still Jim Butler conventions.
 - [ ] 🚗 **Move hard-coded Jim Butler rules into per-store settings:**
-  - targets (225 units, 45-day turn, $4k gross);
+  - targets (225 units, 45-day turn, $4k gross): ✅ Inventory Command targets done 12/15 (see above); $4k gross still hard-coded;
   - subprime thresholds;
-  - stock-number source rules (`acq-source.ts`);
-  - "DH" purchase codes;
+  - stock-number source rules (`acq-source.ts`): ✅ purchase prefixes done 12/15; the rest still hard-coded;
+  - "DH" purchase codes: ✅ done 12/15 (per-store prefixes);
   - the 10% Acquire commission;
   - write-down eligibility (`isJimButlerStore`);
   - time zone (`America/Chicago`).
-- [ ] 🚗 **Rename "MidMO Inventory Command" to "Inventory Command"**, and make the `midmo.ts` palette generic.
+- [ ] 🚗 **Rename "MidMO Inventory Command" to "Inventory Command"**, and make the `midmo.ts` palette generic. ✅ Heading renamed 12/15; the palette file is still `midmo.ts`.
 - [ ] 🚗 **Finish the Data Freaks → DealerACQ rename** (package name, README, emails, `supabase/config.toml`).
 - [ ] 🚗 **Rewrite the README** (it's outdated V1 notes).
 - [ ] 🚗 **Dealers upload their own data:** inventory exports and deal history, with guidance and validation.
