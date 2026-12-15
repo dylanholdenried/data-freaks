@@ -7,7 +7,11 @@ import BrakePlusPercent from "@/components/deals/BrakePlusPercent";
 import { percentSold } from "@/lib/brake-plus/compute";
 import { fmtUnits as fmtBrakePlusUnits } from "@/lib/brake-plus/format";
 import type { BrakePlusScores } from "@/lib/brake-plus/leaderboard";
-import { isPreOwnedDepartment } from "@/lib/buy-box/sale-books";
+import {
+  departmentColumns,
+  newColumnsForStores,
+  type LeaderboardDepartment,
+} from "@/lib/leaderboard/columns";
 import {
   MONTH_NAMES,
   computePaceSnapshot,
@@ -17,7 +21,7 @@ import {
 } from "@/lib/dashboard/pace";
 
 type Store = { id: string; name: string };
-type Department = { id: string; name: string };
+type Department = LeaderboardDepartment;
 type Deal = {
   id: string;
   status: string;
@@ -31,8 +35,6 @@ type DealSalesperson = {
   salesperson_id: string;
   share_percent: number;
 };
-
-type DeptBucket = "chevy" | "cdjr" | "preowned";
 
 type Props = {
   stores: Store[];
@@ -67,21 +69,12 @@ function fmtPace(pace: number | null): string {
   return pace !== null ? String(pace) : "—";
 }
 
-/** New Chevy and New CDJR include their fleet desks. Anything else stays in the totals only. */
-function departmentBucket(name: string): DeptBucket | null {
-  if (isPreOwnedDepartment(name)) return "preowned";
-  const n = name.trim().toLowerCase();
-  if (/\b(chevy|chevrolet)\b/.test(n)) return "chevy";
-  if (/\bcdjr\b/.test(n)) return "cdjr";
-  return null;
-}
-
+/** A New-department column sorts as `new:<column key>`. */
 type SortKey =
   | "rank"
   | "name"
   | "store"
-  | "chevy"
-  | "cdjr"
+  | `new:${string}`
   | "preowned"
   | "mtd"
   | "pace"
@@ -89,12 +82,10 @@ type SortKey =
   | "bpUnits"
   | "bpPercent";
 
-const SORT_LABEL: Record<SortKey, string> = {
+const SORT_LABEL: Record<Exclude<SortKey, `new:${string}`>, string> = {
   rank: "rank",
   name: "salesperson",
   store: "store",
-  chevy: "New Chevy",
-  cdjr: "New CDJR",
   preowned: "Pre-Owned",
   mtd: "MTD total",
   pace: "pace",
@@ -102,6 +93,10 @@ const SORT_LABEL: Record<SortKey, string> = {
   bpUnits: "Brake Plus MTD",
   bpPercent: "Brake Plus %",
 };
+
+function isNewColumnKey(key: SortKey): key is `new:${string}` {
+  return key.startsWith("new:");
+}
 
 function defaultSortDir(key: SortKey): "asc" | "desc" {
   return key === "name" || key === "store" || key === "rank" ? "asc" : "desc";
@@ -193,7 +188,9 @@ export default function LeaderboardClient({
     return years.sort((a, b) => b - a);
   }, [currentYear, year]);
 
-  const { monthLabel, leaderboard, showStoreCol, showBrakePlus } = useMemo(() => {
+  const columnByDept = useMemo(() => departmentColumns(departments), [departments]);
+
+  const { monthLabel, leaderboard, newColumns, showStoreCol, showBrakePlus } = useMemo(() => {
     const selectedStoreIds =
       selectedStore === "all" ? stores.map((s) => s.id) : [selectedStore];
     const showStoreCol = selectedStore === "all" && stores.length > 1;
@@ -220,19 +217,16 @@ export default function LeaderboardClient({
 
     const mtdDealMap = new Map(mtdDeals.map((d) => [d.id, d]));
     const ytdDealMap = new Map(ytdDeals.map((d) => [d.id, d]));
-    const bucketByDept = new Map(
-      departments.map((d) => [d.id, departmentBucket(d.name)] as const)
-    );
-    const spAcc = new Map<
-      string,
-      {
-        chevy: number;
-        cdjr: number;
-        preowned: number;
-        mtdUnits: number;
-        ytdUnits: number;
-      }
-    >();
+    type Acc = {
+      /** MTD units per New column key. */
+      byNew: Record<string, number>;
+      preowned: number;
+      mtdUnits: number;
+      ytdUnits: number;
+    };
+    const emptyAcc = (): Acc => ({ byNew: {}, preowned: 0, mtdUnits: 0, ytdUnits: 0 });
+    const spAcc = new Map<string, Acc>();
+    const keysWithUnits = new Set<string>();
 
     for (const ds of dealSalespeople) {
       const share = (ds.share_percent ?? 0) / 100;
@@ -242,21 +236,20 @@ export default function LeaderboardClient({
       const ytdDeal = ytdDealMap.get(ds.deal_id);
       if (!mtdDeal && !ytdDeal) continue;
 
-      const acc = spAcc.get(ds.salesperson_id) ?? {
-        chevy: 0,
-        cdjr: 0,
-        preowned: 0,
-        mtdUnits: 0,
-        ytdUnits: 0,
-      };
+      const acc = spAcc.get(ds.salesperson_id) ?? emptyAcc();
 
       if (ytdDeal && isBooked(ytdDeal.status)) {
         acc.ytdUnits += share;
       }
       if (mtdDeal && isBooked(mtdDeal.status)) {
         acc.mtdUnits += share;
-        const bucket = bucketByDept.get(mtdDeal.department_id);
-        if (bucket) acc[bucket] += share;
+        const col = columnByDept.get(mtdDeal.department_id);
+        if (col?.kind === "preowned") {
+          acc.preowned += share;
+        } else if (col?.kind === "new") {
+          acc.byNew[col.key] = (acc.byNew[col.key] ?? 0) + share;
+          keysWithUnits.add(col.key);
+        }
       }
       spAcc.set(ds.salesperson_id, acc);
     }
@@ -272,7 +265,7 @@ export default function LeaderboardClient({
       bpBySp.set(s.salesperson_id, t);
       // Sold last month, closed this month: still belongs on this month's board.
       if (s.units > 0 && !spAcc.has(s.salesperson_id)) {
-        spAcc.set(s.salesperson_id, { chevy: 0, cdjr: 0, preowned: 0, mtdUnits: 0, ytdUnits: 0 });
+        spAcc.set(s.salesperson_id, emptyAcc());
       }
     }
 
@@ -298,8 +291,7 @@ export default function LeaderboardClient({
           id: spId,
           name: sp?.name ?? "Unknown",
           storeName: storeById.get(storeId) ?? "",
-          chevy: acc.chevy,
-          cdjr: acc.cdjr,
+          byNew: acc.byNew,
           preowned: acc.preowned,
           mtdUnits: acc.mtdUnits,
           pace,
@@ -315,9 +307,17 @@ export default function LeaderboardClient({
           b.mtdUnits - a.mtdUnits || a.name.localeCompare(b.name)
       );
 
+    const newColumns = newColumnsForStores(
+      departments,
+      columnByDept,
+      new Set(selectedStoreIds),
+      keysWithUnits
+    );
+
     return {
       monthLabel: `${MONTH_NAMES[month - 1]} ${year}`,
       leaderboard,
+      newColumns,
       showStoreCol,
       showBrakePlus,
     };
@@ -326,6 +326,7 @@ export default function LeaderboardClient({
     stores,
     deals,
     departments,
+    columnByDept,
     salespeople,
     dealSalespeople,
     calendarDays,
@@ -339,7 +340,8 @@ export default function LeaderboardClient({
   // A sorted column can disappear when another store is picked: fall back to MTD.
   const sortHidden =
     (sortKey === "store" && !showStoreCol) ||
-    ((sortKey === "bpUnits" || sortKey === "bpPercent") && !showBrakePlus);
+    ((sortKey === "bpUnits" || sortKey === "bpPercent") && !showBrakePlus) ||
+    (isNewColumnKey(sortKey) && !newColumns.some((c) => `new:${c.key}` === sortKey));
   const activeSortKey = sortHidden ? "mtd" : sortKey;
   const activeSortDir = sortHidden ? "desc" : sortDir;
 
@@ -362,23 +364,17 @@ export default function LeaderboardClient({
         else if (bv == null) cmp = -1;
         else cmp = (av - bv) * mul;
       } else {
-        const av =
+        const value = (r: typeof a): number =>
           key === "rank"
-            ? a.rank
+            ? r.rank
             : key === "mtd"
-              ? a.mtdUnits
+              ? r.mtdUnits
               : key === "ytd"
-                ? a.ytdUnits
-                : a[key];
-        const bv =
-          key === "rank"
-            ? b.rank
-            : key === "mtd"
-              ? b.mtdUnits
-              : key === "ytd"
-                ? b.ytdUnits
-                : b[key];
-        cmp = (av - bv) * mul;
+                ? r.ytdUnits
+                : key === "preowned"
+                  ? r.preowned
+                  : (r.byNew[key.slice(4)] ?? 0);
+        cmp = (value(a) - value(b)) * mul;
       }
       return cmp || a.name.localeCompare(b.name);
     });
@@ -528,7 +524,10 @@ export default function LeaderboardClient({
         <div className="da-demo-panel-head">
           <h3>Full salesperson leaderboard</h3>
           <span>
-            Sorted by {SORT_LABEL[activeSortKey]}{" "}
+            Sorted by{" "}
+            {isNewColumnKey(activeSortKey)
+              ? (newColumns.find((c) => `new:${c.key}` === activeSortKey)?.label ?? "")
+              : SORT_LABEL[activeSortKey]}{" "}
             {activeSortDir === "asc" ? "↑" : "↓"}
           </span>
         </div>
@@ -559,22 +558,17 @@ export default function LeaderboardClient({
                     onSort={toggleSort}
                   />
                 )}
-                <SortTh
-                  k="chevy"
-                  label="New Chevy"
-                  sortKey={activeSortKey}
-                  sortDir={activeSortDir}
-                  onSort={toggleSort}
-                  right
-                />
-                <SortTh
-                  k="cdjr"
-                  label="New CDJR"
-                  sortKey={activeSortKey}
-                  sortDir={activeSortDir}
-                  onSort={toggleSort}
-                  right
-                />
+                {newColumns.map((c) => (
+                  <SortTh
+                    key={c.key}
+                    k={`new:${c.key}`}
+                    label={c.label}
+                    sortKey={activeSortKey}
+                    sortDir={activeSortDir}
+                    onSort={toggleSort}
+                    right
+                  />
+                ))}
                 <SortTh
                   k="preowned"
                   label="Pre-Owned"
@@ -633,7 +627,9 @@ export default function LeaderboardClient({
               {rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8 + (showStoreCol ? 1 : 0) + (showBrakePlus ? 2 : 0)}
+                    colSpan={
+                      6 + newColumns.length + (showStoreCol ? 1 : 0) + (showBrakePlus ? 2 : 0)
+                    }
                     className="dash-tv-empty-cell"
                   >
                     No deals logged for this view.
@@ -651,8 +647,11 @@ export default function LeaderboardClient({
                     </td>
                     <td className="strong">{row.name}</td>
                     {showStoreCol && <td>{row.storeName}</td>}
-                    <td className="r">{fmtUnits(row.chevy)}</td>
-                    <td className="r">{fmtUnits(row.cdjr)}</td>
+                    {newColumns.map((c) => (
+                      <td key={c.key} className="r">
+                        {fmtUnits(row.byNew[c.key] ?? 0)}
+                      </td>
+                    ))}
                     <td className="r">{fmtUnits(row.preowned)}</td>
                     <td className="r strong">{fmtUnits(row.mtdUnits)}</td>
                     <td className="r">{fmtPace(row.pace)}</td>
@@ -674,9 +673,9 @@ export default function LeaderboardClient({
           </table>
         </div>
         <p className="dash-tv-footnote">
-          New Chevy, New CDJR, and Pre-Owned are MTD units. Chevrolet Fleet
-          counts with New Chevy and CDJR Fleet counts with New CDJR. MTD
-          Total, pace, and YTD include every booked department. Units include
+          The New department columns and Pre-Owned are MTD units. A desk that
+          rolls up to another (like Chevrolet Fleet → New Chevrolet) counts
+          with it. MTD Total, pace, and YTD include every booked department. Units include
           pending, delivered, and closed. Pace is the month-end projection
           from calendar working days (same as dashboard).
           {showBrakePlus &&

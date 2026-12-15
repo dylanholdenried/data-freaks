@@ -10,6 +10,7 @@ import {
 import { getBrakePlusScores, type BrakePlusScores } from "@/lib/brake-plus/leaderboard";
 import SelectAutoGroupEmptyState from "../SelectAutoGroupEmptyState";
 import LeaderboardClient from "./LeaderboardClient";
+import type { LeaderboardDepartment } from "@/lib/leaderboard/columns";
 
 type Store = { id: string; name: string };
 type Deal = {
@@ -19,7 +20,7 @@ type Deal = {
   department_id: string;
   sale_date: string;
 };
-type Department = { id: string; name: string };
+type Department = LeaderboardDepartment;
 type Salesperson = { id: string; name: string; store_id: string };
 type DealSalesperson = {
   deal_id: string;
@@ -117,7 +118,7 @@ export default async function SalespersonLeaderboardPage({
     ),
     supabase
       .from("departments")
-      .select("id,name")
+      .select("id,name,store_id,is_active,rolls_up_to_department_id")
       .in("store_id", storeIds),
     supabase
       .from("salespeople")
