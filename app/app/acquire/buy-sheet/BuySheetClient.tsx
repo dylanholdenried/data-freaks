@@ -386,8 +386,8 @@ export default function BuySheetClient({
             Each line is one model by age (2 years old or newer, 3–5, 6–9, 10+), cut
             again where the model was redesigned. Inside a line, every model year and
             mileage band with at least 2 sales is scored on its own sales, widened to
-            nearby years and miles (never past a redesign) until there are 8. The best
-            one is the sweet spot.{" "}
+            nearby miles and up to 2 years either side (never past a redesign) until
+            there are 8. The best one is the sweet spot.{" "}
             {pooled
               ? "Sweet spots are using every store's sales right now. Need and stock are still this store's own."
               : "Sweet spots use this store's sales only."}

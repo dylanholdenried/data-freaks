@@ -333,7 +333,7 @@ there is a record.
   - [x] Checked 12/16: Centralia's 2025 TrailBlazer CP2708 is on the upload but marked Wholesale in vAuto (since 11/18), so the Buy Sheet leaves it out of stock on purpose. Dylan: keep that rule.
   - [ ] 🚗 **Buy Sheet sweet spots** (branch `feature/buy-sheet-sweet-spot`, mockup 12/16, **not live**):
     - Lines are by age (0–2, 3–5, 6–9, 10+ years old, moving forward each year), cut again at each model's redesign (`lib/buy-sheet/generations.ts`).
-    - Inside a line, each exact model year + mileage band (under 15k, 15–36k, 36–60k, 60–90k, 90–120k, 120k+) with 2+ sales is scored on its own sales, widened to nearby years and miles (never past a redesign) until it has 8. The best one is the sweet spot and is what the line is scored and recommended on.
+    - Inside a line, each exact model year + mileage band (under 15k, 15–36k, 36–60k, 60–90k, 90–120k, 120k+) with 2+ sales is scored on its own sales, widened to nearby miles and up to 2 years either side (never past a redesign) until it has 8. The best one is the sweet spot and is what the line is scored and recommended on.
     - Each line lists its best pockets with **See deals** links into Profit Center's cohort page, already filtered to those years and miles. The cohort page has a new Miles filter, next to Year, Trim, Finance and Acquisition.
     - Optional **Use all stores' sales** button: sweet spots learn from every store in the group; need and stock stay the store's own. Off by default.
     - [ ] Dylan reviews the redesign-year table (about 120 models, written from general knowledge).
