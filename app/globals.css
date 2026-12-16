@@ -5942,6 +5942,25 @@ main:has(.da-app) + footer {
   margin-top: 10px;
   font-size: 12px;
 }
+.impact-compare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 12px;
+}
+.impact-compare .pc-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.impact-gaps ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  list-style: disc;
+}
 .impact-th-sub {
   display: block;
   font-weight: 400;

@@ -275,6 +275,12 @@ there is a record.
   - [ ] Phase 4 Wholesale page: **tabled 12/16** (likely Jim Butler-only for now; design and open questions in the demo BUILD-PLAN).
   - [x] Phase 6 nightly reset (12/16): `.github/workflows/demo-reset.yml` rebuilds the demo every night at 08:00 UTC and on Actions → Demo reset → Run workflow. Secrets DEMO_SUPABASE_URL / DEMO_SUPABASE_SERVICE_ROLE_KEY added; first full run green (5 min). Requests retry dropped connections; the job tries up to 3 times.
   - [ ] Later: bring the Impact tab to production. Small: bump actions/checkout and setup-node to v5 (GitHub warns Node 20 is deprecated).
+  - [x] **DealerACQ start date per store (12/16):** new `stores.acquire_start_date` (migration 20261216175116, applied to production; permission suite 60/60 PASS incl. new W20; fingerprint MATCH). Set by platform staff on the admin group screen, per store or "Set for every store". Jim Butler Linn and Centralia set to Aug 1, 2026. Dealers can read it, not change it.
+  - [x] **Impact tab reworked for start dates (12/16, staff-only in production):** each store is measured from its own start date; default comparison is the same months last year (switch to "months just before"; falls back when history is under a year); stores with no date are left out and named; a "Worth fixing first" note lists purchases with no date and stores with no purchase entered in 21+ days.
+  - [ ] Dylan to review the Linn and Centralia Impact numbers before any dealer sees them (rough check: Centralia up, Linn down vs last year).
+  - [ ] Decide whether dealers can open the Impact tab (Acquire → Performance is staff-only in production today).
+  - [ ] Jim Butler data gaps: 5 purchases with no purchase date (4 Centralia, 1 Linn); Linn has no purchases entered after Nov 18.
+  - [ ] Demo: add `acquire_start_date` to the demo DB and loader when demo next merges main.
   - [x] Demo polish for recordings (12/16): 314 link and sign-up links hidden in the demo; video scripts in `docs/demo/VIDEO-SCRIPTS.md`.
   - [x] **Production too (fixed 12/16):** the live login page shows a leftover setup note ("Google sign-in and password reset can be enabled via Supabase Auth settings…"), and Acquire → Performance → Overview says "build to 225 · N short" (it compares only Acquire cars to the whole store target). Both fixed on the demo branch; bring to main with Dylan's OK.
   - [ ] Demo polish: Acquire on-lot board's default "build to 225" target; hide login page sign-up links and the 314 Logistics link in the demo; hydration warning (React #425/#422).

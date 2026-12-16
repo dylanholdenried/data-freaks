@@ -5,10 +5,21 @@ import { cn } from "@/lib/utils";
 import type { AcqPurchase } from "@/lib/acquire/types";
 import {
   computeImpact,
+  impactGaps,
+  type ImpactCompare,
   type ImpactDeal,
   type ImpactMonth,
   type ImpactStats,
+  type ImpactStore,
 } from "@/lib/acquire/impact";
+
+/** What the page loads for this tab. */
+export type ImpactData = {
+  today: string;
+  /** Each store's DealerACQ start date (null = not started). */
+  starts: Record<string, string | null>;
+  deals: ImpactDeal[];
+};
 import { fmt$, fmtN, fmtPct } from "@/app/app/profit-center/format";
 
 type Better = "up" | "down";
@@ -72,21 +83,36 @@ function monthLabel(m: string): string {
   });
 }
 
+function listNames(names: string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 export default function ImpactTab({
   data,
   purchases,
-  storeIds,
+  stores,
 }: {
-  data: { today: string; deals: ImpactDeal[] } | null;
+  data: ImpactData | null;
   purchases: AcqPurchase[];
-  storeIds: string[];
+  /** The selected stores. */
+  stores: { id: string; name: string }[];
 }) {
+  const [compare, setCompare] = useState<ImpactCompare>("last_year");
+  const impactStores: ImpactStore[] = useMemo(
+    () => stores.map((s) => ({ id: s.id, name: s.name, start: data?.starts[s.id] ?? null })),
+    [stores, data]
+  );
   const impact = useMemo(
     () =>
       data
-        ? computeImpact({ deals: data.deals, purchases, storeIds, today: data.today })
+        ? computeImpact({ deals: data.deals, purchases, stores: impactStores, today: data.today, compare })
         : null,
-    [data, purchases, storeIds]
+    [data, purchases, impactStores, compare]
+  );
+  const gaps = useMemo(
+    () => (data ? impactGaps({ purchases, stores: impactStores, today: data.today }) : null),
+    [data, purchases, impactStores]
   );
 
   if (!data) {
@@ -97,12 +123,14 @@ export default function ImpactTab({
       <section className="pc-panel">
         <p className="pc-panel-label">Impact</p>
         <p className="pc-muted">
-          No DealerACQ purchases at these stores yet. Once the first car is bought, this tab
-          compares the Pre-Owned department before and since.
+          DealerACQ hasn&apos;t started at {stores.length === 1 ? "this store" : "these stores"} yet. Once
+          DealerACQ has a start date here, this tab compares the Pre-Owned department before and since.
         </p>
       </section>
     );
   }
+  const beforeLabel = impact.compare === "last_year" ? "Last year" : "Before";
+  const storeNames = listNames(impact.included.map((s) => s.name));
 
   const b = impact.before.stats;
   const s = impact.since.stats;
@@ -124,11 +152,45 @@ export default function ImpactTab({
       <section className="pc-panel">
         <p className="pc-panel-label">Since DealerACQ started</p>
         <p className="impact-lede">
-          DealerACQ bought its first car for these stores on <strong>{fmtDate(impact.start)}</strong>,{" "}
-          {monthsSince >= 1.5 ? `about ${Math.round(monthsSince)} months ago` : `${impact.sinceDays} days ago`}.
-          Pre-Owned results since then, against the {fmtN(impact.before.days, 0)} days before (
-          {fmtDate(impact.before.from)} – {fmtDate(impact.before.to)}).
+          {impact.sameStart ? (
+            <>
+              DealerACQ started at {storeNames} on <strong>{fmtDate(impact.start)}</strong>,{" "}
+              {monthsSince >= 1.5 ? `about ${Math.round(monthsSince)} months ago` : `${impact.sinceDays} days ago`}.
+            </>
+          ) : (
+            <>
+              DealerACQ started at {storeNames} on different days, the first on{" "}
+              <strong>{fmtDate(impact.start)}</strong>. Each store is measured from its own start date.
+            </>
+          )}{" "}
+          {impact.compare === "last_year"
+            ? `Pre-Owned results since then, against the same months a year earlier (${fmtDate(impact.before.from)} – ${fmtDate(impact.before.to)}), so the seasons match.`
+            : `Pre-Owned results since then, against the ${fmtN(impact.before.days, 0)} days just before (${fmtDate(impact.before.from)} – ${fmtDate(impact.before.to)}).`}
         </p>
+        <div className="impact-compare" role="group" aria-label="Compare with">
+          <span className="pc-muted">Compare with:</span>
+          <button
+            type="button"
+            className={cn("pc-pill", impact.compare === "last_year" && "is-active")}
+            aria-pressed={impact.compare === "last_year"}
+            disabled={!impact.lastYearAvailable}
+            onClick={() => setCompare("last_year")}
+            title={impact.lastYearAvailable ? undefined : "Not enough deal history a year back"}
+          >
+            Same months last year
+          </button>
+          <button
+            type="button"
+            className={cn("pc-pill", impact.compare === "before" && "is-active")}
+            aria-pressed={impact.compare === "before"}
+            onClick={() => setCompare("before")}
+          >
+            Months just before
+          </button>
+          {!impact.lastYearAvailable ? (
+            <span className="pc-muted">Last year isn&apos;t available: the deal history doesn&apos;t reach back that far.</span>
+          ) : null}
+        </div>
         <div className="pc-kpi-grid impact-hero">
           <div className="pc-kpi">
             <div className="pc-kpi-label">Gross a month</div>
@@ -164,6 +226,11 @@ export default function ImpactTab({
             <div className="pc-kpi-sub">vs {show(impact.others.tradePct, "pct")} on other cars</div>
           </div>
         </div>
+        {impact.excluded.length ? (
+          <p className="pc-muted impact-note">
+            Not included: {listNames(impact.excluded.map((s) => s.name))} (no DealerACQ start date yet).
+          </p>
+        ) : null}
         {impact.sinceDays < 60 ? (
           <p className="pc-muted impact-note">
             Early days: under two months of DealerACQ cars, so these numbers will move.
@@ -179,7 +246,7 @@ export default function ImpactTab({
               <tr>
                 <th>Measure</th>
                 <th>
-                  Before
+                  {beforeLabel}
                   <span className="impact-th-sub">
                     {fmtDate(impact.before.from)} – {fmtDate(impact.before.to)}
                   </span>
@@ -215,11 +282,33 @@ export default function ImpactTab({
           </table>
         </div>
         <p className="pc-muted impact-note">
-          Every Pre-Owned sale at the selected stores, whatever its source. Months differ in season, so
-          compare the trend in the chart below too. DealerACQ cars count their days from the day they were
-          bought, shipping included.
+          Every Pre-Owned sale at {storeNames}, whatever its source. DealerACQ cars count their days from the
+          day they were bought, shipping included.
         </p>
       </section>
+
+      {gaps && (gaps.missingPurchaseDate > 0 || gaps.quietStores.length > 0) ? (
+        <section className="pc-panel impact-gaps">
+          <p className="pc-panel-label">Worth fixing first</p>
+          <ul className="pc-muted">
+            {gaps.missingPurchaseDate > 0 ? (
+              <li>
+                {gaps.missingPurchaseDate} DealerACQ purchase{gaps.missingPurchaseDate === 1 ? " has" : "s have"} no
+                purchase date (Acquire → Purchases).
+              </li>
+            ) : null}
+            {gaps.quietStores.map((s) => (
+              <li key={s.name}>
+                {s.name}:{" "}
+                {s.lastPurchase
+                  ? `no DealerACQ purchase entered since ${fmtDate(s.lastPurchase)}.`
+                  : "no DealerACQ purchases entered yet."}{" "}
+                Cars bought but not entered don&apos;t count as DealerACQ cars here.
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <MonthlyChart months={impact.months} />
 

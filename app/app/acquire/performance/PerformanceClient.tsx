@@ -34,7 +34,7 @@ import BuyBoxTab from "./tabs/BuyBoxTab";
 import SourcesTab from "./tabs/SourcesTab";
 import PurchasesTab from "./tabs/PurchasesTab";
 import ImpactTab from "./tabs/ImpactTab";
-import type { ImpactDeal } from "@/lib/acquire/impact";
+import type { ImpactData } from "./tabs/ImpactTab";
 
 function buildHref(opts: {
   storeIds: string[];
@@ -66,7 +66,7 @@ export default function PerformanceClient({
   initialStoreIds: string[];
   purchases: AcqPurchase[];
   /** Pre-Owned deals for the Impact tab; loaded only when that tab is open. */
-  impact: { today: string; deals: ImpactDeal[] } | null;
+  impact: ImpactData | null;
   buyers: { id: string; name: string }[];
   scoreSettings: ScoreSettingsBundle;
   initialPreset: DatePreset;
@@ -293,7 +293,7 @@ export default function PerformanceClient({
         <ImpactTab
           data={impact}
           purchases={storeScoped}
-          storeIds={selectedStoreIds}
+          stores={stores.filter((s) => selectedStoreIds.includes(s.id))}
         />
       ) : null}
       {tab === "purchases" ? (
