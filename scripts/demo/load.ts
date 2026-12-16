@@ -52,6 +52,24 @@ export function simulateCalibrated(today: string): SimResult {
   throw new Error(`No seed passed the calibration checks in ${SEED_TRIES} tries.`);
 }
 
+/**
+ * fetch that retries a dropped connection ("fetch failed") or a 502/503/504, up to 5 tries.
+ * GitHub's runners occasionally lose a connection partway through the ~1,500 requests a load makes.
+ */
+async function retryingFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(input, init);
+      if (attempt < 5 && [502, 503, 504].includes(res.status)) throw new Error(`HTTP ${res.status}`);
+      return res;
+    } catch (err) {
+      if (attempt >= 5) throw err;
+      console.log(`  retrying after a network error (${(err as Error).message}), try ${attempt + 1} of 5`);
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+    }
+  }
+}
+
 async function must<T>(label: string, p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await p;
   if (error) throw new Error(`${label}: ${error.message}`);
@@ -107,7 +125,10 @@ async function main() {
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Add SUPABASE_SERVICE_ROLE_KEY (DealerACQ Demo project) to .env.local first.");
-  const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const sb = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: retryingFetch },
+  });
   await safetyChecks(sb, url);
 
   const t0 = Date.now();
