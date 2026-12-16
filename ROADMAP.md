@@ -276,7 +276,7 @@ there is a record.
   - [x] Phase 6 nightly reset (12/16): `.github/workflows/demo-reset.yml` rebuilds the demo every night at 08:00 UTC and on Actions → Demo reset → Run workflow. Secrets DEMO_SUPABASE_URL / DEMO_SUPABASE_SERVICE_ROLE_KEY added; first full run green (5 min). Requests retry dropped connections; the job tries up to 3 times.
   - [ ] Later: bring the Impact tab to production. Small: bump actions/checkout and setup-node to v5 (GitHub warns Node 20 is deprecated).
   - [x] Demo polish for recordings (12/16): 314 link and sign-up links hidden in the demo; video scripts in `docs/demo/VIDEO-SCRIPTS.md`.
-  - [ ] **Production too:** the live login page shows a leftover setup note ("Google sign-in and password reset can be enabled via Supabase Auth settings…"), and Acquire → Performance → Overview says "build to 225 · N short" (it compares only Acquire cars to the whole store target). Both fixed on the demo branch; bring to main with Dylan's OK.
+  - [x] **Production too (fixed 12/16):** the live login page shows a leftover setup note ("Google sign-in and password reset can be enabled via Supabase Auth settings…"), and Acquire → Performance → Overview says "build to 225 · N short" (it compares only Acquire cars to the whole store target). Both fixed on the demo branch; bring to main with Dylan's OK.
   - [ ] Demo polish: Acquire on-lot board's default "build to 225" target; hide login page sign-up links and the 314 Logistics link in the demo; hydration warning (React #425/#422).
   - [ ] Confirm the Supabase spend cap is on (Billing → Cost Control).
 - [ ] 🚗 **Remove dead code** (`ArchivedSalesSections.tsx`) and stray files (`.DS_Store`), and add `tsconfig.tsbuildinfo` to `.gitignore` (the `.gitignore` part was done in Phase 3 Batch A).

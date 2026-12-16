@@ -225,10 +225,6 @@ export default function LoginPage() {
               </button>
             </form>
 
-              <p className="da-login-note">
-                Google sign-in and password reset can be enabled via Supabase Auth settings. This
-                screen is wired to the same project keys.
-              </p>
               <p className="da-login-signup">
                 Need an account? <a href="/signup">Request access →</a>
               </p>
