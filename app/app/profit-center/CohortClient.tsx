@@ -32,6 +32,7 @@ import {
 } from "@/lib/profit-center/cohort";
 import {
   applyCohortDealFilters,
+  applyCohortInventoryFilters,
   buildAcquisitionFilterOptions,
   buildFinanceFilterOptions,
   buildMilesFilterOptions,
@@ -688,13 +689,19 @@ export default function CohortClient({
 
   const isModelFocus = focus === "model" && !!make && !!model;
 
+  // Cars on the lot under the same store, year, miles, trim and finance filters as the deals.
+  const dialedInventoryUnits = useMemo(
+    () => applyCohortInventoryFilters(inventoryUnits, dialIn),
+    [inventoryUnits, dialIn]
+  );
+
   const storeScorecard = useMemo(() => {
     if (!isModelFocus || !make || !model) return [];
     return buildStoreScorecard({
       deals: filteredDeals,
       trades,
       stores,
-      inventoryUnits,
+      inventoryUnits: dialedInventoryUnits,
       make,
       model,
       buyBoxSettings,
@@ -706,7 +713,7 @@ export default function CohortClient({
     filteredDeals,
     trades,
     stores,
-    inventoryUnits,
+    dialedInventoryUnits,
     buyBoxSettings,
   ]);
 
@@ -720,14 +727,14 @@ export default function CohortClient({
   }, [isModelFocus, filteredDeals, trades, buyBoxSettings]);
 
   const cohortInventoryUnits = useMemo(() => {
-    return filterCohortInventoryUnits(inventoryUnits, focus, {
+    return filterCohortInventoryUnits(dialedInventoryUnits, focus, {
       make,
       model,
       value,
       cohortDeals: cohortDeals,
       unitKey: (u) => `${u.store_id}::${u.stk}`,
     });
-  }, [inventoryUnits, focus, make, model, value, cohortDeals]);
+  }, [dialedInventoryUnits, focus, make, model, value, cohortDeals]);
 
   const inventory = useMemo(
     () => summarizeInventoryUnits(cohortInventoryUnits, inventorySnapshotDate),
@@ -1511,6 +1518,13 @@ export default function CohortClient({
                 {" — "}
                 not tied to the sold date range above. Store pills here only
                 filter this table.
+                {filtersActive
+                  ? ` Uses the same store, year, miles, trim and finance filters as the deals above${
+                      dialIn.acquisitions.length
+                        ? " (acquisition source isn't known for cars on the lot)"
+                        : ""
+                    }.`
+                  : ""}
                 {focus === "finance"
                   ? " Matched by lot disposition (Prime/Cash → retail, Subprime → subprime)."
                   : focus === "acquisition" ||

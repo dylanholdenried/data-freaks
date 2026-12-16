@@ -308,3 +308,58 @@ export function toggleInList<T extends string | number>(
     ? list.filter((x) => x !== value)
     : [...list, value];
 }
+
+/** A car on the lot, as much as the dial-in filters need of it. */
+export type CohortFilterUnit = {
+  store_id: string;
+  veh: string | null;
+  year?: number | null;
+  trim?: string | null;
+  odometer?: number | null;
+  disp: "retail" | "subprime" | "wholesale";
+};
+
+/**
+ * The same dial-in filters for cars on the lot, so "on lot now" matches the sold deals
+ * above it: store, model year, miles and trim. Finance follows the car's lot
+ * (subprime vs retail). Acquisition source is not known for a car on the lot, so that
+ * filter leaves the lot alone.
+ */
+export function applyCohortInventoryFilters<T extends CohortFilterUnit>(
+  units: T[],
+  filters: CohortDialInFilters
+): T[] {
+  const storeSet = filters.storeIds.length > 0 ? new Set(filters.storeIds) : null;
+  const yearSet = filters.years.length > 0 ? new Set(filters.years) : null;
+  const milesSet = filters.miles.length > 0 ? new Set(filters.miles) : null;
+  const trims = filters.trims.map((t) => t.toLowerCase());
+  const finance = filters.financeTypes.map((f) => f.toLowerCase());
+  const wantSubprime = finance.includes("subprime");
+  const wantRetail = finance.some((f) => f !== "subprime");
+
+  return units.filter((u) => {
+    if (storeSet && !storeSet.has(u.store_id)) return false;
+    if (yearSet) {
+      const y = u.year ?? vehYear(u.veh);
+      if (y == null || !yearSet.has(y)) return false;
+    }
+    if (milesSet) {
+      const b = milesBandIndex(u.odometer);
+      if (b == null || !milesSet.has(MILES_BANDS[b]!.id)) return false;
+    }
+    if (trims.length) {
+      // Uploads often add to the trim ("Limited 4x4"), so its first words are enough.
+      const t = trimFilterKey(u.trim).toLowerCase();
+      if (!trims.some((want) => t === want || t.startsWith(`${want} `))) return false;
+    }
+    if (finance.length) {
+      if (u.disp === "subprime" ? !wantSubprime : !wantRetail) return false;
+    }
+    return true;
+  });
+}
+
+function vehYear(veh: string | null): number | null {
+  const first = veh?.trim().split(/\s+/)[0];
+  return first && /^\d{4}$/.test(first) ? Number(first) : null;
+}

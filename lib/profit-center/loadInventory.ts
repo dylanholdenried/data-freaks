@@ -2,7 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { InvUnitRow } from "@/lib/inventory-command/types";
 
 /** Inventory unit with owning store (from snapshot). */
-export type InvUnitWithStore = InvUnitRow & { store_id: string };
+export type InvUnitWithStore = InvUnitRow & {
+  store_id: string;
+  /** From the upload, for matching Profit Center's year, miles and trim filters. */
+  year?: number | null;
+  trim?: string | null;
+  odometer?: number | null;
+};
 
 export type LatestInventoryLoad = {
   units: InvUnitWithStore[];
@@ -48,7 +54,7 @@ export async function loadLatestInventoryUnits(
   const { data: unitRows } = await supabase
     .from("inv_units")
     .select(
-      "snapshot_id,stk,veh,body,age,ph,cost,price,pom,dsr,srp,vdp,vr,mmr,jd,pt,disp,d_vdp,d_srp,d_p,d_ph"
+      "snapshot_id,stk,veh,year,trim,odometer,body,age,ph,cost,price,pom,dsr,srp,vdp,vr,mmr,jd,pt,disp,d_vdp,d_srp,d_p,d_ph"
     )
     .in("snapshot_id", snapIds);
 
@@ -120,6 +126,13 @@ export async function loadLatestInventoryUnits(
       d_ph:
         typeof row.d_ph === "number" && Number.isFinite(row.d_ph)
           ? row.d_ph
+          : null,
+      year:
+        typeof row.year === "number" && Number.isFinite(row.year) ? row.year : null,
+      trim: typeof row.trim === "string" && row.trim.trim() ? row.trim.trim() : null,
+      odometer:
+        typeof row.odometer === "number" && Number.isFinite(row.odometer)
+          ? row.odometer
           : null,
       store_id: storeId,
     });
