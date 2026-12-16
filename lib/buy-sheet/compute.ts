@@ -228,7 +228,9 @@ export const COHORT_TARGET = 8;
 export const MIN_EXACT_SALES = 2;
 /**
  * How a pocket widens until it has COHORT_TARGET sales: [years either side, mileage
- * bands either side]. Mileage first, then years, then everything in the redesign.
+ * bands either side]. Mileage first, then years. It stops at 2 years either side: past
+ * that, two different pockets end up scored on the same deals and stop saying anything
+ * specific, so a pocket that is still thin is scored on what it has (or not at all).
  */
 const WIDEN: [number, number][] = [
   [0, 0],
@@ -237,8 +239,6 @@ const WIDEN: [number, number][] = [
   [1, 2],
   [2, 2],
   [2, LAST_MILES_BAND],
-  [4, LAST_MILES_BAND],
-  [99, LAST_MILES_BAND],
 ];
 
 function cohortStats(
