@@ -5,6 +5,7 @@ import {
   payWeekRange,
   payWeeks,
   payWeekStart,
+  weekLabel,
   percentSold,
   percentTone,
   wholePercent,
@@ -53,6 +54,16 @@ describe("pay weeks", () => {
   it("lists every week since launch, newest first", () => {
     expect(payWeeks(LAUNCH, "2026-12-25")).toEqual(["2026-12-24", "2026-12-17", "2026-12-10"]);
     expect(payWeeks(LAUNCH, "2026-12-01")).toEqual(["2026-12-10"]);
+  });
+
+  it("can start on another day: Linn runs Wednesday to Tuesday", () => {
+    const WED = 3;
+    expect(weekLabel(WED)).toBe("Wednesday to Tuesday");
+    expect(payWeekStart("2026-12-16", WED)).toBe("2026-12-16"); // Wednesday
+    expect(payWeekStart("2026-12-22", WED)).toBe("2026-12-16"); // Tuesday
+    expect(payWeekRange(payWeekStart(LAUNCH, WED), LAUNCH)).toEqual({ from: "2026-12-14", to: "2026-12-15" });
+    expect(payWeeks(LAUNCH, "2026-12-16", WED)).toEqual(["2026-12-16", "2026-12-09"]);
+    expect(payWeekStart("2027-01-01", 0)).toBe("2026-12-27"); // Sunday start, across New Year
   });
 });
 

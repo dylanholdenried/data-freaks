@@ -624,6 +624,15 @@ begin
       pass := pass + 1; r := r || E'\nPASS W18d stores cannot switch Brake Plus on or off';
     end;
 
+    begin
+      update public.stores set brake_plus_week_starts_on = 1 where id = s_a1;
+      get diagnostics m = row_count;
+      if m = 0 then pass := pass + 1; r := r || E'\nPASS W18f stores cannot change their Brake Plus pay week';
+      else fail := fail + 1; r := r || E'\nFAIL W18f store admin changed the Brake Plus pay week'; end if;
+    exception when others then
+      pass := pass + 1; r := r || E'\nPASS W18f stores cannot change their Brake Plus pay week';
+    end;
+
     update public.deals set brake_plus = true where id = deal_b1;
     get diagnostics m = row_count;
     if m = 0 then pass := pass + 1; r := r || E'\nPASS W18e store admin cannot answer for another tenant';

@@ -2,7 +2,8 @@
  * Brake Plus math: pay weeks, commission, and percent sold.
  *
  * Rules (Dylan, 12/14/2026):
- * - Pay weeks run Thursday to Wednesday. A car lands in the week its deal was CLOSED.
+ * - A car lands in the pay week its deal was CLOSED. Each store has its own pay week:
+ *   Thursday to Wednesday by default; Linn runs Wednesday to Tuesday (12/16).
  * - Commission is $50 a car, and $100 for cars closed in December 2026 and January 2027.
  * - The Brake Plus commission can be split differently than the deal itself.
  * - Every department counts equally in the percentages.
@@ -58,13 +59,28 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** The Thursday that starts the pay week containing `date`. */
-export function payWeekStart(date: string): string {
-  const daysSinceThursday = (toUtc(date).getUTCDay() + 3) % 7;
-  return addDays(date, -daysSinceThursday);
+/** 0 = Sunday ... 6 = Saturday, as stores.brake_plus_week_starts_on. */
+export const THURSDAY = 4;
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** "Thursday to Wednesday" */
+export function weekLabel(startsOn: number): string {
+  return `${DAY_NAMES[startsOn]} to ${DAY_NAMES[(startsOn + 6) % 7]}`;
 }
 
-/** Thursday to Wednesday, cut short if the store started Brake Plus mid-week. */
+/** "Thu" */
+export function dayAbbrev(date: string): string {
+  return DAY_NAMES[toUtc(date).getUTCDay()].slice(0, 3);
+}
+
+/** The first day of the pay week containing `date`. */
+export function payWeekStart(date: string, startsOn: number = THURSDAY): string {
+  const daysIn = (toUtc(date).getUTCDay() - startsOn + 7) % 7;
+  return addDays(date, -daysIn);
+}
+
+/** Seven days from the week's first day, cut short if the store started Brake Plus mid-week. */
 export function payWeekRange(weekStart: string, launch: string): Range {
   return { from: weekStart < launch ? launch : weekStart, to: addDays(weekStart, 6) };
 }
@@ -74,10 +90,10 @@ export function weekDays(weekStart: string): string[] {
 }
 
 /** Every pay week from launch through today, newest first. */
-export function payWeeks(launch: string, today: string): string[] {
-  const first = payWeekStart(launch);
+export function payWeeks(launch: string, today: string, startsOn: number = THURSDAY): string[] {
+  const first = payWeekStart(launch, startsOn);
   const weeks: string[] = [];
-  for (let w = payWeekStart(today < launch ? launch : today); w >= first; w = addDays(w, -7)) {
+  for (let w = payWeekStart(today < launch ? launch : today, startsOn); w >= first; w = addDays(w, -7)) {
     weeks.push(w);
   }
   return weeks;

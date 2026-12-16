@@ -15,6 +15,8 @@ import {
   percentTone,
   waitingToClose,
   weekDays,
+  weekLabel,
+  dayAbbrev,
   wholePercent,
   YELLOW_AT,
   type Board,
@@ -38,7 +40,6 @@ const MODES: [Mode, string][] = [
   ["year", "Year to date"],
   ["custom", "Custom dates"],
 ];
-const DAY_LABELS = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
 const GOAL = Math.round(GREEN_AT * 100);
 const CLOSE = Math.round(YELLOW_AT * 100);
 const DATE_INPUT =
@@ -112,7 +113,8 @@ export default function BrakePlusClient({
 }) {
   const router = useRouter();
   const launch = store.start;
-  const weeks = useMemo(() => payWeeks(launch, today), [launch, today]);
+  const startsOn = store.weekStartsOn;
+  const weeks = useMemo(() => payWeeks(launch, today, startsOn), [launch, today, startsOn]);
   const [mode, setMode] = useState<Mode>("week");
   const [weekStart, setWeekStart] = useState(weeks[0]);
   const [custom, setCustom] = useState<Range>({
@@ -516,9 +518,9 @@ export default function BrakePlusClient({
               </tr>
               <tr>
                 <th>Salesperson</th>
-                {days.map((day, i) => (
+                {days.map((day) => (
                   <th key={day} className="r">
-                    {DAY_LABELS[i]} {Number(day.slice(5, 7))}/{Number(day.slice(8, 10))}
+                    {dayAbbrev(day)} {Number(day.slice(5, 7))}/{Number(day.slice(8, 10))}
                   </th>
                 ))}
                 {columns.map((col, i) => {
@@ -564,7 +566,7 @@ export default function BrakePlusClient({
       <section className="da-demo-panel">
         <div className="da-demo-panel-head wrap">
           <h3>Weekly history</h3>
-          <span>Thursday to Wednesday</span>
+          <span>{weekLabel(startsOn)}</span>
         </div>
         <div className="da-demo-table-scroll">
           <table className="da-demo-table">
