@@ -45,4 +45,11 @@ jobs:
             echo "::error::Add the DEMO_SUPABASE_URL and DEMO_SUPABASE_SERVICE_ROLE_KEY secrets first."
             exit 1
           fi
-          npx vite-node scripts/demo/load.ts
+          # Each try wipes the demo data and loads it fresh, so a retry after a failure is safe.
+          for try in 1 2 3; do
+            if npx vite-node scripts/demo/load.ts; then exit 0; fi
+            echo "::warning::Try $try failed. Waiting a minute, then trying again."
+            sleep 60
+          done
+          echo "::error::The demo reset failed three times. The demo data may be half-loaded."
+          exit 1
