@@ -180,6 +180,21 @@ describe("grouping", () => {
     expect(key("Buick", "Envision Avenir")).toBe(key("Buick", "Envision", "Avenir"));
   });
 
+  it("keeps an old body sold next to a redesign on its own line", () => {
+    const seg = (make: string, model: string, year: number, trim: string) =>
+      segmentKey(make, model, year, trim, YEAR);
+    // Ram 1500 Classic is the 2009 body, sold through 2024.
+    expect(seg("Ram", "1500", 2022, "Classic SLT")?.model).toBe("1500 Classic");
+    expect(seg("Ram", "1500", 2022, "Classic SLT")?.key).not.toBe(
+      seg("Ram", "1500", 2022, "Big Horn")?.key
+    );
+    expect(seg("Ram", "1500", 2022, "Big Horn")?.model).toBe("1500");
+    expect(seg("Jeep", "Grand Cherokee", 2022, "WK Laredo X")?.model).toBe("Grand Cherokee WK");
+    expect(seg("Chevrolet", "Silverado 1500", 2022, "LTD RST")?.model).toBe("Silverado 1500 LTD");
+    // Before the redesign the trim word means nothing special.
+    expect(seg("Ram", "1500", 2017, "Classic")?.model).toBe("1500");
+  });
+
   it("skips cars it cannot identify", () => {
     expect(segmentKey("Jeep", null, 2022, null, YEAR)).toBeNull();
     expect(segmentKey("Jeep", "Compass", null, null, YEAR)).toBeNull();

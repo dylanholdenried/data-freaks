@@ -114,24 +114,48 @@ const LONG_VERSIONS: { model: RegExp; trim: RegExp; suffix: string }[] = [
 ];
 
 /**
+ * The old body kept on sale next to a redesign, marked by its trim: Ram 1500 Classic
+ * (2019–2024), the 2022 Grand Cherokee WK and the 2022 Silverado 1500 LTD. Each gets its
+ * own line, so it is not mixed in with the new body of the same model year.
+ */
+const OLD_BODIES: { model: RegExp; trim: RegExp; fromYear: number; name: string }[] = [
+  { model: /^1500$/i, trim: /^classic\b/i, fromYear: 2019, name: "1500 Classic" },
+  { model: /^grand cherokee$/i, trim: /^wk\b/i, fromYear: 2022, name: "Grand Cherokee WK" },
+  { model: /^silverado 1500$/i, trim: /^ltd\b/i, fromYear: 2022, name: "Silverado 1500 LTD" },
+];
+
+/**
  * Uploads and sales do not always split a name into model and trim the same way. Left
  * apart, the store would look short on one spelling and overstocked on the other.
  */
-export function segmentModelName(model: string, trim?: string | null): string {
+export function segmentModelName(
+  model: string,
+  trim?: string | null,
+  year?: number | null
+): string {
   const base = model
     .trim()
     .replace(/^(wrangler)\s+unlimited\b/i, "$1")
     .replace(/^((?:grand )?wagoneer)\s+series\b/i, "$1")
     .replace(/^(envision)\s+avenir$/i, "$1");
   const t = trim?.trim() ?? "";
+  const old = OLD_BODIES.find(
+    (o) => o.model.test(base) && o.trim.test(t) && year != null && year >= o.fromYear
+  );
+  if (old) return old.name;
   const long = LONG_VERSIONS.find((v) => v.model.test(base) && v.trim.test(t));
   return long ? `${base} ${long.suffix}` : base;
 }
 
 /** make|model in lower case, the way the redesign table and model lookups key it. */
-export function modelKey(make: string | null, model: string | null, trim?: string | null) {
+export function modelKey(
+  make: string | null,
+  model: string | null,
+  trim?: string | null,
+  year?: number | null
+) {
   const mk = make?.trim();
-  const md = model ? segmentModelName(model, trim) : "";
+  const md = model ? segmentModelName(model, trim, year) : "";
   return mk && md ? `${mk.toLowerCase()}|${md.toLowerCase()}` : null;
 }
 
@@ -150,7 +174,7 @@ export function segmentKey(
   redesign: boolean;
 } | null {
   const mk = make?.trim();
-  const md = model ? segmentModelName(model, trim) : "";
+  const md = model ? segmentModelName(model, trim, year) : "";
   if (!mk || !md) return null;
   const line = lineYears(mk, md, year, currentYear);
   if (!line) return null;
@@ -370,7 +394,7 @@ export function buildSegments(input: SegmentInput): BuySheetSegment[] {
   // Sales by model, for the sweet spots.
   const byModel = new Map<string, BuySheetDeal[]>();
   for (const d of (input.poolDeals ?? input.deals).filter(recent)) {
-    const k = modelKey(d.vehicle_make, d.vehicle_model, d.trim);
+    const k = modelKey(d.vehicle_make, d.vehicle_model, d.trim, d.vehicle_year);
     if (!k) continue;
     const list = byModel.get(k);
     if (list) list.push(d);

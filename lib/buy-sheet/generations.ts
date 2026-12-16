@@ -8,6 +8,8 @@
  *
  * Keys are "make|model" in lower case, after segmentModelName() (so "Wrangler
  * Unlimited" is "wrangler", and a "Grand Cherokee" with an "L" trim is "grand cherokee l").
+ * Old bodies sold next to a redesign (Ram 1500 Classic, 2022 Grand Cherokee WK, 2022
+ * Silverado 1500 LTD) are their own models there, so they are not listed here.
  */
 const REDESIGNS: Record<string, number[]> = {
   // Chevrolet / GMC trucks and SUVs
@@ -62,15 +64,22 @@ const REDESIGNS: Record<string, number[]> = {
 
   // Ford
   "ford|f-150": [2009, 2015, 2021],
-  "ford|f-250": [2008, 2011, 2017, 2023],
-  "ford|f-350": [2008, 2011, 2017, 2023],
+  // Super Duty: 2011 was new engines and an interior, not a new body.
+  "ford|f-250": [2008, 2017, 2023],
+  "ford|f-250sd": [2008, 2017, 2023],
+  "ford|f-350": [2008, 2017, 2023],
+  "ford|f-350sd": [2008, 2017, 2023],
+  "ford|f-450": [2008, 2017, 2023],
+  "ford|f-450sd": [2008, 2017, 2023],
   "ford|explorer": [2011, 2020],
-  "ford|expedition": [2007, 2018],
-  "ford|expedition max": [2018],
+  "ford|expedition": [2007, 2018, 2025],
+  "ford|expedition max": [2018, 2025],
   "ford|escape": [2008, 2013, 2020],
   "ford|edge": [2007, 2015],
   "ford|fusion": [2006, 2013],
   "ford|bronco sport": [2021],
+  "ford|bronco": [2021],
+  "ford|ranger": [2019, 2024],
 
   // Audi
   "audi|q3": [2015, 2019],
@@ -97,10 +106,12 @@ const REDESIGNS: Record<string, number[]> = {
   "honda|cr-v": [2007, 2012, 2017, 2023],
   "honda|pilot": [2009, 2016, 2023],
   "honda|odyssey": [2005, 2011, 2018],
+  "honda|passport": [2019, 2026],
   "nissan|rogue": [2008, 2014, 2021],
   "nissan|altima": [2007, 2013, 2019],
   "nissan|sentra": [2007, 2013, 2020],
   "nissan|pathfinder": [2005, 2013, 2022],
+  "nissan|frontier": [2005, 2022],
   "infiniti|qx50": [2014, 2019],
   "infiniti|qx60": [2013, 2022],
   "infiniti|qx80": [2011, 2025],
@@ -116,7 +127,8 @@ const REDESIGNS: Record<string, number[]> = {
   "hyundai|tucson": [2010, 2016, 2022],
   "hyundai|santa fe": [2007, 2013, 2019, 2024],
   "hyundai|elantra": [2007, 2011, 2017, 2021],
-  "kia|telluride": [2020],
+  "hyundai|palisade": [2020, 2026],
+  "kia|telluride": [2020, 2027],
   "kia|sportage": [2011, 2017, 2023],
   "kia|sorento": [2011, 2016, 2021],
   "kia|forte": [2010, 2014, 2019],

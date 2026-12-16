@@ -336,7 +336,8 @@ there is a record.
     - Inside a line, each exact model year + mileage band (under 15k, 15–36k, 36–60k, 60–90k, 90–120k, 120k+) with 2+ sales is scored on its own sales, widened to nearby miles and up to 2 years either side (never past a redesign) until it has 8. The best one is the sweet spot and is what the line is scored and recommended on.
     - Each line lists its best pockets with **See deals** links into Profit Center's cohort page, already filtered to those years and miles. The cohort page has a new Miles filter, next to Year, Trim, Finance and Acquisition.
     - Optional **Use all stores' sales** button: sweet spots learn from every store in the group; need and stock stay the store's own. Off by default.
-    - [ ] Dylan reviews the redesign-year table (about 120 models, written from general knowledge).
+    - [x] Redesign-year table reviewed 12/16. Fixed Super Duty (2011 was not a new body), added Expedition 2025 and Telluride 2027, and added Ranger, Bronco, Frontier, Palisade and Passport. Ram 1500 Classic, 2022 Grand Cherokee WK and 2022 Silverado 1500 LTD (old body sold beside the new one) now get their own lines.
+    - [ ] Dylan spot-checks the redesign years for the models his stores sell most.
     - [ ] Dylan reviews the mockup on localhost, then go live.
     - [ ] Later: a backtest (what the Buy Sheet would have said months ago vs. how those cars did) before pitching it to other dealers.
     - [ ] Later: save the "all stores" choice per store instead of in the link.
