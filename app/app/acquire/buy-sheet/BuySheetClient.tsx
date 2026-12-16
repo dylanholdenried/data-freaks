@@ -26,6 +26,10 @@ type Props = {
   settings: ScoreSettingsBundle;
   initialStoreId: string | null;
   canEditSettings: boolean;
+  /** Sweet spots learned from every store in the group. */
+  pooled: boolean;
+  /** The user can open Profit Center, so "See deals" links work for them. */
+  canOpenDeals: boolean;
 };
 
 function longDate(iso: string): string {
@@ -43,6 +47,8 @@ export default function BuySheetClient({
   settings,
   initialStoreId,
   canEditSettings,
+  pooled,
+  canOpenDeals,
 }: Props) {
   const [storeId, setStoreId] = useState(initialStoreId);
   const [tab, setTab] = useState<"buy" | "sell">("buy");
@@ -135,6 +141,15 @@ export default function BuySheetClient({
     daysSupply: current.daysSupply,
   });
 
+  const links = canOpenDeals
+    ? {
+        // Pooled scores come from every store, so their deals should too.
+        storeId: pooled ? null : storeId,
+        department: store.dealsDepartment,
+        currentYear: new Date().getFullYear(),
+      }
+    : null;
+
   return (
     <div className="pc-command bs">
       <header className="pc-head bs-head">
@@ -159,6 +174,16 @@ export default function BuySheetClient({
                 </button>
               ))
             : null}
+          {stores.length > 1 ? (
+            <Link
+              className={cn("pc-pill", pooled && "is-active")}
+              aria-pressed={pooled}
+              href={`?store=${storeId}${pooled ? "" : "&pool=1"}`}
+              title="Sweet spots learn from the sales of every store in your group, not just this one. Need and stock stay this store's own."
+            >
+              {pooled ? "Using all stores' sales" : "Use all stores' sales"}
+            </Link>
+          ) : null}
           {canEditSettings && usable ? (
             <button
               type="button"
@@ -290,6 +315,7 @@ export default function BuySheetClient({
                       key={`${storeId}|${g.key}`}
                       {...item(g)}
                       extras={sisters.extra.get(g.key) ?? []}
+                      links={links}
                     />
                   ))
                 ) : (
@@ -355,6 +381,16 @@ export default function BuySheetClient({
             pre-owned deals from the last 12 months. Cars with a pending deal and
             wholesale cars are not counted as stock. Cars bought in Acquire and still on
             the way are.
+          </p>
+          <p className="bs-foot">
+            Each line is one model by age (2 years old or newer, 3–5, 6–9, 10+), cut
+            again where the model was redesigned. Inside a line, every model year and
+            mileage band with at least 2 sales is scored on its own sales, widened to
+            nearby years and miles (never past a redesign) until there are 8. The best
+            one is the sweet spot.{" "}
+            {pooled
+              ? "Sweet spots are using every store's sales right now. Need and stock are still this store's own."
+              : "Sweet spots use this store's sales only."}
           </p>
         </>
       )}

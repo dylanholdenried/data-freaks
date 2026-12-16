@@ -7,20 +7,28 @@ import {
 import { scoreBuyBox } from "@/lib/profit-center/buyBox";
 import type { StoreScoreSettings } from "@/lib/score-settings/settings";
 import {
+  ageRange,
+  buildCells,
   buildLists,
   buildSegments,
+  COHORT_TARGET,
   daysCovered,
   daysOfSupply,
+  lineYears,
   middleHalf,
   scoreSegment,
   segmentKey,
   sisterMatches,
   storeStatus,
-  yearBand,
 } from "./compute";
-import type { BuySheetDeal, BuySheetStoreData, BuySheetUnit } from "./types";
+import { generationSpan } from "./generations";
+import { milesBandIndex, milesRangeLabel, MILES_BANDS } from "./milesBands";
+import { yearRangeLabel, type BuySheetDeal, type BuySheetStoreData, type BuySheetUnit } from "./types";
 
 const TODAY = "2026-12-12";
+const YEAR = 2026;
+/** Silverado 2500, 2019: age range 2017–2020, cut at the 2020 redesign. */
+const KEY = "chevrolet|silverado 2500|2017-2019";
 const SETTINGS: StoreScoreSettings = {
   weightFront: 25,
   weightBack: 50,
@@ -94,29 +102,71 @@ function segment(
     today: TODAY,
     snapshotDate: TODAY,
   });
-  return scoreSegment(segs.find((s) => s.key === "chevrolet|silverado 2500|3")!, settings);
+  return scoreSegment(segs.find((s) => s.key === KEY)!, settings);
 }
 
 describe("grouping", () => {
-  it("puts years in four bands", () => {
-    expect([2025, 2024, 2023, 2021, 2020, 2017, 2016, 1999].map(yearBand)).toEqual([
-      1, 1, 2, 2, 3, 3, 4, 4,
+  it("puts years in four age ranges that move forward each year", () => {
+    const label = (y: number | null, now = YEAR) => {
+      const r = ageRange(y, now);
+      return r ? yearRangeLabel(r) : null;
+    };
+    expect([2027, 2024, 2023, 2021, 2020, 2017, 2016, 1999].map((y) => label(y))).toEqual([
+      "2024 & newer",
+      "2024 & newer",
+      "2021–2023",
+      "2021–2023",
+      "2017–2020",
+      "2017–2020",
+      "2016 & older",
+      "2016 & older",
     ]);
-    expect(yearBand(null)).toBeNull();
+    expect(label(null)).toBeNull();
+    // Two years on, a 2024 is no longer lumped with brand-new cars.
+    expect(label(2024, 2028)).toBe("2023–2025");
+    expect(label(2026, 2028)).toBe("2026 & newer");
+  });
+
+  it("cuts a line where the model was redesigned", () => {
+    expect(lineYears("Chevrolet", "Silverado 1500", 2018, YEAR)).toEqual({
+      years: { from: 2017, to: 2018 },
+      redesign: true,
+    });
+    expect(lineYears("Chevrolet", "Silverado 1500", 2019, YEAR)).toEqual({
+      years: { from: 2019, to: 2020 },
+      redesign: true,
+    });
+    // Compass: the 2017 redesign lines up with the age range, so nothing to cut.
+    expect(lineYears("Jeep", "Compass", 2025, YEAR)).toEqual({
+      years: { from: 2024, to: null },
+      redesign: false,
+    });
+    // A model we have no redesign years for keeps the plain age range.
+    expect(lineYears("Lotus", "Evora", 2019, YEAR)).toEqual({
+      years: { from: 2017, to: 2020 },
+      redesign: false,
+    });
+  });
+
+  it("knows each body's first and last year", () => {
+    expect(generationSpan("Chevrolet", "Silverado 1500", 2016)).toEqual({ from: 2014, to: 2018 });
+    expect(generationSpan("chevrolet", "silverado 1500", 2026)).toEqual({ from: 2019, to: null });
+    expect(generationSpan("Chevrolet", "Silverado 1500", 2003)).toEqual({ from: null, to: 2006 });
+    expect(generationSpan("Lotus", "Evora", 2019)).toBeNull();
   });
 
   it("treats Wrangler Unlimited as Wrangler and ignores case", () => {
-    expect(segmentKey("Jeep", "Wrangler Unlimited", 2022)?.key).toBe(
-      segmentKey("JEEP", "wrangler", 2021)?.key
+    expect(segmentKey("Jeep", "Wrangler Unlimited", 2022, null, YEAR)?.key).toBe(
+      segmentKey("JEEP", "wrangler", 2021, null, YEAR)?.key
     );
-    expect(segmentKey("Jeep", "Wrangler", 2022)?.key).not.toBe(
-      segmentKey("Jeep", "Wrangler", 2019)?.key
+    expect(segmentKey("Jeep", "Wrangler", 2022, null, YEAR)?.key).not.toBe(
+      segmentKey("Jeep", "Wrangler", 2019, null, YEAR)?.key
     );
   });
 
   it("matches an upload that put part of the model in the trim", () => {
     const key = (make: string, model: string, trim?: string) =>
-      segmentKey(make, model, 2024, trim)?.key;
+      segmentKey(make, model, 2024, trim, YEAR)?.key;
     expect(key("Jeep", "Grand Cherokee", "L Limited")).toBe(
       key("Jeep", "Grand Cherokee L", "Limited")
     );
@@ -131,8 +181,120 @@ describe("grouping", () => {
   });
 
   it("skips cars it cannot identify", () => {
-    expect(segmentKey("Jeep", null, 2022)).toBeNull();
-    expect(segmentKey("Jeep", "Compass", null)).toBeNull();
+    expect(segmentKey("Jeep", null, 2022, null, YEAR)).toBeNull();
+    expect(segmentKey("Jeep", "Compass", null, null, YEAR)).toBeNull();
+  });
+});
+
+describe("mileage bands", () => {
+  it("uses Dylan's bands, 120k+ at the top", () => {
+    expect([0, 14_999, 15_000, 35_999, 36_000, 59_999, 60_000, 89_999, 90_000, 119_999, 120_000, 300_000].map(
+      milesBandIndex
+    )).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+    expect(milesBandIndex(null)).toBeNull();
+    expect(milesBandIndex(-5)).toBeNull();
+    expect(MILES_BANDS.map((b) => b.label)).toEqual([
+      "Under 15k",
+      "15k–36k",
+      "36k–60k",
+      "60k–90k",
+      "90k–120k",
+      "120k+",
+    ]);
+  });
+
+  it("names a range of bands", () => {
+    expect(milesRangeLabel(2, 2)).toBe("36k–60k");
+    expect(milesRangeLabel(1, 3)).toBe("15k–90k");
+    expect(milesRangeLabel(0, 2)).toBe("Under 60k");
+    expect(milesRangeLabel(4, 5)).toBe("90k+");
+    expect(milesRangeLabel(0, 5)).toBe("Any miles");
+  });
+});
+
+describe("sweet spots", () => {
+  const compass = (n: number, o: Partial<BuySheetDeal>) =>
+    Array.from({ length: n }, (_, i) =>
+      sale(10 + i, { vehicle_make: "Jeep", vehicle_model: "Compass", trim: "Latitude", ...o })
+    );
+  const line = { make: "Jeep", model: "Compass", years: { from: 2024, to: null } };
+
+  it("scores a pocket with plenty of sales on its own sales only", () => {
+    const deals = compass(12, { vehicle_year: 2025, odometer: 45_000 });
+    const [cell] = buildCells(deals, line);
+    expect(cell).toMatchObject({ year: 2025, miles: 2, exact: 12 });
+    expect(cell!.cohort).toMatchObject({ yearFrom: 2025, yearTo: 2025, milesFrom: 2, milesTo: 2, count: 12 });
+  });
+
+  it("widens a thin pocket to nearby miles first, then years", () => {
+    const deals = [
+      ...compass(3, { vehicle_year: 2024, odometer: 45_000 }),
+      ...compass(4, { vehicle_year: 2024, odometer: 70_000 }),
+      ...compass(6, { vehicle_year: 2025, odometer: 45_000 }),
+    ];
+    const cell = buildCells(deals, line).find((c) => c.year === 2024 && c.miles === 2)!;
+    expect(cell.exact).toBe(3);
+    // Same year, one band either side: 7. Not enough, so 2023–2025 joins: 13.
+    expect(cell.cohort.count).toBeGreaterThanOrEqual(COHORT_TARGET);
+    expect(cell.cohort).toMatchObject({ yearFrom: 2024, yearTo: 2025, milesFrom: 2, milesTo: 3 });
+  });
+
+  it("never borrows across a redesign", () => {
+    const deals = [
+      ...compass(2, { vehicle_year: 2017, odometer: 95_000 }),
+      ...compass(20, { vehicle_year: 2016, odometer: 95_000 }),
+    ];
+    const cells = buildCells(deals, { make: "Jeep", model: "Compass", years: { from: 2017, to: 2020 } });
+    expect(cells).toHaveLength(1);
+    expect(cells[0]!.cohort.count).toBe(2);
+    expect(cells[0]!.cohort.yearFrom).toBe(2017);
+  });
+
+  it("skips pockets with fewer than two sales of their own", () => {
+    expect(buildCells(compass(1, { vehicle_year: 2025, odometer: 45_000 }), line)).toEqual([]);
+  });
+
+  it("picks the best pocket as the sweet spot and keeps the whole-line score", () => {
+    const deals = [
+      // 2025, 36k–60k: big gross, quick turn.
+      ...compass(10, { vehicle_year: 2025, odometer: 45_000, front_profit: 3000, back_profit: 2500, age: 20 }),
+      // 2024, 60k–90k: thin gross, slow.
+      ...compass(10, { vehicle_year: 2024, odometer: 70_000, front_profit: 300, back_profit: 500, age: 80 }),
+      OLD_SALE,
+    ];
+    const seg = buildSegments({ deals, units: [], incoming: [], today: TODAY, snapshotDate: TODAY }).find(
+      (s) => s.model === "Compass"
+    )!;
+    const g = scoreSegment(seg, SETTINGS);
+    expect(g.sweetSpot).toMatchObject({ year: 2025, miles: 2 });
+    expect(g.score).toBe(g.sweetSpot!.score);
+    expect(g.lineScore).toBeLessThan(g.score!);
+    expect(g.rankedCells.map((c) => c.year)).toEqual([2025, 2024]);
+  });
+
+  it("learns from the whole group only when pooling, and keeps need its own", () => {
+    const own = compass(3, { vehicle_year: 2025, odometer: 45_000 });
+    const sister = compass(9, { vehicle_year: 2025, odometer: 45_000, store_id: "s2" });
+    const build = (pool?: BuySheetDeal[]) =>
+      scoreSegment(
+        buildSegments({
+          deals: [...own, OLD_SALE],
+          units: [],
+          incoming: [],
+          today: TODAY,
+          snapshotDate: TODAY,
+          poolDeals: pool,
+        }).find((s) => s.model === "Compass")!,
+        SETTINGS
+      );
+    const alone = build();
+    const pooled = build([...own, ...sister, OLD_SALE]);
+    expect(alone.sweetSpot).toBeNull(); // 3 sales, below the store's minimum of 4
+    expect(alone.pooled).toBe(false);
+    expect(pooled.sweetSpot!.cohort).toMatchObject({ count: 12, stores: 2 });
+    expect(pooled.pooled).toBe(true);
+    expect(pooled.sold365).toBe(3);
+    expect(pooled.need).toBe(alone.need);
   });
 });
 
@@ -322,6 +484,7 @@ describe("sisterMatches", () => {
     status,
     lotCount: units.length,
     dailySales: 1,
+    dealsDepartment: "Pre-Owned",
     segments: buildSegments({
       deals: [...deals, OLD_SALE],
       units,
@@ -330,7 +493,6 @@ describe("sisterMatches", () => {
       snapshotDate: TODAY,
     }),
   });
-  const KEY = "chevrolet|silverado 2500|3";
   const extra = store("extra", [], [unit(1), unit(2), unit(3)]);
   const needs = store("needs", [sale(20), sale(60), sale(110), sale(160)], []);
 

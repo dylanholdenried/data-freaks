@@ -5833,6 +5833,40 @@ main:has(.da-app) + footer {
   text-align: right;
 }
 
+/* Sweet spots: the year + mileage pocket to buy, and the deals behind it. */
+.bs .bs-spot {
+  color: var(--da-text, inherit);
+}
+
+.bs-spot b {
+  font-weight: 650;
+  color: var(--da-green);
+}
+
+.bs-body > p.bs-spot-why b {
+  color: var(--da-green);
+}
+
+.bs-pockets tr.is-best td {
+  font-weight: 600;
+}
+
+.bs-link {
+  color: var(--da-blue);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.bs-link:hover {
+  text-decoration: underline;
+}
+
+.bs-body > p.bs-links,
+.bs-body > p.bs-note-small {
+  font-size: 13px;
+  color: var(--da-muted);
+}
+
 .bs-more {
   margin-top: 12px;
 }

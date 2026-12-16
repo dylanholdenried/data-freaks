@@ -2,7 +2,13 @@
  * Buy Sheet math: the cars a store makes money on that it needs more of, next to the
  * cars it has too many of.
  *
- *   score  Profit Center's score engine, on make + model + year band, last 12 months
+ *   line   make + model + model years: by age (0–2, 3–5, 6–9, 10+ years old), cut
+ *          again where the model was redesigned
+ *   sweet  inside a line, each exact model year + mileage band with its own sales is
+ *   spot   scored on its own deals, widened to nearby years and miles (never across a
+ *          redesign) until there are enough. The best-scoring one is the sweet spot.
+ *   score  Profit Center's score engine on the sweet spot's deals, last 12 months
+ *          (the whole line's deals when no sweet spot has enough data)
  *   need   sales per day x days of supply, raised when the store kept running out
  *   have   on the lot now + bought and on the way
  *   buy    need - have, only for cars that score at or above the store's line
@@ -26,11 +32,16 @@ import type {
   BuySheetSegment,
   BuySheetStoreData,
   BuySheetUnit,
+  CellCohort,
+  ScoredCell,
   ScoredSegment,
   ScorePart,
   StoreStatus,
-  YearBand,
+  SweetSpotCell,
+  YearRange,
 } from "./types";
+import { generationSpan } from "./generations";
+import { LAST_MILES_BAND, milesBandIndex } from "./milesBands";
 
 export const HISTORY_DAYS = 365;
 const STOCK_WINDOW = 180;
@@ -52,12 +63,43 @@ export function dayNumber(iso: string): number {
   return Math.round(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) / DAY_MS);
 }
 
-export function yearBand(year: number | null | undefined): YearBand | null {
+/**
+ * Age range a model year falls in, counted back from the current year: 0–2, 3–5, 6–9
+ * and 10+ years old. In 2026 that is 2024 & newer, 2021–2023, 2017–2020, 2016 & older,
+ * and it moves forward on its own each year.
+ */
+export function ageRange(year: number | null | undefined, currentYear: number): YearRange | null {
   if (!year || !Number.isFinite(year)) return null;
-  if (year >= 2024) return 1;
-  if (year >= 2021) return 2;
-  if (year >= 2017) return 3;
-  return 4;
+  const age = currentYear - year;
+  if (age <= 2) return { from: currentYear - 2, to: null };
+  if (age <= 5) return { from: currentYear - 5, to: currentYear - 3 };
+  if (age <= 9) return { from: currentYear - 9, to: currentYear - 6 };
+  return { from: null, to: currentYear - 10 };
+}
+
+const maxOf = (a: number | null, b: number | null) =>
+  a == null ? b : b == null ? a : Math.max(a, b);
+const minOf = (a: number | null, b: number | null) =>
+  a == null ? b : b == null ? a : Math.min(a, b);
+
+/** The line's model years: its age range, cut at the model's redesigns when we know them. */
+export function lineYears(
+  make: string,
+  model: string,
+  year: number | null | undefined,
+  currentYear: number
+): { years: YearRange; redesign: boolean } | null {
+  const age = ageRange(year, currentYear);
+  if (!age || !year) return null;
+  const gen = generationSpan(make, model, year);
+  if (!gen) return { years: age, redesign: false };
+  const years = { from: maxOf(age.from, gen.from), to: minOf(age.to, gen.to) };
+  return { years, redesign: years.from !== age.from || years.to !== age.to };
+}
+
+/** Calendar year of a YYYY-MM-DD date. */
+export function yearOf(iso: string): number {
+  return Number(iso.slice(0, 4));
 }
 
 /**
@@ -86,20 +128,39 @@ export function segmentModelName(model: string, trim?: string | null): string {
   return long ? `${base} ${long.suffix}` : base;
 }
 
+/** make|model in lower case, the way the redesign table and model lookups key it. */
+export function modelKey(make: string | null, model: string | null, trim?: string | null) {
+  const mk = make?.trim();
+  const md = model ? segmentModelName(model, trim) : "";
+  return mk && md ? `${mk.toLowerCase()}|${md.toLowerCase()}` : null;
+}
+
 export function segmentKey(
   make: string | null,
   model: string | null,
   year: number | null,
-  trim?: string | null
-): { key: string; name: string; band: YearBand } | null {
-  const band = yearBand(year);
+  trim: string | null | undefined,
+  currentYear: number
+): {
+  key: string;
+  name: string;
+  make: string;
+  model: string;
+  years: YearRange;
+  redesign: boolean;
+} | null {
   const mk = make?.trim();
   const md = model ? segmentModelName(model, trim) : "";
-  if (!band || !mk || !md) return null;
+  if (!mk || !md) return null;
+  const line = lineYears(mk, md, year, currentYear);
+  if (!line) return null;
+  const { from, to } = line.years;
   return {
-    key: `${mk.toLowerCase()}|${md.toLowerCase()}|${band}`,
+    key: `${mk.toLowerCase()}|${md.toLowerCase()}|${from ?? ""}-${to ?? ""}`,
     name: `${mk} ${md}`,
-    band,
+    make: mk,
+    model: md,
+    ...line,
   };
 }
 
@@ -161,32 +222,160 @@ function topTrims(deals: BuySheetDeal[]): { trim: string; count: number }[] {
     .slice(0, 3);
 }
 
+/** A sweet spot's score is based on at least this many sales when the model has them. */
+export const COHORT_TARGET = 8;
+/** A year + mileage pocket needs this many sales of its own to be ranked at all. */
+export const MIN_EXACT_SALES = 2;
+/**
+ * How a pocket widens until it has COHORT_TARGET sales: [years either side, mileage
+ * bands either side]. Mileage first, then years, then everything in the redesign.
+ */
+const WIDEN: [number, number][] = [
+  [0, 0],
+  [0, 1],
+  [1, 1],
+  [1, 2],
+  [2, 2],
+  [2, LAST_MILES_BAND],
+  [4, LAST_MILES_BAND],
+  [99, LAST_MILES_BAND],
+];
+
+function cohortStats(
+  deals: BuySheetDeal[],
+  window: { yearFrom: number; yearTo: number; milesFrom: number; milesTo: number }
+): CellCohort {
+  const years = deals.map((d) => d.vehicle_year!);
+  const bands = deals.map((d) => milesBandIndex(d.odometer)).filter((b): b is number => b != null);
+  return {
+    // What the deals actually cover, which can be narrower than the window searched.
+    yearFrom: years.length ? Math.min(...years) : window.yearFrom,
+    yearTo: years.length ? Math.max(...years) : window.yearTo,
+    milesFrom: bands.length ? Math.min(...bands) : window.milesFrom,
+    milesTo: bands.length ? Math.max(...bands) : window.milesTo,
+    count: deals.length,
+    stores: new Set(deals.map((d) => d.store_id)).size,
+    avgFront: mean(deals.map((d) => d.front_profit)),
+    avgBack: mean(deals.map((d) => d.back_profit)),
+    avgTotal: mean(
+      deals.map((d) =>
+        d.front_profit != null && d.back_profit != null ? d.front_profit + d.back_profit : null
+      )
+    ),
+    avgAge: mean(deals.map((d) => d.age)),
+    tradePct: deals.length
+      ? (deals.filter((d) => d.hasTrade).length / deals.length) * 100
+      : null,
+  };
+}
+
+/**
+ * Year + mileage pockets inside one line. Each starts with its own sales and borrows
+ * from neighbors only until it has COHORT_TARGET, never across a redesign. A model we
+ * have no redesign years for borrows only inside the line.
+ */
+export function buildCells(
+  modelDeals: BuySheetDeal[],
+  line: { make: string; model: string; years: YearRange }
+): SweetSpotCell[] {
+  const dated = modelDeals.filter((d) => d.vehicle_year != null && d.vehicle_year > 0);
+  const inLine = (y: number) =>
+    (line.years.from == null || y >= line.years.from) &&
+    (line.years.to == null || y <= line.years.to);
+
+  const exact = new Map<string, number>();
+  for (const d of dated) {
+    const b = milesBandIndex(d.odometer);
+    if (b == null || !inLine(d.vehicle_year!)) continue;
+    const k = `${d.vehicle_year}|${b}`;
+    exact.set(k, (exact.get(k) ?? 0) + 1);
+  }
+
+  const cells: SweetSpotCell[] = [];
+  for (const [k, n] of exact) {
+    if (n < MIN_EXACT_SALES) continue;
+    const [year, miles] = k.split("|").map(Number) as [number, number];
+    const limit = generationSpan(line.make, line.model, year) ?? line.years;
+    const lo = limit.from ?? -Infinity;
+    const hi = limit.to ?? Infinity;
+
+    let found: BuySheetDeal[] = [];
+    let window = { yearFrom: year, yearTo: year, milesFrom: miles, milesTo: miles };
+    for (const [dy, dm] of WIDEN) {
+      window = {
+        yearFrom: Math.max(lo, year - dy),
+        yearTo: Math.min(hi, year + dy),
+        milesFrom: Math.max(0, miles - dm),
+        milesTo: Math.min(LAST_MILES_BAND, miles + dm),
+      };
+      const anyMiles = window.milesFrom === 0 && window.milesTo === LAST_MILES_BAND;
+      found = dated.filter((d) => {
+        const y = d.vehicle_year!;
+        if (y < window.yearFrom || y > window.yearTo) return false;
+        const b = milesBandIndex(d.odometer);
+        return b == null ? anyMiles : b >= window.milesFrom && b <= window.milesTo;
+      });
+      if (found.length >= COHORT_TARGET) break;
+    }
+    cells.push({ year, miles, exact: n, cohort: cohortStats(found, window) });
+  }
+  return cells.sort((a, b) => b.exact - a.exact || b.year - a.year || a.miles - b.miles);
+}
+
 type SegmentInput = {
   deals: BuySheetDeal[];
   units: BuySheetUnit[];
   incoming: BuySheetIncoming[];
   today: string;
   snapshotDate: string | null;
+  /**
+   * Sales the sweet spots learn from: every store in the group when pooling is on.
+   * Leave out to use this store's own `deals`. Pace and need always use `deals`.
+   */
+  poolDeals?: BuySheetDeal[];
 };
 
 type Group = {
   key: string;
   name: string;
-  band: YearBand;
+  make: string;
+  model: string;
+  years: YearRange;
+  redesign: boolean;
   deals: BuySheetDeal[];
   units: BuySheetUnit[];
   incoming: number;
 };
+
+function mostCommon(values: string[]): string | null {
+  const counts = new Map<string, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [v, n] of counts) if (best == null || n > counts.get(best)!) best = v;
+  return best;
+}
 
 /** Everything known about each kind of car at one store. Pass that store's rows only. */
 export function buildSegments(input: SegmentInput): BuySheetSegment[] {
   const now = dayNumber(input.today);
   const snapDay = input.snapshotDate ? dayNumber(input.snapshotDate) : now;
 
-  const deals = input.deals.filter((d) => {
+  const currentYear = yearOf(input.today);
+  const recent = (d: BuySheetDeal) => {
     const ago = now - dayNumber(d.sale_date);
     return ago >= 0 && ago < HISTORY_DAYS;
-  });
+  };
+  const deals = input.deals.filter(recent);
+
+  // Sales by model, for the sweet spots.
+  const byModel = new Map<string, BuySheetDeal[]>();
+  for (const d of (input.poolDeals ?? input.deals).filter(recent)) {
+    const k = modelKey(d.vehicle_make, d.vehicle_model, d.trim);
+    if (!k) continue;
+    const list = byModel.get(k);
+    if (list) list.push(d);
+    else byModel.set(k, [d]);
+  }
 
   // A store with 60 days of history should not have its sales divided by 180.
   const firstSale = deals.reduce((m, d) => Math.min(m, dayNumber(d.sale_date)), now);
@@ -201,7 +390,7 @@ export function buildSegments(input: SegmentInput): BuySheetSegment[] {
     year: number | null,
     trim: string | null
   ) => {
-    const id = segmentKey(make, model, year, trim);
+    const id = segmentKey(make, model, year, trim, currentYear);
     if (!id) return null;
     let g = groups.get(id.key);
     if (!g) {
@@ -236,10 +425,21 @@ export function buildSegments(input: SegmentInput): BuySheetSegment[] {
       onLot.push([sold - Math.max(0, d.age), sold]);
     }
 
+    const modelDeals = byModel.get(`${g.make.toLowerCase()}|${g.model.toLowerCase()}`) ?? [];
+
     return {
       key: g.key,
       name: g.name,
-      band: g.band,
+      make: g.make,
+      model: g.model,
+      dealModel:
+        mostCommon(
+          (g.deals.length ? g.deals : modelDeals)
+            .map((d) => d.vehicle_model?.trim() ?? "")
+            .filter(Boolean)
+        ) ?? g.model,
+      years: g.years,
+      redesign: g.redesign,
       sold365: g.deals.length,
       sold180,
       sold90,
@@ -274,6 +474,8 @@ export function buildSegments(input: SegmentInput): BuySheetSegment[] {
           price,
         }))
         .sort((a, b) => (b.age ?? -1) - (a.age ?? -1)),
+      cells: buildCells(modelDeals, g),
+      pooled: input.poolDeals != null,
     };
   });
 }
@@ -301,10 +503,19 @@ function roundCars(n: number): number {
   return Math.round(n + 1e-9);
 }
 
-export function scoreSegment(
-  g: BuySheetSegment,
+type GrossStats = {
+  avgFront: number | null;
+  avgBack: number | null;
+  avgAge: number | null;
+  tradePct: number | null;
+};
+
+/** Profit Center's score for a set of sales: null below the store's minimum volume. */
+function scoreStats(
+  g: GrossStats,
+  count: number,
   settings: StoreScoreSettings
-): ScoredSegment {
+): { parts: ScorePart[]; score: number | null } {
   const w = normalizeWeights({ ...settings, listSize: 1 });
   // Same stand-ins for missing numbers as scoreBuyBox(), so both pages agree.
   const parts: ScorePart[] = [
@@ -338,9 +549,40 @@ export function scoreSegment(
     },
   ];
   const score =
-    g.sold365 >= Math.max(1, settings.minVolume)
+    count >= Math.max(1, settings.minVolume)
       ? roundCars(100 * parts.reduce((a, p) => a + p.score * p.weight, 0))
       : null;
+  return { parts, score };
+}
+
+/** Pockets with enough sales to score, best first: score, then more data, then newer. */
+export function rankCells(
+  cells: SweetSpotCell[],
+  settings: StoreScoreSettings
+): ScoredCell[] {
+  const out: ScoredCell[] = [];
+  for (const c of cells) {
+    const { parts, score } = scoreStats(c.cohort, c.cohort.count, settings);
+    if (score != null) out.push({ ...c, parts, score });
+  }
+  return out.sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.cohort.count - a.cohort.count ||
+      b.exact - a.exact ||
+      b.year - a.year ||
+      a.miles - b.miles
+  );
+}
+
+export function scoreSegment(
+  g: BuySheetSegment,
+  settings: StoreScoreSettings
+): ScoredSegment {
+  const line = scoreStats(g, g.sold365, settings);
+  const rankedCells = rankCells(g.cells, settings);
+  const sweetSpot = rankedCells[0] ?? null;
+  const score = sweetSpot ? sweetSpot.score : line.score;
 
   // Sales pace understates demand for a car the store kept running out of. One sale
   // proves nothing, so this takes two.
@@ -358,9 +600,14 @@ export function scoreSegment(
 
   return {
     ...g,
-    parts,
+    parts: sweetSpot ? sweetSpot.parts : line.parts,
     score,
     pass: score != null && score >= settings.scoreLine,
+    lineScore: line.score,
+    linePass: line.score != null && line.score >= settings.scoreLine,
+    lineParts: line.parts,
+    sweetSpot,
+    rankedCells,
     have,
     need,
     paceNeed,

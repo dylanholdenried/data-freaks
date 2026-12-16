@@ -3,11 +3,14 @@
  */
 
 import { financeLabel } from "@/lib/dashboard/pace";
+import { MILES_BANDS, milesBandIndex } from "@/lib/buy-sheet/milesBands";
 import type { ProfitDeal } from "./aggregate";
 
 export type CohortDialInFilters = {
   storeIds: string[];
   years: number[];
+  /** Ids from MILES_BANDS (the Buy Sheet's mileage bands). */
+  miles: string[];
   trims: string[];
   financeTypes: string[];
   acquisitions: string[];
@@ -22,6 +25,7 @@ export type CohortFilterOption = {
 export const EMPTY_DIAL_IN: CohortDialInFilters = {
   storeIds: [],
   years: [],
+  miles: [],
   trims: [],
   financeTypes: [],
   acquisitions: [],
@@ -55,6 +59,7 @@ export function hasActiveDialIn(f: CohortDialInFilters): boolean {
   return (
     f.storeIds.length > 0 ||
     f.years.length > 0 ||
+    f.miles.length > 0 ||
     f.trims.length > 0 ||
     f.financeTypes.length > 0 ||
     f.acquisitions.length > 0
@@ -69,6 +74,7 @@ export function applyCohortDealFilters(
     filters.storeIds.length > 0 ? new Set(filters.storeIds) : null;
   const yearSet =
     filters.years.length > 0 ? new Set(filters.years) : null;
+  const milesSet = filters.miles.length > 0 ? new Set(filters.miles) : null;
   const trimSet =
     filters.trims.length > 0
       ? new Set(filters.trims.map((t) => t.toLowerCase()))
@@ -85,6 +91,10 @@ export function applyCohortDealFilters(
   return deals.filter((d) => {
     if (storeSet && !storeSet.has(d.store_id)) return false;
     if (yearSet && !yearSet.has(d.vehicle_year)) return false;
+    if (milesSet) {
+      const b = milesBandIndex(d.odometer);
+      if (b == null || !milesSet.has(MILES_BANDS[b]!.id)) return false;
+    }
     if (trimSet) {
       const key = trimFilterKey(d.trim).toLowerCase();
       if (!trimSet.has(key)) return false;
@@ -144,6 +154,20 @@ export function buildYearFilterOptions(
   return [...map.entries()]
     .map(([value, v]) => ({ value, label: v.label, count: v.count }))
     .sort((a, b) => Number(b.value) - Number(a.value));
+}
+
+/** Mileage bands in order, lowest first. Deals with no odometer are left out. */
+export function buildMilesFilterOptions(
+  deals: ProfitDeal[]
+): CohortFilterOption[] {
+  const counts = MILES_BANDS.map(() => 0);
+  for (const d of deals) {
+    const b = milesBandIndex(d.odometer);
+    if (b != null) counts[b]! += 1;
+  }
+  return MILES_BANDS.map((b, i) => ({ value: b.id, label: b.label, count: counts[i]! })).filter(
+    (o) => o.count > 0
+  );
 }
 
 export function buildTrimFilterOptions(
@@ -232,6 +256,7 @@ export function parseDialInFromSearchParams(
   return {
     storeIds: parseCsv(get("stores")),
     years,
+    miles: parseCsv(get("miles")).filter((id) => MILES_BANDS.some((b) => b.id === id)),
     trims: parseCsv(get("trims")),
     financeTypes: parseCsv(get("finance")).map((f) => f.toLowerCase()),
     acquisitions: parseCsv(get("acq")),
@@ -252,6 +277,11 @@ export function writeDialInToSearchParams(
     q.set("years", filters.years.join(","));
   } else {
     q.delete("years");
+  }
+  if (filters.miles.length > 0) {
+    q.set("miles", filters.miles.join(","));
+  } else {
+    q.delete("miles");
   }
   if (filters.trims.length > 0) {
     q.set("trims", filters.trims.join(","));

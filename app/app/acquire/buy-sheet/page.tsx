@@ -3,7 +3,8 @@ import { profileMatchAuthUserId } from "@/lib/supabase/profile-match";
 import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { getEffectiveEntitlements } from "@/lib/entitlements";
 import { getAccessibleStores } from "@/lib/store-access";
-import { canAccessAcquire } from "@/lib/plan-access";
+import { canAccessAcquire, canAccessProfitCenter } from "@/lib/plan-access";
+import { isStoreViewer } from "@/lib/roles";
 import { getCentralDateString } from "@/lib/dashboard/pace";
 import { isAppViewOnly } from "@/lib/view-only";
 import { loadBuySheetStores } from "@/lib/buy-sheet/load";
@@ -45,8 +46,10 @@ export default async function BuySheetPage({
   }
 
   const accessible = await getAccessibleStores(supabase, profile);
+  // Learn sweet spots from every store in the group: an option, off unless asked for.
+  const pooled = searchParams.pool === "1" && accessible.length > 1;
   const [stores, settings, readOnly] = await Promise.all([
-    loadBuySheetStores(supabase, accessible, getCentralDateString()),
+    loadBuySheetStores(supabase, accessible, getCentralDateString(), { pool: pooled }),
     loadScoreSettings(
       supabase,
       dealerGroupId,
@@ -69,6 +72,10 @@ export default async function BuySheetPage({
       settings={settings}
       initialStoreId={initialStoreId}
       canEditSettings={!readOnly}
+      pooled={pooled}
+      canOpenDeals={
+        canAccessProfitCenter(entitlements.plan) && !isStoreViewer(profile.role)
+      }
     />
   );
 }

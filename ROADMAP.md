@@ -330,6 +330,16 @@ there is a record.
   - [x] Dylan confirmed the live Buy Sheet while signed in (12/12).
   - [ ] Kia needs a current inventory upload (last one 11/13). Fenton, Maserati and Outlet have none, so they show no list yet.
   - [ ] Later ideas: Monday email, assign a car to a buyer, a scorecard of how Buy Sheet cars performed.
+  - [x] Checked 12/16: Centralia's 2025 TrailBlazer CP2708 is on the upload but marked Wholesale in vAuto (since 11/18), so the Buy Sheet leaves it out of stock on purpose. Dylan: keep that rule.
+  - [ ] 🚗 **Buy Sheet sweet spots** (branch `feature/buy-sheet-sweet-spot`, mockup 12/16, **not live**):
+    - Lines are by age (0–2, 3–5, 6–9, 10+ years old, moving forward each year), cut again at each model's redesign (`lib/buy-sheet/generations.ts`).
+    - Inside a line, each exact model year + mileage band (under 15k, 15–36k, 36–60k, 60–90k, 90–120k, 120k+) with 2+ sales is scored on its own sales, widened to nearby years and miles (never past a redesign) until it has 8. The best one is the sweet spot and is what the line is scored and recommended on.
+    - Each line lists its best pockets with **See deals** links into Profit Center's cohort page, already filtered to those years and miles. The cohort page has a new Miles filter, next to Year, Trim, Finance and Acquisition.
+    - Optional **Use all stores' sales** button: sweet spots learn from every store in the group; need and stock stay the store's own. Off by default.
+    - [ ] Dylan reviews the redesign-year table (about 120 models, written from general knowledge).
+    - [ ] Dylan reviews the mockup on localhost, then go live.
+    - [ ] Later: a backtest (what the Buy Sheet would have said months ago vs. how those cars did) before pitching it to other dealers.
+    - [ ] Later: save the "all stores" choice per store instead of in the link.
 - [ ] 🚗 **Dealers can edit their own Acquire pipeline** in dealer-run mode (today only platform staff can).
 - [x] 🚗 **Source scorecard ("By Source" on Acquire › Purchases)** — ✅ LIVE 2026-12-01 (`83a316ee`, `dpl_5WPuwzYy261s4Ax831CFkspVpdFh`).
   - One row per source (Auction / Rental / Private / Outside Dealer / Wholesaler), expandable to sellers, same grouping as Performance › Sources.

@@ -1,10 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { loadProfitCenterDeals } from "@/lib/profit-center/loadDeals";
-import {
-  loadPreOwnedDepartmentIds,
-  loadVehicleCatalog,
-} from "@/lib/sold-vs-stock/load";
+import { loadVehicleCatalog } from "@/lib/sold-vs-stock/load";
+import { isPreOwnedDepartment } from "@/lib/buy-box/sale-books";
 import { parseVehicleParts } from "@/lib/inventory-command/vehicle";
 import {
   normalizeVin,
@@ -85,22 +83,43 @@ async function latestSnapshot(supabase: SupabaseClient, storeId: string) {
   return row ? { storeId, id: row.id, date: row.snapshot_date } : null;
 }
 
+/** Pre-owned department ids, and each store's pre-owned department name. */
+async function loadPreOwnedDepartments(supabase: SupabaseClient, storeIds: string[]) {
+  const { data, error } = await supabase
+    .from("departments")
+    .select("id,name,store_id")
+    .in("store_id", storeIds);
+  if (error) throw new Error(error.message);
+  const ids = new Set<string>();
+  const nameByStore = new Map<string, string>();
+  for (const d of (data ?? []) as { id: string; name: string; store_id: string }[]) {
+    if (!isPreOwnedDepartment(d.name)) continue;
+    ids.add(d.id);
+    if (!nameByStore.has(d.store_id)) nameByStore.set(d.store_id, d.name);
+  }
+  return { ids, nameByStore };
+}
+
 /**
  * Buy Sheet facts for each store. `stores` must already be limited to the ones the user
- * can open (getAccessibleStores). Row-level security enforces the same limit again.
+ * can open (getAccessibleStores), which keeps them inside one dealer group. Row-level
+ * security enforces the same limit again.
+ *
+ * `pool`: sweet spots learn from the sales of every store passed in, not just their own.
  */
 export async function loadBuySheetStores(
   supabase: SupabaseClient,
   stores: { id: string; name: string }[],
-  today: string
+  today: string,
+  opts: { pool?: boolean } = {}
 ): Promise<BuySheetStoreData[]> {
   const storeIds = stores.map((s) => s.id);
   if (storeIds.length === 0) return [];
 
-  const [catalog, preOwned, snapshots, bundle, openDeals, purchases] =
+  const [catalog, preOwnedDepts, snapshots, bundle, openDeals, purchases] =
     await Promise.all([
       loadVehicleCatalog(supabase),
-      loadPreOwnedDepartmentIds(supabase, storeIds),
+      loadPreOwnedDepartments(supabase, storeIds),
       Promise.all(storeIds.map((id) => latestSnapshot(supabase, id))),
       loadProfitCenterDeals(supabase, storeIds, {
         from: addDays(today, -(HISTORY_DAYS - 1)),
@@ -251,7 +270,7 @@ export async function loadBuySheetStores(
 
   const withTrade = new Set(bundle.trades.map((t) => t.deal_id));
   const deals: BuySheetDeal[] = bundle.deals
-    .filter((d) => d.department_id != null && preOwned.has(d.department_id))
+    .filter((d) => d.department_id != null && preOwnedDepts.ids.has(d.department_id))
     .map((d) => ({
       id: d.id,
       sale_date: d.sale_date,
@@ -267,6 +286,9 @@ export async function loadBuySheetStores(
       odometer: d.odometer ?? null,
       hasTrade: withTrade.has(d.id),
     }));
+
+  // Pooling only means something with a second store.
+  const pool = opts.pool && stores.length > 1;
 
   return stores.map((s) => {
     const own = <T extends { store_id: string }>(rows: T[]) =>
@@ -284,12 +306,14 @@ export async function loadBuySheetStores(
       status: storeStatus(snapshotDate, sold90, today),
       lotCount: storeUnits.length,
       dailySales: sold90 / 90,
+      dealsDepartment: preOwnedDepts.nameByStore.get(s.id) ?? null,
       segments: buildSegments({
         deals: storeDeals,
         units: storeUnits,
         incoming: own(incoming),
         today,
         snapshotDate,
+        poolDeals: pool ? deals : undefined,
       }),
     };
   });

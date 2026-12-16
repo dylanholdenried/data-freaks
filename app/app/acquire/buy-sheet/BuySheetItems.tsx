@@ -1,14 +1,95 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { storeCardLabel } from "@/lib/acquire/store-labels";
 import type { SisterMatch } from "@/lib/buy-sheet/compute";
+import { cohortDealsHref, lineDealsHref } from "@/lib/buy-sheet/links";
+import { MILES_BANDS, milesBandIndex, milesRangeLabel } from "@/lib/buy-sheet/milesBands";
 import {
-  YEAR_BAND_LABELS,
+  yearRangeLabel,
+  type CellCohort,
+  type ScoredCell,
   type ScoredSegment,
   type ScorePart,
 } from "@/lib/buy-sheet/types";
+
+/** Where "See deals" links point. Null when the user can't open Profit Center. */
+export type DealsLinkContext = {
+  storeId: string | null;
+  department: string | null;
+  currentYear: number;
+} | null;
+
+function pocketLabel(c: { year: number; miles: number }): string {
+  return `${c.year}, ${MILES_BANDS[c.miles]!.label} miles`;
+}
+
+function cohortLabel(c: CellCohort): string {
+  const years = c.yearFrom === c.yearTo ? String(c.yearFrom) : `${c.yearFrom}–${c.yearTo}`;
+  return `${years}, ${milesRangeLabel(c.milesFrom, c.milesTo).toLowerCase()}`;
+}
+
+/** What the sweet-spot score stands on, in a sentence. */
+function basedOn(c: ScoredCell): string {
+  const own = `${c.exact} ${c.exact === 1 ? "sale" : "sales"} of exactly that`;
+  const stores = c.cohort.stores > 1 ? ` across ${c.cohort.stores} stores` : "";
+  if (c.cohort.count === c.exact) return `${own}${stores}.`;
+  return `${c.cohort.count} sales${stores}: ${own}, plus nearby ${cohortLabel(c.cohort)} to have enough to judge.`;
+}
+
+function PocketTable({
+  g,
+  links,
+}: {
+  g: ScoredSegment;
+  links: DealsLinkContext;
+}) {
+  const rows = g.rankedCells.slice(0, 6);
+  if (!rows.length) return null;
+  return (
+    <div className="bs-tw bs-pockets">
+      <table>
+        <thead>
+          <tr>
+            <th>Year &amp; miles</th>
+            <th className="num">Own sales</th>
+            <th>Scored on</th>
+            <th className="num">Gross</th>
+            <th className="num">Days</th>
+            <th className="num">Score</th>
+            {links ? <th /> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((c, i) => (
+            <tr key={`${c.year}-${c.miles}`} className={cn(i === 0 && "is-best")}>
+              <td>{pocketLabel(c)}</td>
+              <td className="num">{c.exact}</td>
+              <td>
+                {c.cohort.count} sales
+                {c.cohort.count > c.exact ? ` (${cohortLabel(c.cohort)})` : ""}
+              </td>
+              <td className="num">{money(c.cohort.avgTotal)}</td>
+              <td className="num">
+                {c.cohort.avgAge == null ? "—" : Math.round(c.cohort.avgAge)}
+              </td>
+              <td className="num">{c.score}</td>
+              {links ? (
+                <td>
+                  <Link className="bs-link" href={cohortDealsHref(g, c.cohort, links)}>
+                    See deals
+                  </Link>
+                </td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function money(v: number | null): string {
   if (v == null) return "—";
@@ -38,6 +119,11 @@ function Item({
   tags: Tag[];
   children: ReactNode;
 }) {
+  // Buying is about the sweet spot. Selling down is about the whole line on the lot.
+  const spot = kind === "buy" ? g.sweetSpot : null;
+  const score = kind === "buy" ? g.score : g.lineScore;
+  const pass = kind === "buy" ? g.pass : g.linePass;
+  const parts = kind === "buy" ? g.parts : g.lineParts;
   return (
     <details className="bs-item">
       <summary>
@@ -48,15 +134,28 @@ function Item({
         <div className="bs-what">
           <div className="bs-name">{g.name}</div>
           <div className="bs-line">
-            {YEAR_BAND_LABELS[g.band]} · have {g.have}, need {g.need}
+            {yearRangeLabel(g.years)} · have {g.have}, need {g.need}
           </div>
-          <div className="bs-line">
-            {g.sold365
-              ? `${money(g.avgTotal)} gross · ${
-                  g.avgAge == null ? "—" : Math.round(g.avgAge)
-                } days to sell`
-              : "No sales in 12 months"}
-          </div>
+          {spot ? (
+            <>
+              <div className="bs-line bs-spot">
+                Sweet spot: <b>{pocketLabel(spot)}</b>
+              </div>
+              <div className="bs-line">
+                {money(spot.cohort.avgTotal)} gross ·{" "}
+                {spot.cohort.avgAge == null ? "—" : Math.round(spot.cohort.avgAge)} days to
+                sell · {spot.cohort.count} sales
+              </div>
+            </>
+          ) : (
+            <div className="bs-line">
+              {g.sold365
+                ? `${money(g.avgTotal)} gross · ${
+                    g.avgAge == null ? "—" : Math.round(g.avgAge)
+                  } days to sell`
+                : "No sales in 12 months"}
+            </div>
+          )}
           {tags.length ? (
             <div className="bs-tags">
               {tags.map((t) => (
@@ -68,17 +167,17 @@ function Item({
           ) : null}
         </div>
         <div className="bs-score">
-          <b className={cn(g.score != null && (g.pass ? "is-good" : "is-warn"))}>
-            {g.score ?? "—"}
+          <b className={cn(score != null && (pass ? "is-good" : "is-warn"))}>
+            {score ?? "—"}
           </b>
           <span>score</span>
         </div>
       </summary>
       <div className="bs-body">
         {children}
-        {g.score != null ? (
+        {score != null ? (
           <div className="bs-bars">
-            {g.parts
+            {parts
               .filter((p) => p.weight > 0)
               .map((p) => (
                 <div key={p.label} className="bs-bar">
@@ -100,10 +199,12 @@ export function BuyItem({
   g,
   daysSupply,
   extras,
+  links,
 }: {
   g: ScoredSegment;
   daysSupply: number;
   extras: SisterMatch[];
+  links: DealsLinkContext;
 }) {
   const tags: Tag[] = extras.slice(0, 2).map((x) => ({
     text: `${storeCardLabel(x.storeName)} has ${x.count} extra`,
@@ -145,9 +246,50 @@ export function BuyItem({
     );
   }
 
+  const spot = g.sweetSpot;
+  const inSpot = spot
+    ? g.units.filter((u) => u.year === spot.year && milesBandIndex(u.odometer) === spot.miles)
+        .length
+    : 0;
+
   return (
     <Item g={g} kind="buy" tags={tags}>
+      {spot ? (
+        <p className="bs-spot-why">
+          <b>Buy {pocketLabel(spot)}.</b> It scores {spot.score}, the best year and
+          mileage here, on {basedOn(spot)}{" "}
+          {g.lineScore != null
+            ? `All ${g.name} ${yearRangeLabel(g.years)} together score ${g.lineScore}.`
+            : ""}
+          {g.have
+            ? ` ${inSpot} of the ${g.have} you have ${inSpot === 1 ? "is" : "are"} in the sweet spot.`
+            : ""}
+        </p>
+      ) : (
+        <p className="bs-spot-why">
+          No single year and mileage has enough sales to stand out yet, so this is scored
+          on every {g.name} {yearRangeLabel(g.years)} sale.
+        </p>
+      )}
       <p>{why.join(" ")}</p>
+      <PocketTable g={g} links={links} />
+      {links ? (
+        <p className="bs-links">
+          <Link
+            className="bs-link"
+            href={lineDealsHref(g, links, links.currentYear)}
+          >
+            See every {g.name} {yearRangeLabel(g.years)} deal
+          </Link>{" "}
+          and change the years, miles, trims or sources yourself.
+        </p>
+      ) : null}
+      {g.redesign ? (
+        <p className="bs-note-small">
+          These years are one body style: the line is cut where the {g.model} was
+          redesigned.
+        </p>
+      ) : null}
       <dl className="bs-facts">
         {g.adjusted ? (
           <>
@@ -207,9 +349,9 @@ export function SellItem({
     `You have ${g.have}${
       g.incoming ? `, counting ${g.incoming} on the way,` : ""
     } and need about ${g.need} for ${daysSupply} days.`,
-    g.score == null
+    g.lineScore == null
       ? "There is too little sales history here to score it."
-      : g.pass
+      : g.linePass
         ? "It scores well here. You just have too many, so sell the oldest first and stop buying for now."
         : "It also scores below your line, so move these and do not replace them.",
   ];
@@ -263,6 +405,7 @@ export function SegmentTable({ rows }: { rows: ScoredSegment[] }) {
         <thead>
           <tr>
             <th>Car</th>
+            <th>Sweet spot</th>
             <th className="num">Score</th>
             <th className="num">Have</th>
             <th className="num">Need</th>
@@ -272,8 +415,9 @@ export function SegmentTable({ rows }: { rows: ScoredSegment[] }) {
           {rows.map((g) => (
             <tr key={g.key}>
               <td>
-                {g.name}, {YEAR_BAND_LABELS[g.band]}
+                {g.name}, {yearRangeLabel(g.years)}
               </td>
+              <td>{g.sweetSpot ? pocketLabel(g.sweetSpot) : "—"}</td>
               <td className="num">{g.score}</td>
               <td className="num">{g.have}</td>
               <td className="num">{g.need}</td>

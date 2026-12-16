@@ -34,6 +34,7 @@ import {
   applyCohortDealFilters,
   buildAcquisitionFilterOptions,
   buildFinanceFilterOptions,
+  buildMilesFilterOptions,
   buildStoreFilterOptions,
   buildTrimFilterOptions,
   buildYearFilterOptions,
@@ -814,6 +815,10 @@ export default function CohortClient({
     () => buildYearFilterOptions(cohortDeals),
     [cohortDeals]
   );
+  const milesFilterOptions = useMemo(
+    () => buildMilesFilterOptions(cohortDeals),
+    [cohortDeals]
+  );
   const trimFilterOptions = useMemo(
     () => buildTrimFilterOptions(cohortDeals),
     [cohortDeals]
@@ -888,6 +893,7 @@ export default function CohortClient({
     setDialIn((prev) => ({
       ...prev,
       years: [combo.year],
+      miles: [],
       trims: [],
       financeTypes: [],
       acquisitions: [],
@@ -1179,6 +1185,17 @@ export default function CohortClient({
                 years: toggleInList(prev.years, y),
               }));
             }}
+          />
+          <FilterChipGroup
+            label="Miles"
+            options={milesFilterOptions}
+            selected={dialIn.miles}
+            onToggle={(v) =>
+              setDialIn((prev) => ({
+                ...prev,
+                miles: toggleInList(prev.miles, v),
+              }))
+            }
           />
           <FilterChipGroup
             label="Trim"
