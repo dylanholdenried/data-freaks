@@ -1,0 +1,48 @@
+# Rebuilds the DEMO site's sample data (demo.dealeracq.com, Localhost Auto Group) so it always runs
+# through today. Runs every night, and on demand: Actions tab -> "Demo reset" -> Run workflow.
+#
+# It runs the code on the `demo` branch (scheduled jobs must live on `main`, so this file is here).
+# It only ever touches the demo Supabase project: scripts/demo/load.ts refuses the production
+# database, any unknown project, and any database holding a group that isn't a "Localhost" demo group.
+#
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   DEMO_SUPABASE_URL               the demo project's URL
+#   DEMO_SUPABASE_SERVICE_ROLE_KEY  the demo project's service_role key
+name: Demo reset
+
+on:
+  schedule:
+    # 08:00 UTC = 2 a.m. Central in winter, 3 a.m. in summer. GitHub may start it a few minutes late.
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: demo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Rebuild the demo data
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.DEMO_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.DEMO_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Add the DEMO_SUPABASE_URL and DEMO_SUPABASE_SERVICE_ROLE_KEY secrets first."
+            exit 1
+          fi
+          npx vite-node scripts/demo/load.ts
