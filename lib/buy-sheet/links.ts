@@ -1,5 +1,5 @@
-import { milesBandIds } from "./milesBands";
-import type { BuySheetSegment, CellCohort } from "./types";
+import { LAST_MILES_BAND, milesBandIds } from "./milesBands";
+import type { BuySheetSegment, PocketRange } from "./types";
 
 type LinkContext = {
   /** The store to show, or null for every store (when pooling). */
@@ -25,16 +25,28 @@ function base(g: BuySheetSegment, ctx: LinkContext): URLSearchParams {
   return q;
 }
 
-/** Profit Center deals behind one sweet-spot score, with its years and miles already chosen. */
+/** Profit Center deals behind one row, with its years and miles already chosen. */
 export function cohortDealsHref(
   g: BuySheetSegment,
-  cohort: CellCohort,
+  row: PocketRange,
   ctx: LinkContext
 ): string {
   const q = base(g, ctx);
-  q.set("years", years(cohort.yearFrom, cohort.yearTo));
-  q.set("miles", milesBandIds(cohort.milesFrom, cohort.milesTo).join(","));
+  q.set("years", years(row.yearFrom, row.yearTo));
+  // A row that covers every mileage also holds sales with no odometer: no miles filter.
+  if (row.milesFrom > 0 || row.milesTo < LAST_MILES_BAND) {
+    q.set("miles", milesBandIds(row.milesFrom, row.milesTo).join(","));
+  }
   return `/app/profit-center/cohort?${q.toString()}`;
+}
+
+/** The cars on the lot in one row, with their details. */
+export function stockHref(storeId: string, title: string, stock: string[]): string {
+  const q = new URLSearchParams();
+  q.set("store", storeId);
+  q.set("title", title);
+  q.set("stk", stock.join(","));
+  return `/app/acquire/buy-sheet/stock?${q.toString()}`;
 }
 
 /** Profit Center deals for the whole line (all miles). */

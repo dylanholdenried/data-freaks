@@ -5857,6 +5857,32 @@ main:has(.da-app) + footer {
   font-weight: 600;
 }
 
+.bs-pockets tr.is-buy td:nth-last-child(2) b,
+.bs-pockets tr.is-buy td:last-child b {
+  color: var(--da-green);
+}
+
+.bs-row-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--da-green);
+  border: 1px solid var(--da-green);
+  white-space: nowrap;
+}
+
+.bs-row-mix {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--da-muted);
+}
+
+.bs-row-over {
+  color: var(--da-amber);
+}
+
 .bs-link {
   color: var(--da-blue);
   font-weight: 500;

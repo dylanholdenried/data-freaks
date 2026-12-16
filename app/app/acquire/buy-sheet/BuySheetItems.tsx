@@ -5,12 +5,12 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { storeCardLabel } from "@/lib/acquire/store-labels";
 import type { SisterMatch } from "@/lib/buy-sheet/compute";
-import { cohortDealsHref, lineDealsHref } from "@/lib/buy-sheet/links";
-import { MILES_BANDS, milesBandIndex, milesRangeLabel } from "@/lib/buy-sheet/milesBands";
+import { cohortDealsHref, lineDealsHref, stockHref } from "@/lib/buy-sheet/links";
+import { milesRangeLabel } from "@/lib/buy-sheet/milesBands";
 import {
   yearRangeLabel,
-  type CellCohort,
-  type ScoredCell,
+  type PocketRange,
+  type ScoredPocket,
   type ScoredSegment,
   type ScorePart,
 } from "@/lib/buy-sheet/types";
@@ -22,72 +22,142 @@ export type DealsLinkContext = {
   currentYear: number;
 } | null;
 
-function pocketLabel(c: { year: number; miles: number }): string {
-  return `${c.year}, ${MILES_BANDS[c.miles]!.label} miles`;
+/** "2025, 60k–90k miles" or "2022–2023, any miles". */
+export function rowLabel(r: PocketRange): string {
+  const years = r.yearFrom === r.yearTo ? String(r.yearFrom) : `${r.yearFrom}–${r.yearTo}`;
+  const m = milesRangeLabel(r.milesFrom, r.milesTo);
+  return `${years}, ${m === "Any miles" ? "any miles" : `${m} miles`}`;
 }
 
-function cohortLabel(c: CellCohort): string {
-  const years = c.yearFrom === c.yearTo ? String(c.yearFrom) : `${c.yearFrom}–${c.yearTo}`;
-  return `${years}, ${milesRangeLabel(c.milesFrom, c.milesTo).toLowerCase()}`;
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
-/** What the sweet-spot score stands on, in a sentence. */
-function basedOn(c: ScoredCell): string {
-  const own = `${c.exact} ${c.exact === 1 ? "sale" : "sales"} of exactly that`;
-  const stores = c.cohort.stores > 1 ? ` across ${c.cohort.stores} stores` : "";
-  if (c.cohort.count === c.exact) return `${own}${stores}.`;
-  return `${c.cohort.count} sales${stores}: ${own}, plus nearby ${cohortLabel(c.cohort)} to have enough to judge.`;
+/** "Limited 14, Trailhawk 3 · Dylan Purchase 13": what the row's sales mostly were. */
+function rowMix(r: ScoredPocket): string {
+  const trims = r.topTrims
+    .slice(0, 2)
+    .map((t) => `${t.trim} ${t.count}`)
+    .join(", ");
+  const sources = r.topSources
+    .slice(0, 2)
+    .map((s) => `${s.source} ${s.count}`)
+    .join(", ");
+  return [trims, sources].filter(Boolean).join(" · ");
 }
 
-function PocketTable({
+function RowTable({
   g,
   links,
+  stockStoreId,
+  showBuy,
 }: {
   g: ScoredSegment;
   links: DealsLinkContext;
+  stockStoreId: string;
+  showBuy: boolean;
 }) {
-  const rows = g.rankedCells.slice(0, 6);
-  if (!rows.length) return null;
+  if (!g.rows.length) return null;
+  const pooled = g.pooled;
   return (
-    <div className="bs-tw bs-pockets">
-      <table>
-        <thead>
-          <tr>
-            <th>Year &amp; miles</th>
-            <th className="num">Own sales</th>
-            <th>Scored on</th>
-            <th className="num">Gross</th>
-            <th className="num">Days</th>
-            <th className="num">Score</th>
-            {links ? <th /> : null}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((c, i) => (
-            <tr key={`${c.year}-${c.miles}`} className={cn(i === 0 && "is-best")}>
-              <td>{pocketLabel(c)}</td>
-              <td className="num">{c.exact}</td>
-              <td>
-                {c.cohort.count} sales
-                {c.cohort.count > c.exact ? ` (${cohortLabel(c.cohort)})` : ""}
-              </td>
-              <td className="num">{money(c.cohort.avgTotal)}</td>
-              <td className="num">
-                {c.cohort.avgAge == null ? "—" : Math.round(c.cohort.avgAge)}
-              </td>
-              <td className="num">{c.score}</td>
-              {links ? (
-                <td>
-                  <Link className="bs-link" href={cohortDealsHref(g, c.cohort, links)}>
-                    See deals
-                  </Link>
-                </td>
-              ) : null}
+    <>
+      <div className="bs-tw bs-pockets">
+        <table>
+          <thead>
+            <tr>
+              <th>Year &amp; miles</th>
+              <th className="num">Sold</th>
+              <th className="num">In stock</th>
+              <th className="num">Gross</th>
+              <th className="num">Days</th>
+              <th className="num">Pay up to</th>
+              <th className="num">Score</th>
+              <th className="num">{showBuy ? "Buy" : "Extra"}</th>
+              {links ? <th /> : null}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {g.rows.map((r) => {
+              const best = g.sweetSpot === r;
+              const mix = rowMix(r);
+              return (
+                <tr
+                  key={`${r.yearFrom}-${r.yearTo}-${r.milesFrom}-${r.milesTo}`}
+                  className={cn(best && "is-best", r.buy > 0 && "is-buy")}
+                >
+                  <td>
+                    {rowLabel(r)}
+                    {best ? <span className="bs-row-tag">Sweet spot</span> : null}
+                    {mix ? <div className="bs-row-mix">{mix}</div> : null}
+                  </td>
+                  <td className="num">
+                    {r.sold}
+                    {pooled && r.count !== r.sold ? (
+                      <div className="bs-row-mix">group {r.count}</div>
+                    ) : null}
+                  </td>
+                  <td className="num">
+                    {r.stock.length ? (
+                      <Link
+                        className="bs-link"
+                        href={stockHref(
+                          stockStoreId,
+                          `${g.name}, ${rowLabel(r)}`,
+                          r.stock
+                        )}
+                      >
+                        {r.stock.length}
+                      </Link>
+                    ) : (
+                      0
+                    )}
+                    {r.incoming ? (
+                      <div className="bs-row-mix">+{r.incoming} coming</div>
+                    ) : null}
+                  </td>
+                  <td className="num">{r.count ? money(r.avgTotal) : "—"}</td>
+                  <td className="num">
+                    {r.avgAge == null ? "—" : Math.round(r.avgAge)}
+                  </td>
+                  <td className="num">{money(r.payUpTo)}</td>
+                  <td
+                    className="num"
+                    title={r.score == null ? "Too few sales to score" : undefined}
+                  >
+                    {r.score ?? "—"}
+                  </td>
+                  <td className="num">
+                    {showBuy && r.buy > 0 ? (
+                      <b>{r.buy}</b>
+                    ) : r.over > 0 ? (
+                      <span className="bs-row-over">{r.over} extra</span>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  {links ? (
+                    <td>
+                      {r.count ? (
+                        <Link className="bs-link" href={cohortDealsHref(g, r, links)}>
+                          See deals
+                        </Link>
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="bs-note-small">
+        Every sale and every car in stock counts in one row only.{" "}
+        {pooled ? "Gross, days, pay up to and score use every store's sales. " : ""}
+        Pay up to is the middle all-in cost of the cars sold in that row (sale price
+        minus front gross): a guide for appraisals, not a promise. A row needs your store&apos;s minimum number of sales to get a score, and
+        only rows that score at or above your line get a buy.
+      </p>
+    </>
   );
 }
 
@@ -139,12 +209,12 @@ function Item({
           {spot ? (
             <>
               <div className="bs-line bs-spot">
-                Sweet spot: <b>{pocketLabel(spot)}</b>
+                Sweet spot: <b>{rowLabel(spot)}</b>
               </div>
               <div className="bs-line">
-                {money(spot.cohort.avgTotal)} gross ·{" "}
-                {spot.cohort.avgAge == null ? "—" : Math.round(spot.cohort.avgAge)} days to
-                sell · {spot.cohort.count} sales
+                {money(spot.avgTotal)} gross ·{" "}
+                {spot.avgAge == null ? "—" : Math.round(spot.avgAge)} days to sell ·{" "}
+                {plural(spot.count, "sale")}
               </div>
             </>
           ) : (
@@ -200,11 +270,13 @@ export function BuyItem({
   daysSupply,
   extras,
   links,
+  stockStoreId,
 }: {
   g: ScoredSegment;
   daysSupply: number;
   extras: SisterMatch[];
   links: DealsLinkContext;
+  stockStoreId: string;
 }) {
   const tags: Tag[] = extras.slice(0, 2).map((x) => ({
     text: `${storeCardLabel(x.storeName)} has ${x.count} extra`,
@@ -247,32 +319,41 @@ export function BuyItem({
   }
 
   const spot = g.sweetSpot;
-  const inSpot = spot
-    ? g.units.filter((u) => u.year === spot.year && milesBandIndex(u.odometer) === spot.miles)
-        .length
-    : 0;
+  const buyRows = g.rows.filter((r) => r.buy > 0);
+  const extraRows = g.rows.filter((r) => r.over > 0);
 
   return (
     <Item g={g} kind="buy" tags={tags}>
       {spot ? (
         <p className="bs-spot-why">
-          <b>Buy {pocketLabel(spot)}.</b> It scores {spot.score}, the best year and
-          mileage here, on {basedOn(spot)}{" "}
+          <b>Sweet spot: {rowLabel(spot)}.</b> It scores {spot.score}, the best row
+          here, on {plural(spot.count, "sale")} of exactly that
+          {spot.stores > 1 ? ` across ${spot.stores} stores` : ""}.{" "}
           {g.lineScore != null
             ? `All ${g.name} ${yearRangeLabel(g.years)} together score ${g.lineScore}.`
             : ""}
-          {g.have
-            ? ` ${inSpot} of the ${g.have} you have ${inSpot === 1 ? "is" : "are"} in the sweet spot.`
+          {buyRows.length ? (
+            <>
+              {" "}
+              Buy{" "}
+              {buyRows
+                .map((r) => `${r.buy} × ${rowLabel(r)}`)
+                .join(", ")}
+              .
+            </>
+          ) : null}
+          {extraRows.length
+            ? ` You have extra ${extraRows.map((r) => rowLabel(r)).join(" and ")}, so don't buy more of those.`
             : ""}
         </p>
       ) : (
         <p className="bs-spot-why">
-          No single year and mileage has enough sales to stand out yet, so this is scored
-          on every {g.name} {yearRangeLabel(g.years)} sale.
+          No year and mileage has enough sales to score on its own yet, so this is
+          scored on every {g.name} {yearRangeLabel(g.years)} sale.
         </p>
       )}
       <p>{why.join(" ")}</p>
-      <PocketTable g={g} links={links} />
+      <RowTable g={g} links={links} stockStoreId={stockStoreId} showBuy />
       {links ? (
         <p className="bs-links">
           <Link
@@ -332,10 +413,14 @@ export function SellItem({
   g,
   daysSupply,
   needs,
+  links,
+  stockStoreId,
 }: {
   g: ScoredSegment;
   daysSupply: number;
   needs: SisterMatch[];
+  links: DealsLinkContext;
+  stockStoreId: string;
 }) {
   const aged = g.units.filter((u) => (u.age ?? 0) > 60).length;
   const tags: Tag[] = needs.slice(0, 2).map((x) => ({
@@ -394,6 +479,7 @@ export function SellItem({
           </table>
         </div>
       ) : null}
+      <RowTable g={g} links={links} stockStoreId={stockStoreId} showBuy={false} />
     </Item>
   );
 }
@@ -417,7 +503,7 @@ export function SegmentTable({ rows }: { rows: ScoredSegment[] }) {
               <td>
                 {g.name}, {yearRangeLabel(g.years)}
               </td>
-              <td>{g.sweetSpot ? pocketLabel(g.sweetSpot) : "—"}</td>
+              <td>{g.sweetSpot ? rowLabel(g.sweetSpot) : "—"}</td>
               <td className="num">{g.score}</td>
               <td className="num">{g.have}</td>
               <td className="num">{g.need}</td>

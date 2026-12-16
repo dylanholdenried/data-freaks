@@ -316,6 +316,7 @@ export default function BuySheetClient({
                       {...item(g)}
                       extras={sisters.extra.get(g.key) ?? []}
                       links={links}
+                      stockStoreId={storeId}
                     />
                   ))
                 ) : (
@@ -367,6 +368,8 @@ export default function BuySheetClient({
                       key={`${storeId}|${g.key}`}
                       {...item(g)}
                       needs={sisters.needs.get(g.key) ?? []}
+                      links={links}
+                      stockStoreId={storeId}
                     />
                   ))
                 ) : (
@@ -384,10 +387,12 @@ export default function BuySheetClient({
           </p>
           <p className="bs-foot">
             Each line is one model by age (2 years old or newer, 3–5, 6–9, 10+), cut
-            again where the model was redesigned. Inside a line, every model year and
-            mileage band with at least 2 sales is scored on its own sales, widened to
-            nearby miles and up to 2 years either side (never past a redesign) until
-            there are 8. The best one is the sweet spot.{" "}
+            again where the model was redesigned. Each line is split into rows of model
+            years and miles that never overlap: a year or mileage band with 8 or more
+            sales gets its own row, thinner ones share a row. Each row is scored on its
+            own sales, and the best one is the sweet spot. The line&apos;s need is shared
+            out by each row&apos;s sales pace, and only rows that score at or above your line
+            get a buy.{" "}
             {pooled
               ? "Sweet spots are using every store's sales right now. Need and stock are still this store's own."
               : "Sweet spots use this store's sales only."}

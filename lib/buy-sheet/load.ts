@@ -61,6 +61,7 @@ type PurchaseRow = {
   vehicle_make: string | null;
   vehicle_model: string | null;
   vehicle_trim: string | null;
+  odometer: number | null;
   purchase_date: string | null;
   created_at: string;
 };
@@ -139,7 +140,7 @@ export async function loadBuySheetStores(
           .from("acq_purchases")
           .select(
             "id,store_id,retail_store_id,exit_strategy,stock_number,vin,vehicle_year," +
-              "vehicle_make,vehicle_model,vehicle_trim,purchase_date,created_at"
+              "vehicle_make,vehicle_model,vehicle_trim,odometer,purchase_date,created_at"
           )
           .in("store_id", storeIds)
           .in("stage", INCOMING_STAGES)
@@ -263,6 +264,7 @@ export async function loadBuySheetStores(
     incoming.push({
       store_id: dest,
       year: p.vehicle_year,
+      odometer: p.odometer,
       ...canonical(p.vehicle_make, p.vehicle_model, p.vehicle_trim),
       trim: p.vehicle_trim,
     });
@@ -284,6 +286,7 @@ export async function loadBuySheetStores(
       sale_price: d.sale_price,
       age: d.age,
       odometer: d.odometer ?? null,
+      source: d.acquisition_source ?? null,
       hasTrade: withTrade.has(d.id),
     }));
 

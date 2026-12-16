@@ -4,14 +4,17 @@
  *
  *   line   make + model + model years: by age (0–2, 3–5, 6–9, 10+ years old), cut
  *          again where the model was redesigned
- *   sweet  inside a line, each exact model year + mileage band with its own sales is
- *   spot   scored on its own deals, widened to nearby years and miles (never across a
- *          redesign) until there are enough. The best-scoring one is the sweet spot.
- *   score  Profit Center's score engine on the sweet spot's deals, last 12 months
- *          (the whole line's deals when no sweet spot has enough data)
- *   need   sales per day x days of supply, raised when the store kept running out
- *   have   on the lot now + bought and on the way
- *   buy    need - have, only for cars that score at or above the store's line
+ *   rows   the line split into model years x mileage that never overlap: a year or
+ *          mileage band with enough sales gets a row of its own, thin ones share one.
+ *          Each row is scored on its own sales only. The best-scoring row is the
+ *          sweet spot.
+ *   score  Profit Center's score engine on a row's deals, last 12 months (the whole
+ *          line's deals when no row has enough to score)
+ *   need   sales per day x days of supply, raised when the store kept running out,
+ *          then shared out to the rows by each row's own sales pace
+ *   have   on the lot now + bought and on the way, by row
+ *   buy    each row's need - have, only for rows that score at or above the store's
+ *          line, added up for the line
  *   over   have - need, when it is 2 or more
  *
  * buildSegments() runs on the server and knows nothing about settings. scoreSegment()
@@ -32,16 +35,16 @@ import type {
   BuySheetSegment,
   BuySheetStoreData,
   BuySheetUnit,
-  CellCohort,
-  ScoredCell,
+  Pocket,
+  PocketRange,
+  ScoredPocket,
   ScoredSegment,
   ScorePart,
   StoreStatus,
-  SweetSpotCell,
   YearRange,
 } from "./types";
 import { generationSpan } from "./generations";
-import { LAST_MILES_BAND, milesBandIndex } from "./milesBands";
+import { LAST_MILES_BAND, MILES_BANDS, milesBandIndex } from "./milesBands";
 
 export const HISTORY_DAYS = 365;
 const STOCK_WINDOW = 180;
@@ -246,37 +249,148 @@ function topTrims(deals: BuySheetDeal[]): { trim: string; count: number }[] {
     .slice(0, 3);
 }
 
-/** A sweet spot's score is based on at least this many sales when the model has them. */
-export const COHORT_TARGET = 8;
-/** A year + mileage pocket needs this many sales of its own to be ranked at all. */
-export const MIN_EXACT_SALES = 2;
-/**
- * How a pocket widens until it has COHORT_TARGET sales: [years either side, mileage
- * bands either side]. Mileage first, then years. It stops at 2 years either side: past
- * that, two different pockets end up scored on the same deals and stop saying anything
- * specific, so a pocket that is still thin is scored on what it has (or not at all).
- */
-const WIDEN: [number, number][] = [
-  [0, 0],
-  [0, 1],
-  [1, 1],
-  [1, 2],
-  [2, 2],
-  [2, LAST_MILES_BAND],
-];
+/** A model year or mileage band with this many sales gets a row of its own. */
+export const ROW_TARGET = 8;
+/** A thinner run of mileage bands than this folds into the next band over in the same years. */
+export const MIN_ROW_SALES = 3;
 
-function cohortStats(
-  deals: BuySheetDeal[],
-  window: { yearFrom: number; yearTo: number; milesFrom: number; milesTo: number }
-): CellCohort {
-  const years = deals.map((d) => d.vehicle_year!);
-  const bands = deals.map((d) => milesBandIndex(d.odometer)).filter((b): b is number => b != null);
+/**
+ * Model-year spans for a line. A year with ROW_TARGET sales stands alone; the thin years
+ * between them are kept together as one span, so a busy year is never blurred with its
+ * neighbours.
+ */
+export function yearSpans(
+  counts: Map<number, number>,
+  from: number,
+  to: number
+): [number, number][] {
+  const spans: [number, number][] = [];
+  let runStart: number | null = null;
+  for (let y = from; y <= to; y++) {
+    if ((counts.get(y) ?? 0) >= ROW_TARGET) {
+      if (runStart != null) spans.push([runStart, y - 1]);
+      runStart = null;
+      spans.push([y, y]);
+    } else if (runStart == null) {
+      runStart = y;
+    }
+  }
+  if (runStart != null) spans.push([runStart, to]);
+  return spans;
+}
+
+/**
+ * Mileage groups inside one year span. Each band with ROW_TARGET sales stands alone, the
+ * thin bands between them form one group, and a group thinner than MIN_ROW_SALES joins
+ * the smaller group next to it. With no band that busy, the span is one "any miles" row.
+ */
+export function milesGroups(bandCounts: number[]): [number, number][] {
+  if (!bandCounts.some((c) => c >= ROW_TARGET)) return [[0, LAST_MILES_BAND]];
+  const groups: { from: number; to: number; count: number; solid: boolean }[] = [];
+  for (let b = 0; b <= LAST_MILES_BAND; b++) {
+    const c = bandCounts[b] ?? 0;
+    const solid = c >= ROW_TARGET;
+    const last = groups[groups.length - 1];
+    if (!solid && last && !last.solid) {
+      last.to = b;
+      last.count += c;
+    } else {
+      groups.push({ from: b, to: b, count: c, solid });
+    }
+  }
+  for (let i = 0; i < groups.length; ) {
+    const g = groups[i]!;
+    if (g.solid || g.count >= MIN_ROW_SALES) {
+      i++;
+      continue;
+    }
+    const prev = groups[i - 1];
+    const next = groups[i + 1];
+    const into = !prev ? next! : !next ? prev : prev.count <= next.count ? prev : next;
+    into.from = Math.min(into.from, g.from);
+    into.to = Math.max(into.to, g.to);
+    into.count += g.count;
+    groups.splice(i, 1);
+    if (into === prev) i--;
+    i = Math.max(0, i);
+  }
+  return groups.map((g) => [g.from, g.to]);
+}
+
+const anyMiles = (r: PocketRange) => r.milesFrom <= 0 && r.milesTo >= LAST_MILES_BAND;
+
+/**
+ * The row a car belongs in: its model year and mileage band. A car with no odometer
+ * only fits a row that covers every mileage.
+ */
+export function rowIndex(rows: PocketRange[], year: number | null, odometer: number | null): number {
+  if (year == null) return -1;
+  const band = milesBandIndex(odometer);
+  return rows.findIndex(
+    (r) =>
+      year >= r.yearFrom &&
+      year <= r.yearTo &&
+      (band == null ? anyMiles(r) : band >= r.milesFrom && band <= r.milesTo)
+  );
+}
+
+/** A line's rows: year spans, each split by mileage where there are enough sales to. */
+export function lineRows(
+  deals: { vehicle_year: number | null; odometer: number | null }[],
+  otherYears: (number | null)[]
+): PocketRange[] {
+  const years = [...deals.map((d) => d.vehicle_year), ...otherYears].filter(
+    (y): y is number => y != null && y > 0
+  );
+  if (!years.length) return [];
+  const yearCount = new Map<number, number>();
+  for (const d of deals) {
+    if (d.vehicle_year) yearCount.set(d.vehicle_year, (yearCount.get(d.vehicle_year) ?? 0) + 1);
+  }
+  const rows: PocketRange[] = [];
+  for (const [yearFrom, yearTo] of yearSpans(
+    yearCount,
+    Math.min(...years),
+    Math.max(...years)
+  )) {
+    const bandCounts = MILES_BANDS.map(() => 0);
+    for (const d of deals) {
+      const y = d.vehicle_year;
+      const b = milesBandIndex(d.odometer);
+      if (y != null && y >= yearFrom && y <= yearTo && b != null) bandCounts[b]!++;
+    }
+    for (const [milesFrom, milesTo] of milesGroups(bandCounts)) {
+      rows.push({ yearFrom, yearTo, milesFrom, milesTo });
+    }
+  }
+  return rows;
+}
+
+function topBy(values: (string | null | undefined)[], limit: number) {
+  const counts = new Map<string, { label: string; count: number }>();
+  for (const raw of values) {
+    const v = raw?.trim();
+    if (!v) continue;
+    const k = v.toLowerCase();
+    const hit = counts.get(k);
+    if (hit) hit.count++;
+    else counts.set(k, { label: v, count: 1 });
+  }
+  return [...counts.values()]
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .slice(0, limit);
+}
+
+function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const v = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  return v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2;
+}
+
+/** Score-side numbers for the sales in one row. */
+function rowStats(deals: BuySheetDeal[]) {
   return {
-    // What the deals actually cover, which can be narrower than the window searched.
-    yearFrom: years.length ? Math.min(...years) : window.yearFrom,
-    yearTo: years.length ? Math.max(...years) : window.yearTo,
-    milesFrom: bands.length ? Math.min(...bands) : window.milesFrom,
-    milesTo: bands.length ? Math.max(...bands) : window.milesTo,
     count: deals.length,
     stores: new Set(deals.map((d) => d.store_id)).size,
     avgFront: mean(deals.map((d) => d.front_profit)),
@@ -290,60 +404,86 @@ function cohortStats(
     tradePct: deals.length
       ? (deals.filter((d) => d.hasTrade).length / deals.length) * 100
       : null,
+    payUpTo: median(
+      deals.flatMap((d) =>
+        d.sale_price != null && d.sale_price > 0 && d.front_profit != null
+          ? [d.sale_price - d.front_profit]
+          : []
+      )
+    ),
+    topTrims: topBy(deals.map((d) => d.trim), 3).map((t) => ({ trim: t.label, count: t.count })),
+    topSources: topBy(deals.map((d) => d.source), 3).map((t) => ({
+      source: t.label,
+      count: t.count,
+    })),
   };
 }
 
 /**
- * Year + mileage pockets inside one line. Each starts with its own sales and borrows
- * from neighbors only until it has COHORT_TARGET, never across a redesign. A model we
- * have no redesign years for borrows only inside the line.
+ * Splits a line into rows and fills each in. `scoreDeals` are the sales rows are scored
+ * on (the group's when pooling); `ownDeals`, `units` and `incoming` are this store's.
  */
-export function buildCells(
-  modelDeals: BuySheetDeal[],
-  line: { make: string; model: string; years: YearRange }
-): SweetSpotCell[] {
-  const dated = modelDeals.filter((d) => d.vehicle_year != null && d.vehicle_year > 0);
-  const inLine = (y: number) =>
-    (line.years.from == null || y >= line.years.from) &&
-    (line.years.to == null || y <= line.years.to);
-
-  const exact = new Map<string, number>();
-  for (const d of dated) {
-    const b = milesBandIndex(d.odometer);
-    if (b == null || !inLine(d.vehicle_year!)) continue;
-    const k = `${d.vehicle_year}|${b}`;
-    exact.set(k, (exact.get(k) ?? 0) + 1);
-  }
-
-  const cells: SweetSpotCell[] = [];
-  for (const [k, n] of exact) {
-    if (n < MIN_EXACT_SALES) continue;
-    const [year, miles] = k.split("|").map(Number) as [number, number];
-    const limit = generationSpan(line.make, line.model, year) ?? line.years;
-    const lo = limit.from ?? -Infinity;
-    const hi = limit.to ?? Infinity;
-
-    let found: BuySheetDeal[] = [];
-    let window = { yearFrom: year, yearTo: year, milesFrom: miles, milesTo: miles };
-    for (const [dy, dm] of WIDEN) {
-      window = {
-        yearFrom: Math.max(lo, year - dy),
-        yearTo: Math.min(hi, year + dy),
-        milesFrom: Math.max(0, miles - dm),
-        milesTo: Math.min(LAST_MILES_BAND, miles + dm),
-      };
-      const anyMiles = window.milesFrom === 0 && window.milesTo === LAST_MILES_BAND;
-      found = dated.filter((d) => {
-        const y = d.vehicle_year!;
-        if (y < window.yearFrom || y > window.yearTo) return false;
-        const b = milesBandIndex(d.odometer);
-        return b == null ? anyMiles : b >= window.milesFrom && b <= window.milesTo;
-      });
-      if (found.length >= COHORT_TARGET) break;
+export function buildPockets(input: {
+  scoreDeals: BuySheetDeal[];
+  ownDeals: BuySheetDeal[];
+  units: { stk: string; year: number | null; odometer: number | null }[];
+  incoming: { year: number | null; odometer: number | null }[];
+  now: number;
+  span: (days: number) => number;
+}): Pocket[] {
+  const rows = lineRows(input.scoreDeals, [
+    ...input.ownDeals.map((d) => d.vehicle_year),
+    ...input.units.map((u) => u.year),
+    ...input.incoming.map((p) => p.year),
+  ]);
+  const bucket = <T>(items: T[], at: (x: T) => [number | null, number | null]) => {
+    const out = rows.map((): T[] => []);
+    for (const x of items) {
+      const i = rowIndex(rows, ...at(x));
+      if (i >= 0) out[i]!.push(x);
     }
-    cells.push({ year, miles, exact: n, cohort: cohortStats(found, window) });
+    return out;
+  };
+  const scored = bucket(input.scoreDeals, (d) => [d.vehicle_year, d.odometer]);
+  const own = bucket(input.ownDeals, (d) => [d.vehicle_year, d.odometer]);
+  const lot = bucket(input.units, (u) => [u.year, u.odometer]);
+  const coming = bucket(input.incoming, (p) => [p.year, p.odometer]);
+
+  return rows.map((r, i) => {
+    const mine = own[i]!;
+    const within = (days: number) =>
+      mine.filter((d) => input.now - dayNumber(d.sale_date) < days).length;
+    return {
+      ...r,
+      ...rowStats(scored[i]!),
+      sold: mine.length,
+      rate:
+        (within(30) / input.span(30) +
+          within(90) / input.span(90) +
+          within(180) / input.span(180)) /
+        3,
+      stock: lot[i]!.map((u) => u.stk),
+      incoming: coming[i]!.length,
+    };
+  });
+}
+
+/** Shares `total` out by weight, in whole cars that add back up to `total`. */
+export function shareOut(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((a, w) => a + w, 0);
+  if (total <= 0 || sum <= 0) return weights.map(() => 0);
+  const exact = weights.map((w) => (total * w) / sum);
+  const out = exact.map(Math.floor);
+  let left = total - out.reduce((a, n) => a + n, 0);
+  const order = exact
+    .map((e, i) => ({ i, rest: e - Math.floor(e) }))
+    .sort((a, b) => b.rest - a.rest || a.i - b.i);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    out[i]!++;
+    left--;
   }
-  return cells.sort((a, b) => b.exact - a.exact || b.year - a.year || a.miles - b.miles);
+  return out;
 }
 
 type SegmentInput = {
@@ -368,7 +508,7 @@ type Group = {
   redesign: boolean;
   deals: BuySheetDeal[];
   units: BuySheetUnit[];
-  incoming: number;
+  incoming: BuySheetIncoming[];
 };
 
 function mostCommon(values: string[]): string | null {
@@ -418,7 +558,7 @@ export function buildSegments(input: SegmentInput): BuySheetSegment[] {
     if (!id) return null;
     let g = groups.get(id.key);
     if (!g) {
-      g = { ...id, deals: [], units: [], incoming: 0 };
+      g = { ...id, deals: [], units: [], incoming: [] };
       groups.set(id.key, g);
     }
     return g;
@@ -428,8 +568,7 @@ export function buildSegments(input: SegmentInput): BuySheetSegment[] {
   }
   for (const u of input.units) groupFor(u.make, u.model, u.year, u.trim)?.units.push(u);
   for (const p of input.incoming) {
-    const g = groupFor(p.make, p.model, p.year, p.trim);
-    if (g) g.incoming++;
+    groupFor(p.make, p.model, p.year, p.trim)?.incoming.push(p);
   }
 
   return [...groups.values()].map((g) => {
@@ -484,7 +623,7 @@ export function buildSegments(input: SegmentInput): BuySheetSegment[] {
       rate: (sold30 / span(30) + sold90 / span(90) + sold180 / span(180)) / 3,
       inStockDays: daysCovered(onLot, now, inStockWindow),
       inStockWindow,
-      incoming: g.incoming,
+      incoming: g.incoming.length,
       priceRange: middleHalf(g.deals.map((d) => d.sale_price)),
       milesRange: middleHalf(g.deals.map((d) => d.odometer)),
       topTrims: topTrims(g.deals),
@@ -498,7 +637,21 @@ export function buildSegments(input: SegmentInput): BuySheetSegment[] {
           price,
         }))
         .sort((a, b) => (b.age ?? -1) - (a.age ?? -1)),
-      cells: buildCells(modelDeals, g),
+      pockets: buildPockets({
+        scoreDeals: modelDeals.filter((d) => {
+          const y = d.vehicle_year;
+          return (
+            y != null &&
+            (g.years.from == null || y >= g.years.from) &&
+            (g.years.to == null || y <= g.years.to)
+          );
+        }),
+        ownDeals: g.deals,
+        units: g.units,
+        incoming: g.incoming,
+        now,
+        span,
+      }),
       pooled: input.poolDeals != null,
     };
   });
@@ -579,23 +732,13 @@ function scoreStats(
   return { parts, score };
 }
 
-/** Pockets with enough sales to score, best first: score, then more data, then newer. */
-export function rankCells(
-  cells: SweetSpotCell[],
-  settings: StoreScoreSettings
-): ScoredCell[] {
-  const out: ScoredCell[] = [];
-  for (const c of cells) {
-    const { parts, score } = scoreStats(c.cohort, c.cohort.count, settings);
-    if (score != null) out.push({ ...c, parts, score });
-  }
-  return out.sort(
-    (a, b) =>
-      b.score - a.score ||
-      b.cohort.count - a.cohort.count ||
-      b.exact - a.exact ||
-      b.year - a.year ||
-      a.miles - b.miles
+/** Best row first: score, then more sales, then newer, then fewer miles. */
+function byRowScore(a: ScoredPocket, b: ScoredPocket): number {
+  return (
+    (b.score ?? -1) - (a.score ?? -1) ||
+    b.count - a.count ||
+    b.yearTo - a.yearTo ||
+    a.milesFrom - b.milesFrom
   );
 }
 
@@ -604,9 +747,6 @@ export function scoreSegment(
   settings: StoreScoreSettings
 ): ScoredSegment {
   const line = scoreStats(g, g.sold365, settings);
-  const rankedCells = rankCells(g.cells, settings);
-  const sweetSpot = rankedCells[0] ?? null;
-  const score = sweetSpot ? sweetSpot.score : line.score;
 
   // Sales pace understates demand for a car the store kept running out of. One sale
   // proves nothing, so this takes two.
@@ -618,6 +758,39 @@ export function scoreSegment(
   const need = roundCars(g.rate * lift * settings.daysSupply);
   const have = g.units.length + g.incoming;
   const over = have - need;
+  const short = Math.max(0, need - have);
+
+  const needs = shareOut(
+    need,
+    g.pockets.map((p) => p.rate)
+  );
+  const rows: ScoredPocket[] = g.pockets.map((p, i) => {
+    const { parts, score } = scoreStats(p, p.count, settings);
+    const pass = score != null && score >= settings.scoreLine;
+    const rowNeed = needs[i] ?? 0;
+    const rowHave = p.stock.length + p.incoming;
+    return {
+      ...p,
+      parts,
+      score,
+      pass,
+      need: rowNeed,
+      have: rowHave,
+      buy: pass ? Math.max(0, rowNeed - rowHave) : 0,
+      over: rowHave - rowNeed >= MIN_OVER ? rowHave - rowNeed : 0,
+    };
+  });
+  const sweetSpot =
+    rows.filter((r) => r.score != null).sort(byRowScore)[0] ?? null;
+  const score = sweetSpot ? sweetSpot.score : line.score;
+  const linePass = line.score != null && line.score >= settings.scoreLine;
+  // With rows to go on, buy only the rows that earn it. Otherwise judge the whole line.
+  const pass = sweetSpot ? rows.some((r) => r.pass) : linePass;
+  const buy = sweetSpot
+    ? rows.reduce((a, r) => a + r.buy, 0)
+    : linePass
+      ? short
+      : 0;
 
   const pace30 = g.sold30 / 30;
   const pace90 = g.sold90 / 90;
@@ -626,22 +799,26 @@ export function scoreSegment(
     ...g,
     parts: sweetSpot ? sweetSpot.parts : line.parts,
     score,
-    pass: score != null && score >= settings.scoreLine,
+    pass,
     lineScore: line.score,
-    linePass: line.score != null && line.score >= settings.scoreLine,
+    linePass,
     lineParts: line.parts,
     sweetSpot,
-    rankedCells,
+    rows: [...rows].sort(
+      (a, b) => b.yearTo - a.yearTo || a.milesFrom - b.milesFrom
+    ),
     have,
     need,
     paceNeed,
     adjusted: lift > 1.05,
-    buy: Math.max(0, need - have),
+    short,
+    buy,
     over: over >= MIN_OVER ? over : 0,
     slowing: g.sold90 >= 6 && pace30 < 0.6 * pace90,
     pickingUp: g.sold30 >= 3 && pace30 >= 1.5 * pace90 - 1e-9,
   };
 }
+
 
 export type BuySort = "score" | "gross";
 
@@ -684,7 +861,7 @@ export function buildLists(
     buy,
     covered: scored.filter((g) => g.pass && g.buy === 0 && g.need >= 1).sort(byScore),
     belowLine: scored
-      .filter((g) => !g.pass && g.score != null && g.buy > 0)
+      .filter((g) => !g.pass && g.score != null && g.short > 0)
       .sort(byScore),
     sell,
     carsToBuy: buy.reduce((a, g) => a + g.buy, 0),

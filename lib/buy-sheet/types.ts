@@ -11,31 +11,40 @@ export function yearRangeLabel(r: YearRange): string {
   return r.from === r.to ? String(r.from) : `${r.from}–${r.to}`;
 }
 
-/** The deals a sweet-spot score is based on: one year and mileage, widened until there are enough. */
-export type CellCohort = {
+/** Model years and mileage bands (indexes into MILES_BANDS), both ends included. */
+export type PocketRange = {
   yearFrom: number;
   yearTo: number;
-  /** Indexes into MILES_BANDS. */
   milesFrom: number;
   milesTo: number;
+};
+
+/**
+ * One row of a line: model years x mileage. A line's rows never overlap, so every sale
+ * and every car on the lot counts in one row only, and the numbers are that row's own.
+ */
+export type Pocket = PocketRange & {
+  /** Sales the row is scored on: this store's, or the group's when pooling. */
   count: number;
-  /** Stores the deals came from (more than 1 only when pooling). */
+  /** Stores those sales came from (more than 1 only when pooling). */
   stores: number;
   avgFront: number | null;
   avgBack: number | null;
   avgTotal: number | null;
   avgAge: number | null;
   tradePct: number | null;
-};
-
-/** One exact model year and mileage band inside a line, with enough of its own sales to rank. */
-export type SweetSpotCell = {
-  year: number;
-  /** Index into MILES_BANDS. */
-  miles: number;
-  /** Sales of exactly this year and mileage band. */
-  exact: number;
-  cohort: CellCohort;
+  /** Middle all-in cost of those sales (sale price minus front gross). */
+  payUpTo: number | null;
+  topTrims: { trim: string; count: number }[];
+  topSources: { source: string; count: number }[];
+  /** This store's own sales in the row, last 12 months. */
+  sold: number;
+  /** This store's sales per day in the row: the average of the 30, 90 and 180-day paces. */
+  rate: number;
+  /** Stock numbers on the lot that fall in the row. */
+  stock: string[];
+  /** Bought and on the way. */
+  incoming: number;
 };
 
 /** A closed pre-owned sale, make and model already matched to the catalog. */
@@ -52,6 +61,8 @@ export type BuySheetDeal = {
   sale_price: number | null;
   age: number | null;
   odometer: number | null;
+  /** Where the car came from (acquisition source). */
+  source: string | null;
   hasTrade: boolean;
 };
 
@@ -72,6 +83,7 @@ export type BuySheetUnit = {
 export type BuySheetIncoming = {
   store_id: string;
   year: number | null;
+  odometer: number | null;
   make: string | null;
   model: string | null;
   trim: string | null;
@@ -121,8 +133,8 @@ export type BuySheetSegment = {
   topTrims: { trim: string; count: number }[];
   /** Oldest first. */
   units: SegmentUnit[];
-  /** Year + mileage pockets worth ranking. */
-  cells: SweetSpotCell[];
+  /** The line split into year + mileage rows that do not overlap. */
+  pockets: Pocket[];
   /** Sales behind the cells came from every store in the group, not just this one. */
   pooled: boolean;
 };
@@ -159,9 +171,18 @@ export type ScorePart = {
   value: number | null;
 };
 
-export type ScoredCell = SweetSpotCell & {
+export type ScoredPocket = Pocket & {
   parts: ScorePart[];
-  score: number;
+  /** null with fewer sales than the store's minimum volume. */
+  score: number | null;
+  pass: boolean;
+  /** The line's need, shared out by each row's sales pace. */
+  need: number;
+  have: number;
+  /** Short and scoring at or above the line. */
+  buy: number;
+  /** have - need, when it is 2 or more. */
+  over: number;
 };
 
 export type ScoredSegment = BuySheetSegment & {
@@ -174,15 +195,18 @@ export type ScoredSegment = BuySheetSegment & {
   lineScore: number | null;
   linePass: boolean;
   lineParts: ScorePart[];
-  /** Best-scoring year + mileage pocket, or null with too little data to pick one. */
-  sweetSpot: ScoredCell | null;
-  /** Scored pockets, best first. */
-  rankedCells: ScoredCell[];
+  /** Best-scoring row, or null when no row has enough sales to score. */
+  sweetSpot: ScoredPocket | null;
+  /** Every row, newest years first, then by miles. */
+  rows: ScoredPocket[];
   have: number;
   need: number;
   /** Need from sales pace alone, before adjusting for days out of stock. */
   paceNeed: number;
   adjusted: boolean;
+  /** need - have, or 0. */
+  short: number;
+  /** Cars to buy: the short rows that score at or above the line (the whole line when no row can be scored). */
   buy: number;
   over: number;
   slowing: boolean;
