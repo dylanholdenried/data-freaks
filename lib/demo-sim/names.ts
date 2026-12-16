@@ -39,4 +39,6 @@ export const LAST_NAMES = [
   "Perry", "Butler", "Barnes", "Fisher", "Henderson", "Coleman", "Simmons", "Patterson", "Jordan",
 ];
 
+/** Who consigned the car at auction (the Seller field). Generic on purpose. */
+export const AUCTION_CONSIGNORS = ["Bank repossession", "Rental fleet", "Off-lease", "Dealer consignment", "Fleet remarketing"];
 export const AUCTION_HOUSES = ["Manheim St. Louis", "Manheim Kansas City", "ADESA Kansas City", "America's AA St. Louis", "OVE (online)", "ACV Auctions"];

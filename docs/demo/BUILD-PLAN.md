@@ -167,6 +167,9 @@ little, and the buying mix drifts away from slow models. Turn is about even, by 
 count from the purchase day and have to ship.
 
 ### Phase 4: Wholesale page (new, demo first)
+**⏸ Tabled 12/16 (Dylan):** likely a Jim Butler-only feature for now, not worth the time yet. The design below and
+the open questions (an "Appraised by" field, who edits, a Funded step, the auction list) wait until it comes back.
+
 A wholesale registry: every unit that leaves through wholesale, from decision to money in the bank.
 - **Each unit:** stock, VIN, year/make/model/trim, miles, where it came from (trade-in, aged retail,
   Acquire miss, lease return), why it's going (aged out, high miles, mechanical, trade not
@@ -184,6 +187,9 @@ Lives in `supabase/migrations_demo/` and on the `demo` branch until Dylan approv
 ### Phase 5: Talk track
 `docs/demo/TALK-TRACK.md`: a click-by-click script for Dylan and Kyle, tab by tab, with the
 planted storylines and what to say about each. Written last, from the final numbers.
+**✅ Written 12/16** from a tour of the live demo: a 5-minute version, a 20-minute version (8 stops), closing,
+questions, what to avoid, and store personalities. While touring, fixed the demo purchase cards: every card was
+missing "transport scheduled" and many a seller or CR grade, so Acquire showed 329 action items (now 6).
 
 ### Phase 6: Reset
 A GitHub Action runs the simulator every night (about 2 a.m. Central) and on a "Run workflow"

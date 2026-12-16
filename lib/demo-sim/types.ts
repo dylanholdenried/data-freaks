@@ -80,6 +80,7 @@ export type AcqPurchaseRow = {
   auction_house: string | null;
   seller_name: string | null;
   cr_grade: string | null;
+  transport_scheduled: boolean;
   purchase_date: string;
   purchase_price: number;
   auction_fees: number;

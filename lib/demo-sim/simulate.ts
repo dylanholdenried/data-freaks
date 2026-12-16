@@ -14,7 +14,7 @@ import {
   BUY_MIX_AFTER, BUY_MIX_BEFORE, COLOR_WEIGHTS, COLORS, GROUPS, NEW_LINEUPS, SOURCE_PROFILES, USED_MODELS, WMI,
   type ModelGroup, type UsedModel,
 } from "./catalog";
-import { ACQ_BUYERS, AUCTION_HOUSES, FINANCE_MANAGERS, LAST_NAMES, SALESPEOPLE } from "./names";
+import { ACQ_BUYERS, AUCTION_CONSIGNORS, AUCTION_HOUSES, FINANCE_MANAGERS, LAST_NAMES, SALESPEOPLE } from "./names";
 import { clamp, Rng, roundTo } from "./rng";
 import { ACQ_PREFIX, DEMO_GROUP_ID, STORES, USED_SOURCES, type StoreConfig, type UsedSource } from "./stores";
 import type {
@@ -500,8 +500,10 @@ export function simulate(options: SimOptions): SimResult {
       vehicle_year: car.year, vehicle_make: car.make, vehicle_model: car.model, vehicle_trim: car.trim,
       body_style: car.body, drivetrain: car.drive, color: car.color, odometer: car.odometer, source_type: sourceType,
       auction_house: sourceType === "auction" ? rng.pick(AUCTION_HOUSES) : null,
-      seller_name: sourceType === "auction" ? null : sourceType === "dealer" ? "Gateway Pre-Owned" : sourceType === "wholesaler" ? "Midwest Wholesale Group" : "Private seller",
-      cr_grade: sourceType === "auction" ? rng.pick(["3.8", "4.0", "4.2", "4.4", "4.6", "4.8"]) : null,
+      seller_name: sourceType === "auction" ? rng.pick(AUCTION_CONSIGNORS) : sourceType === "dealer" ? "Gateway Pre-Owned" : sourceType === "wholesaler" ? "Midwest Wholesale Group" : "Private seller",
+      // Every card arrives complete, so the board shows real work rather than blank fields.
+      cr_grade: sourceType === "private" ? "NA" : rng.pick(["3.8", "4.0", "4.2", "4.4", "4.6", "4.8"]),
+      transport_scheduled: true,
       purchase_date: date, purchase_price: purchasePrice, auction_fees: fees, transport_cost: transport,
       recon_estimate: roundTo(recon * rng.range(0.85, 1.15), 50), recon_cost: recon, pack_amount: 0,
       purchase_mmr: car.mmr, purchase_jd: car.jd, delivery_date: deliveryDate,
