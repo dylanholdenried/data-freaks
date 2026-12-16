@@ -6103,3 +6103,20 @@ html {
     scroll-behavior: auto;
   }
 }
+
+/* Buy Sheet backtest (staff only) */
+.bs-bt-h {
+  margin: 24px 0 8px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--da-text);
+}
+
+.bs .bs-tw tr.is-total td {
+  font-weight: 600;
+  border-top: 1px solid var(--da-line);
+}
+
+.bs-bt-facts dd {
+  max-width: 900px;
+}

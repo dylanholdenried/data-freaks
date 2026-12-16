@@ -28,6 +28,8 @@ type Props = {
   canEditSettings: boolean;
   /** Sweet spots learned from every store in the group. */
   pooled: boolean;
+  /** DealerACQ staff: show the link to the backtest. */
+  showBacktest?: boolean;
   /** The user can open Profit Center, so "See deals" links work for them. */
   canOpenDeals: boolean;
 };
@@ -49,6 +51,7 @@ export default function BuySheetClient({
   canEditSettings,
   pooled,
   canOpenDeals,
+  showBacktest = false,
 }: Props) {
   const [storeId, setStoreId] = useState(initialStoreId);
   const [tab, setTab] = useState<"buy" | "sell">("buy");
@@ -397,6 +400,13 @@ export default function BuySheetClient({
               ? "Sweet spots are using every store's sales right now. Need and stock are still this store's own."
               : "Sweet spots use this store's sales only."}
           </p>
+          {showBacktest ? (
+            <p className="bs-foot">
+              <Link className="bs-link" href="/app/acquire/buy-sheet/backtest">
+                Backtest (DealerACQ staff only)
+              </Link>
+            </p>
+          ) : null}
         </>
       )}
     </div>

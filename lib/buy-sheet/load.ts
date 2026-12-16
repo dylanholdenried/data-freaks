@@ -101,6 +101,48 @@ async function loadPreOwnedDepartments(supabase: SupabaseClient, storeIds: strin
   return { ids, nameByStore };
 }
 
+/** Closed pre-owned sales for these stores between two dates (inclusive), as the Buy Sheet reads them. */
+export async function loadPreOwnedDeals(
+  supabase: SupabaseClient,
+  storeIds: string[],
+  from: string,
+  to: string
+): Promise<{ deals: BuySheetDeal[]; departmentByStore: Map<string, string> }> {
+  const [preOwnedDepts, bundle] = await Promise.all([
+    loadPreOwnedDepartments(supabase, storeIds),
+    loadProfitCenterDeals(supabase, storeIds, { from, to }),
+  ]);
+  return {
+    deals: toBuySheetDeals(bundle, preOwnedDepts.ids),
+    departmentByStore: preOwnedDepts.nameByStore,
+  };
+}
+
+function toBuySheetDeals(
+  bundle: Awaited<ReturnType<typeof loadProfitCenterDeals>>,
+  preOwnedIds: Set<string>
+): BuySheetDeal[] {
+  const withTrade = new Set(bundle.trades.map((t) => t.deal_id));
+  return bundle.deals
+    .filter((d) => d.department_id != null && preOwnedIds.has(d.department_id))
+    .map((d) => ({
+      id: d.id,
+      sale_date: d.sale_date,
+      store_id: d.store_id,
+      vehicle_year: d.vehicle_year,
+      vehicle_make: d.vehicle_make,
+      vehicle_model: d.vehicle_model,
+      trim: d.trim ?? null,
+      front_profit: d.front_profit,
+      back_profit: d.back_profit,
+      sale_price: d.sale_price,
+      age: d.age,
+      odometer: d.odometer ?? null,
+      source: d.acquisition_source ?? null,
+      hasTrade: withTrade.has(d.id),
+    }));
+}
+
 /**
  * Buy Sheet facts for each store. `stores` must already be limited to the ones the user
  * can open (getAccessibleStores), which keeps them inside one dealer group. Row-level
@@ -270,25 +312,7 @@ export async function loadBuySheetStores(
     });
   }
 
-  const withTrade = new Set(bundle.trades.map((t) => t.deal_id));
-  const deals: BuySheetDeal[] = bundle.deals
-    .filter((d) => d.department_id != null && preOwnedDepts.ids.has(d.department_id))
-    .map((d) => ({
-      id: d.id,
-      sale_date: d.sale_date,
-      store_id: d.store_id,
-      vehicle_year: d.vehicle_year,
-      vehicle_make: d.vehicle_make,
-      vehicle_model: d.vehicle_model,
-      trim: d.trim ?? null,
-      front_profit: d.front_profit,
-      back_profit: d.back_profit,
-      sale_price: d.sale_price,
-      age: d.age,
-      odometer: d.odometer ?? null,
-      source: d.acquisition_source ?? null,
-      hasTrade: withTrade.has(d.id),
-    }));
+  const deals = toBuySheetDeals(bundle, preOwnedDepts.ids);
 
   // Pooling only means something with a second store.
   const pool = opts.pool && stores.length > 1;

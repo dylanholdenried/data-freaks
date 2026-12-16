@@ -4,7 +4,7 @@ import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { getEffectiveEntitlements } from "@/lib/entitlements";
 import { getAccessibleStores } from "@/lib/store-access";
 import { canAccessAcquire, canAccessProfitCenter } from "@/lib/plan-access";
-import { isStoreViewer } from "@/lib/roles";
+import { isPlatformStaff, isStoreViewer } from "@/lib/roles";
 import { getCentralDateString } from "@/lib/dashboard/pace";
 import { isAppViewOnly } from "@/lib/view-only";
 import { loadBuySheetStores } from "@/lib/buy-sheet/load";
@@ -73,6 +73,7 @@ export default async function BuySheetPage({
       initialStoreId={initialStoreId}
       canEditSettings={!readOnly}
       pooled={pooled}
+      showBacktest={isPlatformStaff(profile.role)}
       canOpenDeals={
         canAccessProfitCenter(entitlements.plan) && !isStoreViewer(profile.role)
       }
