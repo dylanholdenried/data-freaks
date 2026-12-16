@@ -199,6 +199,8 @@ default branch); it checks out this `demo` branch and runs `scripts/demo/load.ts
 DEMO_SUPABASE_URL and DEMO_SUPABASE_SERVICE_ROLE_KEY. Cron 08:00 UTC (2 a.m. CST / 3 a.m. CDT). Takes about 5 minutes;
 the demo is half-loaded for about 2 of them, so run it at least 10 minutes before a demo. Tested: the loader refuses the
 production URL before sending anything. GitHub pauses scheduled jobs after 60 days with no commits to the repo.
+**✅ Live 12/16:** secrets added, run #2 green in 5 minutes. Run #1 lost a connection mid-import, so requests now
+retry up to 5 times and the job tries the whole reload up to 3 times.
 
 ## Things to know
 - Talk-track numbers are approximate ("about 9 Altimas"), because the month-to-date views change
