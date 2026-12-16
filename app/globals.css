@@ -3019,40 +3019,6 @@ main:has(.da-app) + footer {
   text-decoration: underline;
 }
 
-.pc-dial-in-summary {
-  font-size: 15px;
-  color: var(--da-text);
-  line-height: 1.5;
-  margin: 0 0 16px;
-}
-
-.pc-dial-in-list {
-  display: grid;
-  gap: 14px;
-}
-
-.pc-dial-in-dim h3 {
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--da-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.pc-dial-in-stock {
-  margin: 0 0 4px;
-  font-size: 14px;
-  color: var(--da-green);
-}
-
-.pc-dial-in-avoid {
-  margin: 0;
-  font-size: 14px;
-  color: var(--da-red);
-}
-
-
 .pc-buybox-title.near {
   color: var(--da-amber);
 }
@@ -3295,29 +3261,6 @@ main:has(.da-app) + footer {
 
 .pc-row-too-much td:first-child {
   box-shadow: inset 3px 0 0 var(--da-red);
-}
-
-.pc-sweet-spot .pc-muted {
-  margin: 0 0 12px;
-}
-
-.pc-sweet-block {
-  margin-top: 10px;
-}
-
-.pc-sweet-stock-label,
-.pc-sweet-avoid-label {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.pc-sweet-stock-label {
-  color: var(--da-green);
-}
-
-.pc-sweet-avoid-label {
-  color: var(--da-red);
 }
 
 .pc-kpi-grid-compact {

@@ -176,6 +176,20 @@ function pickForDimension(
   };
 }
 
+/**
+ * Best and worst picks solid enough to judge a car on the lot by: each needs the
+ * store's minimum sales, and a band that is both best and worst says nothing.
+ */
+function solidPicks(rec: DimensionRec | undefined): {
+  best: BandPick | null;
+  worst: BandPick | null;
+} {
+  const best = rec?.best && !rec.best.lowSample ? rec.best : null;
+  const worst = rec?.worst && !rec.worst.lowSample ? rec.worst : null;
+  if (best && worst && best.key === worst.key) return { best: null, worst: null };
+  return { best, worst };
+}
+
 export function buildCohortRecommendations(
   ctx: AggregateContext,
   settings: BuyBoxSettings,
@@ -204,15 +218,15 @@ export function buildCohortRecommendations(
     combinedSummary += ` Avoid: ${avoidParts.join(" · ")}.`;
   }
 
-  const priceRec = dimensions.find((d) => d.dimension === "price");
-  const yearRec = dimensions.find((d) => d.dimension === "year");
+  const priceRec = solidPicks(dimensions.find((d) => d.dimension === "price"));
+  const yearRec = solidPicks(dimensions.find((d) => d.dimension === "year"));
 
   return {
     combinedSummary,
     dimensions,
-    bestPriceBandKey: priceRec?.best?.key ?? null,
-    worstPriceBandKey: priceRec?.worst?.key ?? null,
-    bestYearLabel: yearRec?.best?.label ?? null,
-    worstYearLabel: yearRec?.worst?.label ?? null,
+    bestPriceBandKey: priceRec.best?.key ?? null,
+    worstPriceBandKey: priceRec.worst?.key ?? null,
+    bestYearLabel: yearRec.best?.label ?? null,
+    worstYearLabel: yearRec.worst?.label ?? null,
   };
 }

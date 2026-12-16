@@ -48,10 +48,6 @@ import {
 } from "@/lib/profit-center/cohortFilters";
 import { buildStoreScorecard } from "@/lib/profit-center/cohortStoreScorecard";
 import {
-  buildSweetSpotCombos,
-  type SweetSpotCombo,
-} from "@/lib/profit-center/cohortSweetSpot";
-import {
   pcFmt$,
   pcFmtMiles,
   pcFmtN,
@@ -717,15 +713,6 @@ export default function CohortClient({
     buyBoxSettings,
   ]);
 
-  const sweetSpot = useMemo(() => {
-    if (!isModelFocus) return { stock: [] as SweetSpotCombo[], avoid: [] as SweetSpotCombo[] };
-    return buildSweetSpotCombos({
-      deals: filteredDeals,
-      trades,
-      buyBoxSettings,
-    });
-  }, [isModelFocus, filteredDeals, trades, buyBoxSettings]);
-
   const cohortInventoryUnits = useMemo(() => {
     return filterCohortInventoryUnits(dialedInventoryUnits, focus, {
       make,
@@ -895,17 +882,6 @@ export default function CohortClient({
       : focus === "acquisition"
         ? value
         : undefined;
-
-  function applySweetSpot(combo: SweetSpotCombo) {
-    setDialIn((prev) => ({
-      ...prev,
-      years: [combo.year],
-      miles: [],
-      trims: [],
-      financeTypes: [],
-      acquisitions: [],
-    }));
-  }
 
   function clearDialIn() {
     setDialIn(EMPTY_DIAL_IN);
@@ -1102,54 +1078,6 @@ export default function CohortClient({
           </div>
         </section>
       )}
-
-      {isModelFocus &&
-        (sweetSpot.stock.length > 0 || sweetSpot.avoid.length > 0) && (
-          <section className="pc-panel pc-sweet-spot">
-            <div className="pc-panel-label">Sweet spot</div>
-            <p className="pc-muted">
-              Model years ranked by buy-box. Click a year to dial in filters.
-            </p>
-            {sweetSpot.stock.length > 0 && (
-              <div className="pc-sweet-block">
-                <h3 className="pc-sweet-stock-label">Stock these</h3>
-                <div className="pc-pill-row">
-                  {sweetSpot.stock.map((c) => (
-                    <button
-                      key={c.key}
-                      type="button"
-                      className="pc-pill is-soft pc-pill-with-count pc-sweet-stock"
-                      onClick={() => applySweetSpot(c)}
-                      title={`Vol ${c.volume} · avg total ${pcFmt$(c.avgTotal)}`}
-                    >
-                      <span className="pc-pill-label">{c.label}</span>
-                      <span className="pc-filter-count">{c.volume}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {sweetSpot.avoid.length > 0 && (
-              <div className="pc-sweet-block">
-                <h3 className="pc-sweet-avoid-label">Avoid these</h3>
-                <div className="pc-pill-row">
-                  {sweetSpot.avoid.map((c) => (
-                    <button
-                      key={c.key}
-                      type="button"
-                      className="pc-pill is-soft pc-pill-with-count pc-sweet-avoid"
-                      onClick={() => applySweetSpot(c)}
-                      title={`Vol ${c.volume} · avg total ${pcFmt$(c.avgTotal)}`}
-                    >
-                      <span className="pc-pill-label">{c.label}</span>
-                      <span className="pc-filter-count">{c.volume}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-        )}
 
       <section className="pc-panel">
         <div className="pc-chart-head">
@@ -1767,25 +1695,6 @@ export default function CohortClient({
           )}
         </section>
 
-      <section className="pc-panel pc-dial-in">
-        <div className="pc-panel-label">What to stock / what to avoid</div>
-        {filtersActive && (
-          <p className="pc-muted pc-filter-note">
-            Dial-in filters apply to KPIs, stores, and deals above — this
-            guidance stays on the full cohort.
-          </p>
-        )}
-        <p className="pc-dial-in-summary">{recommendations.combinedSummary}</p>
-        <div className="pc-dial-in-list">
-          {recommendations.dimensions.map((d) => (
-            <div key={d.dimension} className="pc-dial-in-dim">
-              <h3>{d.dimensionLabel}</h3>
-              <p className="pc-dial-in-stock">{d.stockLine}</p>
-              <p className="pc-dial-in-avoid">{d.avoidLine}</p>
-            </div>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }
