@@ -8,6 +8,10 @@ import { canSeeStaffOnlyPages } from "@/lib/demo";
 import { parseStoreIdsParam } from "@/lib/acquire/store-labels";
 import type { AcqPurchase } from "@/lib/acquire/types";
 import { parseAcquirePerfTab } from "@/lib/acquire/performance-analytics";
+import { impactLoadFrom, type ImpactDeal } from "@/lib/acquire/impact";
+import { isPreOwnedDepartment } from "@/lib/buy-box/sale-books";
+import { loadProfitCenterDeals } from "@/lib/profit-center/loadDeals";
+import { toISODate } from "@/lib/profit-center/dateRange";
 import {
   ACTIVE_DATE_PRESETS,
   type DatePreset,
@@ -39,6 +43,49 @@ function PerformanceLockedState() {
       </section>
     </div>
   );
+}
+
+/**
+ * Pre-Owned closed deals for the Impact tab: from as far before the first DealerACQ purchase as
+ * the purchases have been running (so "before" matches "since"), through today.
+ */
+async function loadImpactDeals(
+  supabase: ReturnType<typeof createSupabaseServerClient>,
+  storeIds: string[],
+  purchases: AcqPurchase[]
+): Promise<{ today: string; deals: ImpactDeal[] }> {
+  const today = toISODate(new Date());
+  const first = purchases
+    .map((p) => (p.purchase_date ?? p.created_at).slice(0, 10))
+    .filter((d) => d <= today)
+    .sort()[0];
+  if (!first) return { today, deals: [] };
+  const [bundle, deptRes] = await Promise.all([
+    loadProfitCenterDeals(supabase, storeIds, { from: impactLoadFrom(first, today), to: today }),
+    supabase.from("departments").select("id,name").in("store_id", storeIds),
+  ]);
+  const preOwned = new Set(
+    ((deptRes.data ?? []) as { id: string; name: string }[])
+      .filter((d) => isPreOwnedDepartment(d.name))
+      .map((d) => d.id)
+  );
+  const withTrade = new Set(bundle.trades.map((t) => t.deal_id));
+  return {
+    today,
+    deals: bundle.deals
+      .filter((d) => d.department_id != null && preOwned.has(d.department_id))
+      .map((d) => ({
+        id: d.id,
+        store_id: d.store_id,
+        sale_date: d.sale_date,
+        stock_number: d.stock_number,
+        acquisition_source: d.acquisition_source,
+        front_profit: d.front_profit,
+        back_profit: d.back_profit,
+        age: d.age,
+        hasTrade: withTrade.has(d.id),
+      })),
+  };
 }
 
 function parsePreset(raw: string | undefined): DatePreset {
@@ -107,11 +154,16 @@ export default async function AcquirePerformancePage({
     loadScoreSettings(supabase, dealerGroupId, storeIds),
   ]);
 
+  const purchases = (purchasesRes.data ?? []) as AcqPurchase[];
+  const impact =
+    initialTab === "impact" ? await loadImpactDeals(supabase, storeIds, purchases) : null;
+
   return (
     <PerformanceClient
       stores={stores.map((s) => ({ id: s.id, name: s.name }))}
       initialStoreIds={initialStoreIds}
-      purchases={(purchasesRes.data ?? []) as AcqPurchase[]}
+      purchases={purchases}
+      impact={impact}
       buyers={(buyersRes.data ?? []) as { id: string; name: string }[]}
       scoreSettings={scoreSettings}
       initialPreset={preset}

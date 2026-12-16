@@ -33,6 +33,8 @@ import OverviewTab from "./tabs/OverviewTab";
 import BuyBoxTab from "./tabs/BuyBoxTab";
 import SourcesTab from "./tabs/SourcesTab";
 import PurchasesTab from "./tabs/PurchasesTab";
+import ImpactTab from "./tabs/ImpactTab";
+import type { ImpactDeal } from "@/lib/acquire/impact";
 
 function buildHref(opts: {
   storeIds: string[];
@@ -54,6 +56,7 @@ export default function PerformanceClient({
   stores,
   initialStoreIds,
   purchases,
+  impact,
   buyers,
   scoreSettings,
   initialPreset,
@@ -62,6 +65,8 @@ export default function PerformanceClient({
   stores: { id: string; name: string }[];
   initialStoreIds: string[];
   purchases: AcqPurchase[];
+  /** Pre-Owned deals for the Impact tab; loaded only when that tab is open. */
+  impact: { today: string; deals: ImpactDeal[] } | null;
   buyers: { id: string; name: string }[];
   scoreSettings: ScoreSettingsBundle;
   initialPreset: DatePreset;
@@ -175,12 +180,14 @@ export default function PerformanceClient({
           <p className="pc-kicker">Acquire</p>
           <h1 className="pc-title">Performance</h1>
           <p className="pc-meta">
-            {tab === "purchases"
+            {tab === "impact"
+              ? "Pre-Owned department, before vs since the first DealerACQ purchase · date preset ignored"
+              : tab === "purchases"
               ? "All-time purchase rows · date preset ignored"
               : range.from === "2000-01-01"
                 ? "All time"
                 : `${range.from} → ${range.to}`}
-            {tab !== "purchases" ? (
+            {tab === "impact" ? null : tab !== "purchases" ? (
               <>
                 {" · "}
                 {soldInRange.length.toLocaleString()} sold
@@ -195,7 +202,7 @@ export default function PerformanceClient({
               </>
             )}
           </p>
-          <p className="pc-meta">
+          <p className="pc-meta" hidden={tab === "impact"}>
             Purchase-card economics only. Retail averages exclude wholesale;
             wholesale is broken out separately.
           </p>
@@ -227,7 +234,7 @@ export default function PerformanceClient({
         ) : null}
       </header>
 
-      <section className="pc-panel">
+      <section className="pc-panel" hidden={tab === "impact"}>
         <p className="pc-panel-label">Date range</p>
         <div className="pc-pill-row">
           {DATE_PRESET_OPTIONS.map((opt) => (
@@ -282,6 +289,13 @@ export default function PerformanceClient({
         />
       ) : null}
       {tab === "sources" ? <SourcesTab rows={sourceRows} /> : null}
+      {tab === "impact" ? (
+        <ImpactTab
+          data={impact}
+          purchases={storeScoped}
+          storeIds={selectedStoreIds}
+        />
+      ) : null}
       {tab === "purchases" ? (
         <PurchasesTab
           purchases={storeScoped}

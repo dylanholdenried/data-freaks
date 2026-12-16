@@ -149,6 +149,15 @@ Prime ~55%, Subprime ~20%, Cash ~15%, Lease ~10% overall. New departments carry 
 leases; the Hyundai store carries more subprime. Cash deals have low back gross; subprime high.
 
 ### Phase 3: Before vs after Acquire (new, demo first)
+**✅ Built 12/15 on branch `demo-impact`: Acquire → Performance → Impact tab.** Code: `lib/acquire/impact.ts` (tested in
+`impact.test.ts`), `app/app/acquire/performance/tabs/ImpactTab.tsx`. Start = first DealerACQ purchase at the stores in
+view; "before" = the same number of days just before (shorter if history runs out); Pre-Owned deals only,
+any source. Headline tiles (gross a month, cars a month, DealerACQ gross per car vs auction, trade %), a
+before/since table, a monthly bar chart (DealerACQ share in amber, start month marked, table view), and
+sources since start. Deals load only when the tab is open. Demo shows +$58k gross and +12 cars a month,
+DealerACQ $3,527 a car (+$1,027 vs auction), 49% trades vs 34%. Works for real stores too (matches deals to
+purchases by stock number); goes to production later with Dylan's OK.
+
 Nothing in the app compares before and after hiring us today. Add an **"Acquire impact"** view
 (Acquire → Performance): Pre-Owned results for the 6 months before vs the 6 months since
 Acquire started (turn, front, back, aged %, units over 60 days, gross per day of supply), and
