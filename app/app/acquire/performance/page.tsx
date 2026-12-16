@@ -11,7 +11,7 @@ import { parseAcquirePerfTab } from "@/lib/acquire/performance-analytics";
 import { impactLoadFrom, type ImpactDeal } from "@/lib/acquire/impact";
 import { isPreOwnedDepartment } from "@/lib/buy-box/sale-books";
 import { loadProfitCenterDeals } from "@/lib/profit-center/loadDeals";
-import { toISODate } from "@/lib/profit-center/dateRange";
+import { getCentralDateString } from "@/lib/dashboard/pace";
 import {
   ACTIVE_DATE_PRESETS,
   type DatePreset,
@@ -54,7 +54,8 @@ async function loadImpactDeals(
   storeIds: string[],
   purchases: AcqPurchase[]
 ): Promise<{ today: string; deals: ImpactDeal[] }> {
-  const today = toISODate(new Date());
+  // Dealer time (Central), not the server's UTC clock: after 6 PM CT UTC is already tomorrow.
+  const today = getCentralDateString();
   const first = purchases
     .map((p) => (p.purchase_date ?? p.created_at).slice(0, 10))
     .filter((d) => d <= today)
