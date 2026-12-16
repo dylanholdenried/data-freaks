@@ -194,6 +194,11 @@ missing "transport scheduled" and many a seller or CR grade, so Acquire showed 3
 ### Phase 6: Reset
 A GitHub Action runs the simulator every night (about 2 a.m. Central) and on a "Run workflow"
 click before a demo. Because dates are relative to today, the data always looks current.
+**Built 12/16:** `.github/workflows/demo-reset.yml` on **main** (GitHub only runs scheduled jobs from the
+default branch); it checks out this `demo` branch and runs `scripts/demo/load.ts` with the repo secrets
+DEMO_SUPABASE_URL and DEMO_SUPABASE_SERVICE_ROLE_KEY. Cron 08:00 UTC (2 a.m. CST / 3 a.m. CDT). Takes about 5 minutes;
+the demo is half-loaded for about 2 of them, so run it at least 10 minutes before a demo. Tested: the loader refuses the
+production URL before sending anything. GitHub pauses scheduled jobs after 60 days with no commits to the repo.
 
 ## Things to know
 - Talk-track numbers are approximate ("about 9 Altimas"), because the month-to-date views change
