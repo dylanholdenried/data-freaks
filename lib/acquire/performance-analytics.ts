@@ -23,6 +23,7 @@ export const ACQUIRE_PERF_TABS = [
   { id: "buy-box", label: "Buy-Box" },
   { id: "sources", label: "Sources" },
   { id: "purchases", label: "Purchases" },
+  { id: "impact", label: "Impact" },
 ] as const;
 
 export type AcquirePerfTabId = (typeof ACQUIRE_PERF_TABS)[number]["id"];
@@ -34,6 +35,7 @@ export function parseAcquirePerfTab(
     raw === "buy-box" ||
     raw === "sources" ||
     raw === "purchases" ||
+    raw === "impact" ||
     raw === "overview"
   ) {
     return raw;

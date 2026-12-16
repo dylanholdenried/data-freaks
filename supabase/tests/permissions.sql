@@ -634,6 +634,26 @@ begin
   end;
   perform pg_temp.trusted();
 
+  -- W20 DealerACQ start date (Impact tab): dealers can read it, but nobody outside the
+  --     server (platform staff screens) can change it
+  begin
+    update public.stores set acquire_start_date = '2026-08-01' where id = s_a1;
+    perform pg_temp.become(u_ga);
+    select count(*) into n from public.stores where id = s_a1 and acquire_start_date = '2026-08-01';
+    begin
+      update public.stores set acquire_start_date = '2020-01-01' where id = s_a1;
+      get diagnostics m = row_count;
+    exception when others then
+      m := 0;
+    end;
+    if n = 1 and m = 0 then pass := pass + 1; r := r || E'\nPASS W20 group admin reads the DealerACQ start date and cannot change it';
+    else fail := fail + 1; r := r || E'\nFAIL W20 group admin read ' || n || ' and changed ' || m || ' start dates'; end if;
+    raise exception 'rollback_ok';
+  exception when others then
+    if sqlerrm <> 'rollback_ok' then fail := fail + 1; r := r || E'\nFAIL W20 error: ' || sqlerrm; end if;
+  end;
+  perform pg_temp.trusted();
+
   -- ── PROFILES / ROLES ────────────────────────────────────────────────────────
   -- P01 nobody can create a profile through the API
   begin

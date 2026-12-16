@@ -9,6 +9,7 @@ import { sendInviteEmail, sendPasswordResetEmail } from "@/lib/email/resend";
 import { isPlatformStaff, isStoreScopedRole, type AutoGroupUserRole } from "@/lib/roles";
 import { generatePasswordSetupLink } from "@/lib/auth/password-setup-link";
 import { syncAuthLoginLock } from "@/lib/auth/account-lock";
+import { parseAcquireStartDate } from "@/lib/acquire/start-date";
 
 type PlanTier = "log" | "analyze";
 type AppRole = AutoGroupUserRole;
@@ -288,6 +289,10 @@ export async function updateStoreInGroup(formData: FormData) {
       : null,
     updated_at: new Date().toISOString(),
   };
+  // Only when the form carries the field, so an older form can never blank the date.
+  if (formData.has("acquire_start_date")) {
+    patch.acquire_start_date = parseAcquireStartDate(formData.get("acquire_start_date"));
+  }
 
   if (clearActivation) {
     patch.activation_fee_paid_at = null;
@@ -313,6 +318,21 @@ export async function updateStoreInGroup(formData: FormData) {
   }
 
   await syncGroupPlanCache(supabase, dealer_group_id);
+  revalidateGroup(dealer_group_id);
+  redirect(`/admin/groups/${dealer_group_id}?billingSaved=1`);
+}
+
+/** Sets the DealerACQ start date on every store in a group (blank clears it on all of them). */
+export async function setGroupAcquireStartDate(formData: FormData) {
+  const supabase = await requireAdminServiceClient();
+  const dealer_group_id = String(formData.get("dealer_group_id") || "").trim();
+  if (!dealer_group_id) throw new Error("Group id is required");
+  const acquire_start_date = parseAcquireStartDate(formData.get("acquire_start_date"));
+  const { error } = await supabase
+    .from("stores")
+    .update({ acquire_start_date, updated_at: new Date().toISOString() })
+    .eq("dealer_group_id", dealer_group_id);
+  if (error) throw new Error(`Set DealerACQ start date failed: ${error.message}`);
   revalidateGroup(dealer_group_id);
   redirect(`/admin/groups/${dealer_group_id}?billingSaved=1`);
 }

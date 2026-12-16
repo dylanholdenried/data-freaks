@@ -12,6 +12,7 @@ import {
   updateAutoGroup,
   updateProfitCenterSettings,
   updateStoreInGroup,
+  setGroupAcquireStartDate,
 } from "@/app/admin/actions";
 import { DEFAULT_BUY_BOX_SETTINGS } from "@/lib/profit-center/buyBox";
 import { openStoreViewForGroupAction } from "@/app/app/group-actions";
@@ -80,7 +81,7 @@ async function getGroupDetail(id: string) {
     supabase
       .from("stores")
       .select(
-        "id, name, is_demo, created_at, plan, acquire_enabled, billing_interval, billing_status, trial_ends_at, current_period_end, bulk_import_window_ends_at, activation_fee_paid_at, monthly_price_cents"
+        "id, name, is_demo, created_at, plan, acquire_enabled, billing_interval, billing_status, trial_ends_at, current_period_end, bulk_import_window_ends_at, activation_fee_paid_at, monthly_price_cents, acquire_start_date"
       )
       .eq("dealer_group_id", id)
       .order("name", { ascending: true }),
@@ -496,6 +497,31 @@ export default async function AdminGroupDetailPage({ params, searchParams }: Pag
             <Button type="submit">Add store</Button>
           </form>
 
+          {stores.length > 0 ? (
+            <form
+              action={setGroupAcquireStartDate}
+              className="flex flex-wrap items-end gap-3 rounded-lg border border-border p-3"
+            >
+              <input type="hidden" name="dealer_group_id" value={group.id} />
+              <div className="min-w-[180px]">
+                <label
+                  className="mb-1 block text-xs font-medium text-muted-foreground"
+                  htmlFor="group_acquire_start_date"
+                >
+                  DealerACQ start date, all stores
+                </label>
+                <Input id="group_acquire_start_date" name="acquire_start_date" type="date" />
+              </div>
+              <Button type="submit" variant="secondary">
+                Set for every store
+              </Button>
+              <p className="basis-full text-[11px] text-muted-foreground">
+                Sets the same date on all {stores.length} stores (blank clears it on all of them). Stores
+                that started on a different day can be changed one by one below.
+              </p>
+            </form>
+          ) : null}
+
           <div className="space-y-4">
             {stores.length === 0 ? (
               <p className="text-sm text-muted-foreground">No stores yet.</p>
@@ -630,6 +656,19 @@ export default async function AdminGroupDetailPage({ params, searchParams }: Pag
                         type="date"
                         defaultValue={toDateInputValue(store.bulk_import_window_ends_at)}
                       />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                        DealerACQ start date
+                      </label>
+                      <Input
+                        name="acquire_start_date"
+                        type="date"
+                        defaultValue={store.acquire_start_date ?? ""}
+                      />
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        The Impact tab compares results before and after this day. Blank = not started.
+                      </p>
                     </div>
                     <div className="flex flex-col justify-end gap-2 sm:col-span-2 lg:col-span-4">
                       <label className="flex items-center gap-2 text-xs text-muted-foreground">

@@ -47,6 +47,9 @@ body {
   --da-green: #2ecc71;
   --da-red: #ff5c5c;
   --da-purple: #9b7bff;
+  /* Acquire Impact chart series (checked for color-blind separation on this surface). */
+  --da-chart-other: #4a9eff;
+  --da-chart-acq: #d98a0b;
   --da-display: var(--font-da-display), system-ui, sans-serif;
   --da-body: var(--font-da-body), system-ui, sans-serif;
   --da-mono: var(--font-da-mono), ui-monospace, monospace;
@@ -95,6 +98,8 @@ body {
   --da-green: #059669;
   --da-red: #dc2626;
   --da-purple: #7c5cbf;
+  --da-chart-other: #2563eb;
+  --da-chart-acq: #d97706;
 
   --background: var(--da-bg);
   --foreground: var(--da-text);
@@ -5924,6 +5929,141 @@ main:has(.da-app) + footer {
   .bs-body {
     padding: 2px 12px 16px;
   }
+}
+
+/* ---------- Acquire → Performance → Impact ---------- */
+.impact-lede {
+  margin: 0 0 14px;
+  color: var(--da-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.impact-note {
+  margin-top: 10px;
+  font-size: 12px;
+}
+.impact-th-sub {
+  display: block;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--da-muted);
+  font-size: 10.5px;
+}
+.impact-delta.green {
+  color: var(--da-green);
+  font-weight: 700;
+}
+.impact-delta.red {
+  color: var(--da-red);
+  font-weight: 700;
+}
+.impact-muted-row td {
+  color: var(--da-muted);
+}
+.pc-table tr.impact-acq-row td {
+  background: var(--da-amber-dim);
+  font-weight: 700;
+}
+.impact-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.impact-chart-head .pc-panel-label {
+  margin: 0;
+}
+.impact-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  color: var(--da-text);
+  font-size: 12px;
+}
+.impact-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.impact-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.impact-swatch.is-other,
+.impact-seg.is-other {
+  background: var(--da-chart-other);
+}
+.impact-swatch.is-acq,
+.impact-seg.is-acq {
+  background: var(--da-chart-acq);
+}
+.impact-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  border-bottom: 1px solid var(--da-line);
+  padding-top: 22px;
+  box-sizing: content-box;
+}
+.impact-col {
+  position: relative;
+  flex: 1 1 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  cursor: default;
+  outline: none;
+}
+.impact-col.is-hover,
+.impact-col:focus-visible {
+  background: var(--da-panel-2);
+  border-radius: 4px 4px 0 0;
+}
+.impact-stack {
+  width: min(70%, 34px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.impact-seg {
+  min-height: 2px;
+}
+.impact-seg:first-child {
+  border-radius: 4px 4px 0 0;
+}
+.impact-col.is-partial .impact-seg {
+  opacity: 0.55;
+}
+.impact-start {
+  position: absolute;
+  top: -22px;
+  left: 0;
+  white-space: nowrap;
+  font-family: var(--da-mono);
+  font-size: 10px;
+  color: var(--da-muted);
+  border-left: 1px dashed var(--da-muted);
+  padding-left: 4px;
+  height: calc(100% + 22px);
+}
+.impact-axis {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.impact-axis span {
+  flex: 1 1 0;
+  text-align: center;
+  font-family: var(--da-mono);
+  font-size: 10px;
+  color: var(--da-muted);
 }
 
 html {
