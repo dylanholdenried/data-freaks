@@ -157,13 +157,15 @@ export function outcome(rows: BacktestRow[]): Outcome {
   };
 }
 
-export const SCORE_BUCKETS: { label: string; min: number; max: number }[] = [
-  { label: "90–100", min: 90, max: 100 },
-  { label: "80–89", min: 80, max: 89 },
-  { label: "70–79", min: 70, max: 79 },
-  { label: "50–69", min: 50, max: 69 },
-  { label: "Under 50", min: 0, max: 49 },
-];
+/** 10-point score bands, highest first: 90–100, 80–89, … 0–9. */
+export const SCORE_BUCKETS: { label: string; min: number; max: number }[] = Array.from(
+  { length: 10 },
+  (_, i) => {
+    const min = 90 - i * 10;
+    const max = i === 0 ? 100 : min + 9;
+    return { label: `${min}–${max}`, min, max };
+  }
+);
 
 /** Rows with at least this many later sales are compared one by one. */
 export const MIN_LATER_SALES = 3;
@@ -206,7 +208,7 @@ export function summarize(rows: BacktestRow[]): BacktestSummary {
   return {
     byScore: SCORE_BUCKETS.map((b) => ({
       label: b.label,
-      ...outcome(rows.filter((r) => r.score >= b.min && r.score <= b.max)),
+      ...outcome(rows.filter((r) => r.score >= b.min && (b.max === 100 || r.score < b.min + 10))),
     })),
     pass: outcome(rows.filter((r) => r.pass)),
     fail: outcome(rows.filter((r) => !r.pass)),
