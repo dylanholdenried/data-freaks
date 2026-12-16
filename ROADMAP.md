@@ -339,7 +339,16 @@ there is a record.
     - [x] Redesign-year table reviewed 12/16. Fixed Super Duty (2011 was not a new body), added Expedition 2025 and Telluride 2027, and added Ranger, Bronco, Frontier, Palisade and Passport. Ram 1500 Classic, 2022 Grand Cherokee WK and 2022 Silverado 1500 LTD (old body sold beside the new one) now get their own lines.
     - [ ] Dylan spot-checks the redesign years for the models his stores sell most.
     - [x] Dylan reviewed the mockup on localhost; went live 12/16.
-    - [ ] Later: a backtest (what the Buy Sheet would have said months ago vs. how those cars did) before pitching it to other dealers.
+    - [x] Backtest built 12/16 (branch `feature/buy-sheet-pockets`): staff-only page Buy Sheet › Backtest rebuilds the sheet on the 1st of the last 6 finished months from earlier sales only, then tracks each row's next 60 days. Result over May–Oct 2026 (Centralia + Linn): rows scored 70+ made $4,202 total gross and turned in 36 days vs $3,267 and 46 days for rows under 70. Sweet spots turned faster but made no more gross than their line's other rows; a row's gross was typically $1,191 off afterward (don't promise numbers). Cars bought at or under pay up to made $2,190 front vs $1,318 over it.
+    - [x] Pitch slide of the backtest in 10-point score bands (gross and turn, no store names): private artifact "Buy Sheet backtest: pitch slide".
+- [ ] 🚗 **Buy Sheet rows, stock page, pay up to and Profit Center cleanup** (branch `feature/buy-sheet-pockets`, built 12/16, waiting on Dylan's push):
+  - [x] Each line splits into rows of year × miles that never overlap; every row shows Sold, In stock (+ coming), Gross, Days, Pay up to, Score and Buy or Extra, plus its top trims and sources. The line's buy is shared out among its passing rows.
+  - [x] The In stock number opens a page listing those cars (stock, VIN, miles, age, cost, price, MMR, photos, VDP views).
+  - [x] Pay up to = the middle cost (sale price − front gross) of the row's sales. Dylan will compare it with his real appraisals.
+  - [x] Profit Center model page: On Lot Now and the scorecard's On lot column follow the year, miles, trim, store and finance filters (acquisition source isn't known for lot cars).
+  - [x] Removed "What to stock / what to avoid" and the year "Sweet spot" panel; on-lot ratings only call a year or price band top or weak with enough sales.
+  - [ ] Noticed 12/16: Centralia's 2025 Compass Limiteds DHC1091/1092/1093/1095 had no retail price and 0 VDP views after 39 days.
+  - [ ] Profit Center inventory load has no paging (1,000-row cap); fine at ~700 units group-wide, needs paging before a bigger group.
     - [ ] Later: save the "all stores" choice per store instead of in the link.
 - [ ] 🚗 **Dealers can edit their own Acquire pipeline** in dealer-run mode (today only platform staff can).
 - [x] 🚗 **Source scorecard ("By Source" on Acquire › Purchases)** — ✅ LIVE 2026-12-01 (`83a316ee`, `dpl_5WPuwzYy261s4Ax831CFkspVpdFh`).
