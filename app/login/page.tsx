@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { archivo, ibmPlexMono, inter } from "@/lib/da-fonts";
 import { z } from "zod";
 import DealerAcqLogo from "@/components/brand/DealerAcqLogo";
+import { IS_DEMO } from "@/lib/demo";
 
 const tickerItems = [
   ["2021 SILVERADO 1500 LT", "+$4,850", "21 DAYS", true],
@@ -117,9 +118,12 @@ export default function LoginPage() {
         <div className="da-wrap da-nav-in">
           <DealerAcqLogo href="/" />
           <div className="da-nav-actions">
-            <a className="da-nav-text" href="/demo">
-              View Demo
-            </a>
+            {/* The demo site has no sign-up and no separate demo page. */}
+            {IS_DEMO ? null : (
+              <a className="da-nav-text" href="/demo">
+                View Demo
+              </a>
+            )}
             <a
               className="da-nav-text da-nav-login da-nav-current"
               href="/login"
@@ -127,9 +131,11 @@ export default function LoginPage() {
             >
               Log in
             </a>
-            <a className="da-btn da-btn-green" href="/signup">
-              Sign up
-            </a>
+            {IS_DEMO ? null : (
+              <a className="da-btn da-btn-green" href="/signup">
+                Sign up
+              </a>
+            )}
           </div>
         </div>
       </nav>
@@ -225,13 +231,11 @@ export default function LoginPage() {
               </button>
             </form>
 
-              <p className="da-login-note">
-                Google sign-in and password reset can be enabled via Supabase Auth settings. This
-                screen is wired to the same project keys.
-              </p>
-              <p className="da-login-signup">
-                Need an account? <a href="/signup">Request access →</a>
-              </p>
+              {IS_DEMO ? null : (
+                <p className="da-login-signup">
+                  Need an account? <a href="/signup">Request access →</a>
+                </p>
+              )}
             </div>
           </div>
         </section>

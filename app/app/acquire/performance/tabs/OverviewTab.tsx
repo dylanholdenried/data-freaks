@@ -13,7 +13,6 @@ import { fmt$, fmtN, fmtPct } from "@/app/app/profit-center/format";
 import { INV_TARGETS } from "@/lib/inventory-command/config";
 import { fmtMoneyCompact, fmtNum } from "@/lib/inventory-command/format";
 import {
-  buildToShort,
   hotUnits,
   IC,
   mmrWater,
@@ -140,8 +139,9 @@ export default function OverviewTab({
           <IcKpi
             label="Units in stock"
             value={k}
-            sub={buildToShort(k)}
-            status={k >= INV_TARGETS.stock ? "ok" : "warn"}
+            // The store's "build to" target counts its whole lot, not just DealerACQ cars.
+            sub="unsold DealerACQ cars"
+            status="ok"
           />
           <IcKpi
             label="Retail / Subprime"

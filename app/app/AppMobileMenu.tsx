@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Lock, Menu, X } from "lucide-react";
 import { navAccessState, requiredProductForHref, type PlanTier } from "@/lib/plan-access";
 import { isAdminOnlyNavHref, isViewerNavHref } from "@/lib/roles";
+import { IS_DEMO } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 import AutoGroupSwitcher, { type AutoGroupOption } from "./AutoGroupSwitcher";
 
@@ -196,6 +197,7 @@ export default function AppMobileMenu({
                 );
               })}
 
+              {IS_DEMO ? null : (
               <div className="space-y-1">
                 <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                   Transport
@@ -210,6 +212,7 @@ export default function AppMobileMenu({
                   314 Logistics Portal
                 </a>
               </div>
+              )}
 
               {!viewOnly ? (
                 <div className="space-y-1 border-t border-border pt-4">

@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { navAccessState, requiredProductForHref, type PlanTier } from "@/lib/plan-access";
 import { isAdminOnlyNavHref, isViewerNavHref } from "@/lib/roles";
+import { IS_DEMO } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 
 const navLink =
@@ -243,6 +244,8 @@ export default function AppSidebarNav({
           );
         })}
 
+        {/* The demo site hides the link to 314 Logistics, a separate product. */}
+        {IS_DEMO ? null : (
         <div className="space-y-1.5">
           <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--da-muted)]">
             Transport
@@ -259,6 +262,7 @@ export default function AppSidebarNav({
             </a>
           </div>
         </div>
+        )}
       </div>
 
       {!viewOnly ? (

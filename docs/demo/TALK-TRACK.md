@@ -199,11 +199,9 @@ Pricing: see the current offer before the call.
 ## Avoid on a live demo
 
 - **Don't click "+ New Deal" or edit things.** It works, but the changes stay until the data is rebuilt.
-- **Acquire → Performance → Overview:** the "build to 225" note under Units in stock is a known glitch. Go straight to
-  the **Impact** tab.
 - **Sales Registry** (the full deals list) is slow on the demo because it holds a year of deals. Skip it, or open it
   before the call.
-- **The left menu's "314 Logistics Portal" link** goes to a different product. Don't click it.
+- **Never present the demo's numbers as a real dealer's results.** Say "in this example group."
 - **Wholesale page:** tabled (12/16). Inventory Command's **Wholesale** tab is there if they ask about wholesale.
 
 ## Store personalities (for picking examples)
