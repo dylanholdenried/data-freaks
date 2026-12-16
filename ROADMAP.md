@@ -271,7 +271,9 @@ there is a record.
   - [x] **Phase 2, the simulator, done 12/15:** `lib/demo-sim` + `scripts/demo/load.ts` fill the demo database with 12 months of Localhost data (~7,200 deals, daily inventory files through the app's own import, ~170 Acquire purchases). Calibration checks hold it to the targets; the loader refuses any database but the demo one.
     - [x] Reworked 12/15 to Dylan's numbers: gross, turn and trades by source (new car trade ~$2,000/$1,700 > DealerACQ ~$1,450/$2,050, 45 days from purchase, ~50% trades > used car trade ~$1,300/$1,350 > auction ~$850/$1,600); Internal Transfer source; DealerACQ 15-20 a month per store; used volume up a little since DealerACQ; purchase cards record their trade.
   - [x] **Phase 3, Acquire impact, built 12/15 (demo first):** Acquire → Performance → Impact tab compares Pre-Owned before vs since the first DealerACQ purchase (gross and cars a month, gross per car, days, 60+ share, trades), with a monthly chart and a by-source table. Not in production yet.
-  - [ ] Phase 4 Wholesale page, 5 talk track, 6 nightly reset. Later: bring the Impact tab to production.
+  - [x] Phase 5 talk track (`docs/demo/TALK-TRACK.md` on the demo branch, 12/16). Demo purchase cards now arrive complete (6 action items, was 329).
+  - [ ] Phase 4 Wholesale page: **tabled 12/16** (likely Jim Butler-only for now; design and open questions in the demo BUILD-PLAN).
+  - [ ] Phase 6 nightly reset. Later: bring the Impact tab to production.
   - [ ] Demo polish: Acquire on-lot board's default "build to 225" target; hide login page sign-up links and the 314 Logistics link in the demo; hydration warning (React #425/#422).
   - [ ] Confirm the Supabase spend cap is on (Billing → Cost Control).
 - [ ] 🚗 **Remove dead code** (`ArchivedSalesSections.tsx`) and stray files (`.DS_Store`), and add `tsconfig.tsbuildinfo` to `.gitignore` (the `.gitignore` part was done in Phase 3 Batch A).
