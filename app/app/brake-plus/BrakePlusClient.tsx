@@ -32,19 +32,8 @@ import { cn } from "@/lib/utils";
 import DrillModal, { type Drill } from "./DrillModal";
 
 type Person = { id: string; name: string; active: boolean };
-type Mode = "week" | "month" | "year" | "custom";
-
-const MODES: [Mode, string][] = [
-  ["week", "Pay week"],
-  ["month", "Month to date"],
-  ["year", "Year to date"],
-  ["custom", "Custom dates"],
-];
 const GOAL = Math.round(GREEN_AT * 100);
 const CLOSE = Math.round(YELLOW_AT * 100);
-const DATE_INPUT =
-  "rounded-lg border border-[var(--da-line)] bg-[var(--da-panel)] px-3 py-1.5 text-sm text-[var(--da-text)]";
-
 /** Store percent sold for the chosen period, against the goal. */
 function GoalBar({ total }: { total: Tally }) {
   const value = percentSold(total);
@@ -115,12 +104,7 @@ export default function BrakePlusClient({
   const launch = store.start;
   const startsOn = store.weekStartsOn;
   const weeks = useMemo(() => payWeeks(launch, today, startsOn), [launch, today, startsOn]);
-  const [mode, setMode] = useState<Mode>("week");
   const [weekStart, setWeekStart] = useState(weeks[0]);
-  const [custom, setCustom] = useState<Range>({
-    from: launch,
-    to: today < launch ? launch : today,
-  });
   const [drill, setDrill] = useState<Drill | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -133,12 +117,7 @@ export default function BrakePlusClient({
     () => ({ from: `${today.slice(0, 4)}-01-01`, to: today }),
     [today]
   );
-  const range = useMemo<Range>(() => {
-    if (mode === "week") return payWeekRange(weekStart, launch);
-    if (mode === "month") return monthRange;
-    if (mode === "year") return yearRange;
-    return custom;
-  }, [mode, weekStart, launch, monthRange, yearRange, custom]);
+  const range = useMemo<Range>(() => payWeekRange(weekStart, launch), [weekStart, launch]);
 
   const names = useMemo(() => new Map(salespeople.map((p) => [p.id, p.name])), [salespeople]);
   const board = useMemo(() => buildBoard(deals, range, launch), [deals, range, launch]);
@@ -169,18 +148,13 @@ export default function BrakePlusClient({
     [salespeople, board, year]
   );
 
-  // The running columns. The first follows the pay week (or the custom dates) being viewed.
-  const firstRange = useMemo(
-    () => (mode === "week" || mode === "custom" ? range : payWeekRange(weeks[0], launch)),
-    [mode, range, weeks, launch]
-  );
-  const first = useMemo(() => buildBoard(deals, firstRange, launch), [deals, firstRange, launch]);
-  const isPastWeek = mode === "week" && weekStart !== weeks[0];
+  // The running columns. The first is the pay week being viewed.
+  const isPastWeek = weekStart !== weeks[0];
   const columns = [
     {
-      title: mode === "custom" ? "Selected dates" : isPastWeek ? "Full week" : "WTD",
-      range: firstRange,
-      board: first,
+      title: isPastWeek ? "Full week" : "WTD",
+      range,
+      board,
     },
     { title: "MTD", range: monthRange, board: month },
     { title: "YTD", range: yearRange, board: year },
@@ -230,7 +204,7 @@ export default function BrakePlusClient({
   }
 
   const weekIdx = weeks.indexOf(weekStart);
-  const days = mode === "week" ? weekDays(weekStart) : [];
+  const days = weekDays(weekStart);
   const rate = commissionRate(range.to);
   const rateChanges =
     commissionRate(range.from < launch ? launch : range.from) !== rate;
@@ -247,7 +221,7 @@ export default function BrakePlusClient({
               <span className="text-[var(--da-muted)]">·</span>
             ) : (
               <Count
-                value={tallyOf(first)?.unitsByDay[day] ?? 0}
+                value={tallyOf(board)?.unitsByDay[day] ?? 0}
                 label={`${who}, ${fmtDate(day)}: show cars`}
                 onClick={() =>
                   openDrill(`${who}: ${fmtDate(day)}`, { from: day, to: day }, id, true)
@@ -327,7 +301,7 @@ export default function BrakePlusClient({
           <p className="pc-kicker">Brake Plus</p>
           <h1 className="pc-title">{store.name}</h1>
           <p className="pc-meta">
-            {mode === "week" ? "Pay week " : ""}
+            Pay week{" "}
             {fmtRange(range)} · by the date each deal closed
           </p>
         </div>
@@ -347,25 +321,11 @@ export default function BrakePlusClient({
               ))}
             </div>
           )}
-          <div className="pc-pill-row" role="group" aria-label="Time period">
-            {MODES.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={mode === value}
-                className={cn("pc-pill is-soft", mode === value && "is-active")}
-                onClick={() => setMode(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {mode === "week" && (
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
             <button
               type="button"
               className="pc-pill bp-week-arrow"
@@ -399,32 +359,6 @@ export default function BrakePlusClient({
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-        )}
-        {mode === "custom" && (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--da-muted)]">
-            <label className="flex items-center gap-2">
-              From
-              <input
-                type="date"
-                className={DATE_INPUT}
-                value={custom.from}
-                min={launch}
-                max={custom.to}
-                onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })}
-              />
-            </label>
-            <label className="flex items-center gap-2">
-              to
-              <input
-                type="date"
-                className={DATE_INPUT}
-                value={custom.to}
-                min={custom.from}
-                onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })}
-              />
-            </label>
-          </div>
-        )}
         <button
           type="button"
           className="pc-pill ml-auto inline-flex items-center gap-2"
@@ -582,14 +516,13 @@ export default function BrakePlusClient({
               {history.map((h) => (
                 <tr
                   key={h.start}
-                  className={mode === "week" && h.start === weekStart ? "is-hot" : undefined}
+                  className={h.start === weekStart ? "is-hot" : undefined}
                 >
                   <td className="strong">
                     <button
                       type="button"
                       className="text-[var(--da-blue)] hover:underline"
                       onClick={() => {
-                        setMode("week");
                         setWeekStart(h.start);
                         window.scrollTo({ top: 0, behavior: "smooth" });
                       }}

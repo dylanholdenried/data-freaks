@@ -407,6 +407,7 @@ there is a record.
   - [ ] Answer Brake Plus on the 6 deals closed 12/14 without one. Centralia: 629144, 177532A, 305100A, 553624a. Linn: 4048A, DHL1101.
   - [x] Per-store pay week (Dylan, 12/16): Linn runs **Wednesday to Tuesday**, Centralia stays Thursday to Wednesday. Column `stores.brake_plus_week_starts_on` (0 = Sunday; default 4 = Thursday). Linn's first week becomes 12/14 to 12/15. Applied to production 12/16 as `20261216200721_brake_plus_week_start.sql`: Linn = 3 (Wednesday), Centralia = 4 (Thursday). Permission suite all PASS (new W18f), security advisor nothing new, `npm run db:verify` MATCH on all 13 kinds.
   - [x] Pay week arrows look switched off, not loading, when there is no other week (12/16).
+  - [x] Removed the Pay week / Month to date / Year to date / Custom dates pills (Dylan, 12/16): the page always shows one pay week, picked with the arrows or the weekly history; the table already has WTD, MTD and YTD.
   - To turn it on for another store: set `stores.brake_plus_start` (by migration). Rates live in `lib/brake-plus/compute.ts`.
 
 ## Product: Marketplace (dealer-to-dealer, DealerACQ clients only)
