@@ -43,6 +43,8 @@ const DISTINCT_VARIANTS: Record<string, string[]> = {
   sonata: ["hybrid"],
   mustang: ["mach e"],
   titan: ["xd"],
+  niro: ["ev"],
+  wrangler: ["unlimited"],
   ioniq: ["5", "6", "9"],
   a6: ["allroad"],
   a8: ["l"],

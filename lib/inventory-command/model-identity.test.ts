@@ -46,6 +46,9 @@ describe("inventoryMatchesModel", () => {
       ["2023 Toyota Grand Highlander XLE", "Toyota", "Highlander"],
       ["2023 Volkswagen Atlas Cross Sport SE", "Volkswagen", "Atlas"],
       ["2023 Jeep Wrangler Unlimited Sahara", "Jeep", "Wrangler"],
+      ["2023 Jeep Wrangler Sport", "Jeep", "Wrangler Unlimited"],
+      ["2024 Kia Niro EV Wave", "Kia", "Niro"],
+      ["2024 Kia Niro LX", "Kia", "Niro EV"],
       ["2023 Ford F-250SD Lariat", "Ford", "F-150"],
       ["2023 Ford Transit Connect XLT", "Ford", "Transit 350"],
       ["2023 Genesis GV70 3.5T Sport", "Genesis", "G70"],
@@ -85,6 +88,8 @@ describe("inventoryMatchesModel", () => {
       ["2023 BMW 5 Series 540i xDrive", "BMW", "540i"],
       ["2023 BMW 5 Series 540i xDrive", "BMW", "5 Series"],
       ["2023 Toyota Land Cruiser Base", "Toyota", "Land Cruiser"],
+      ["2024 Kia Niro EV Wave", "Kia", "Niro EV"],
+      ["2023 Jeep Wrangler Unlimited Sahara", "Jeep", "Wrangler Unlimited"],
       ["2023 Chevrolet Silverado 1500 LTD Custom", "Chevy", "Silverado 1500"],
       ["2023 Mercedes-Benz GLE 350 4MATIC", "Mercedes-Benz", "GLE-Class"],
     ];
