@@ -252,6 +252,10 @@ there is a record.
   - [ ] The other stock-number rules in `acq-source.ts` (6-digit, CP, 4-digit) are still Jim Butler conventions.
 - [x] 🚗 **Deal form: confirm any age over 365 days** (12/15). Two Centralia New CDJR deals were saved with ages of 69,601 and 5,522 days, pushing Profit Center's average turn to 479 days (Cash 1,471d, Ram 1,814d). Centralia corrected both. Now an age over a year shows a warning under the Age box and Save / Close Deal refuse until "This age is correct" is ticked; changing the age clears the tick. Checked in a local copy with database writes blocked: the warning shows and Save refuses with no write attempted.
   - [ ] The bulk CSV deal import still accepts any age; add the same check there if wanted.
+- [x] 🚗 **Bommarito Audi: January–November 2026 deal history uploaded** (12/14). 1,523 closed deals, $1,730,673 front and $1,173,284 back, as one batch (`3e7307dc`). Year, make, model and trim come from the VINs. Checked after the upload: none of the 25 active users outside DealerACQ's owners could see them.
+- [ ] 🚗 **Bommarito Audi: get the missing May–July 2026 back-end profit.** It's $0 on 90% of June deals, versus about 25–55% in most months, so Profit Center understates those months.
+- [ ] 🚗 **Bommarito Audi: add the 51 deals with no VIN** (left out of the January–November 2026 bulk upload, 12/14). Ask the dealership for the VINs. The list to fill in is in `.tmp-backups/bommarito-audi/` (not in GitHub).
+- [ ] 🚗 **Bommarito Audi: add the actual sale prices.** The sheet only had asking prices, so discount and price-range reports stay empty until these are added.
 - [ ] 🚗 **Move hard-coded Jim Butler rules into per-store settings:**
   - targets (225 units, 45-day turn, $4k gross): ✅ Inventory Command targets done 12/15 (see above); $4k gross still hard-coded;
   - subprime thresholds;
@@ -309,7 +313,13 @@ there is a record.
 - [ ] 🚗 **Step 2: apply to the vAuto (Cox Automotive) partner program.**
 - [ ] 🚗 **Step 2: apply to the AutoMate DMS partner/API program.**
   - Partner programs come with their own contracts (fees, data-use limits, security reviews), and each dealer usually signs an authorization letting the vendor share its data with DealerACQ. Asked the attorney 12/8 what to watch for. Also asked whether a dealer's vAuto license allows uploading vAuto's market data to DealerACQ today.
+  - Integration findings, 12/14: vAuto has a formal program (vAuto Integration Terms, 1-8-2025): one-time enrollment fee, yearly fee per module and monthly fee per dealer (amounts not published), vAuto certification, each dealer's explicit permission, a right to audit our security, and vAuto can end it on 90 days' notice or if DealerACQ is sold. AutoMate's program is Open/Mate (owned by Solera/DealerSocket); vendors apply by email and no price is published.
+- [ ] 📄 **Attorney: read the vAuto customer terms against what we do today** (found 12/14; **before paying for or building any vAuto connection, and before email-in uploads**). Cox Master Subscription Terms section 4: dealers may use the export button only for their own ordinary business, and may not scrape, share logins, or use vAuto to develop or promote a competing product. The vAuto additional terms limit "Product Data" (market values, pricing, reports) to vAuto's own screens. Questions: are the current uploads allowed, and does Cox see DealerACQ as a competitor?
+- [ ] 📄 **Dealer data-access authorization form:** one form per dealership, signed by someone with authority, naming each system, the data, the stores, read-only use and how to cancel. Attach it to the MSA.
 - [ ] 🚗 **Evaluate a DMS data aggregator** (e.g. Authenticom) to cover CDK, Reynolds, Dealertrack and others through one connection.
+  - Reynolds findings, 12/14 (Bommarito uses Reynolds): DealerVault (Authenticom) is free for dealers, with custom pricing for vendors. For Reynolds, a vendor guide says it reads only the finance side and the dealer must push the data at least weekly. Get a quote and a sample file first.
+- [ ] 🚗 **Reynolds report import:** a dealership uploads its Reynolds Dynamic Reporting export and DealerACQ matches it to deals by stock number and VIN. Build it once Bommarito's June 2026 test file shows which fields are right.
+- [ ] 🚗 **Reynolds Certified Interface (the official direct connection):** look at it once several Reynolds stores are paying. Unofficial reports put certification in the tens of thousands of dollars, plus monthly fees per store.
 - [ ] 🚗 **Deals come in from the DMS automatically.** The sales log becomes "review and add context".
 
 ## Product: Acquire (software for dealer buyers + DealerACQ's own buying team)
@@ -371,6 +381,8 @@ there is a record.
   - [x] Dylan reviewed it locally; pushed to main 12/1.
   - [ ] Watch the score for a few weeks. Rental (clearly the best source) sits right at the Buy line (60) because it is a big share of the group average; if it flips on small changes, make the gross/turn scoring more sensitive.
   - Left out on purpose (Dylan, 12/1): trend arrow, data-coverage note, CSV export.
+- [x] 🚗 **Inventory Command › Photos (was "Merchandising"): Full / Temp / No photos pills** — ✅ LIVE 2026-12-17 (`15cd5424`, `dpl_DZUj3HBHQAQtNA6HFtLJSH9tXL4Q`). No database change.
+  - Green, yellow and red pills show their counts and filter the table to those cars; clicking the selected pill again (or "Clear") returns to the TTL violations list. Every column header sorts both ways. Checked locally on Centralia 12/17: 188 / 21 / 29 cars, each pill matched its count box.
 - [x] 🚗 **Inventory Command › Inventory: price bands + Prime / Subprime / Wholesale pills on "Inventory health by acquisition source"** — ✅ LIVE 2026-12-02 (`0f121450`, `dpl_7L92TLh5kUvnL4nCndL8YJUWbo7v`). No database change.
   - New columns <96% (green), 96–100% (yellow), >100% (red): cars per adjusted % of market band; 96.0 and 100.0 count in the middle; cars with no % of market are left out; hover shows the band's share.
   - Pills (all three on by default, at least one stays on) choose which cars every column counts, including No Price, Stale, Avg % Mkt, In/Out 30d, Sold and Days Supply. Wholesale cars are now in this table, and the "All inventory" car list below follows the pills too (clicking a source shows all its selected cars, wholesale included); its Disposition filter reads All selected / Prime / Subprime / Wholesale and the column says "Prime" instead of "Retail". The KPI boxes stay prime + subprime (Dylan, 12/2).
