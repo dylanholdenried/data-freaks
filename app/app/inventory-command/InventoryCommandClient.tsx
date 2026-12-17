@@ -26,7 +26,7 @@ import InventoryTab, { type InventoryTabData } from "./tabs/InventoryTab";
 import DhPurchasesTab from "./tabs/DhPurchasesTab";
 import TrendsTab from "./tabs/TrendsTab";
 import HotListTab from "./tabs/HotListTab";
-import MerchandisingTab from "./tabs/MerchandisingTab";
+import PhotosTab from "./tabs/PhotosTab";
 import PricingTab from "./tabs/PricingTab";
 import DemandTab from "./tabs/DemandTab";
 import MixTab from "./tabs/MixTab";
@@ -64,7 +64,7 @@ const BASE_TABS: { id: InventoryCommandTab; label: string }[] = [
   { id: "dh", label: "DH Purchases" },
   { id: "trends", label: "Trends" },
   { id: "hot", label: "Hot List" },
-  { id: "merchandising", label: "Merchandising" },
+  { id: "merchandising", label: "Photos" },
   { id: "pricing", label: "Pricing" },
   { id: "demand", label: "Demand" },
   { id: "mix", label: "Mix" },
@@ -291,7 +291,7 @@ export default function InventoryCommandClient({
               <HotListTab units={operatingUnits} snapshotDate={snapshotDate} targets={targets} />
             ) : null}
             {tab === "merchandising" ? (
-              <MerchandisingTab units={operatingUnits} targets={targets} />
+              <PhotosTab units={operatingUnits} targets={targets} />
             ) : null}
             {tab === "pricing" ? <PricingTab units={operatingUnits} targets={targets} /> : null}
             {tab === "demand" ? <DemandTab units={operatingUnits} /> : null}
