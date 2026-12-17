@@ -356,6 +356,7 @@ there is a record.
   - [x] Re-checked against production: every sold model now pulls only its own cars.
   - [x] 12/17: Niro EV is its own model (not Niro), and Wrangler Unlimited is kept apart from Wrangler in the sibling list too.
   - [x] Checked 12/17: no real store has a deal under the wrong make. All 156 mismatched deals (Chevrolet "Accord", Honda "Silverado 1500" and so on) are in the demo store Freak Chevrolet CDJR, generated on 3/8 with made-up VINs. Deleted the demo store and its group (Freak Auto Group) 12/17 at Dylan's request: 250 deals and their history, 18 salespeople, 3 departments, 5 sources, 31 calendar days, 7 price bands. Backup in `.tmp-backups/freak-demo-store/` (not in GitHub). `supabase/demo_seed.sql` would recreate it if run again.
+  - [x] Also deleted 12/17 at Dylan's request: Ervin Auto Group (Ervin Store 1 and 2) and Jimmy's Auto (Main), unused sign-ups from July/August with no deals or inventory, plus their 5 departments, 2 sign-up requests and their 2 group-admin logins (Brooke Ervin, James Kvesic). Backup in `.tmp-backups/unused-groups/`. Groups left: Jim Butler (6 stores), Bommarito (1), Audi Kirkwood (1).
   - [ ] Audi Kirkwood: 5 pending deals (KP00875A, KP01062, KL272, KL246, KP01272) have no VIN, year, make or model ("Unknown", year 1900). Ask the store for the VINs.
 - [ ] 🚗 **Dealers can edit their own Acquire pipeline** in dealer-run mode (today only platform staff can).
 - [x] 🚗 **Source scorecard ("By Source" on Acquire › Purchases)** — ✅ LIVE 2026-12-01 (`83a316ee`, `dpl_5WPuwzYy261s4Ax831CFkspVpdFh`).
