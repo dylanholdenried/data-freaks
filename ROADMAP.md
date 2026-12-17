@@ -355,7 +355,7 @@ there is a record.
   - [x] Now whole words only, in `lib/inventory-command/model-identity.ts`, with a list of sibling models that stay separate. Same model written differently still matches (Silverado 2500 = 2500HD, F-250 = F-250SD, RX = RX 350, 540i = 5 Series 540i). The Inventory Command Mix tab uses the same rule ("Santa Fe" and "Santa Cruz" no longer show as "Santa").
   - [x] Re-checked against production: every sold model now pulls only its own cars.
   - [x] 12/17: Niro EV is its own model (not Niro), and Wrangler Unlimited is kept apart from Wrangler in the sibling list too.
-  - [x] Checked 12/17: no real store has a deal under the wrong make. All 156 mismatched deals (Chevrolet "Accord", Honda "Silverado 1500" and so on) are in the demo store Freak Chevrolet CDJR, generated on 3/8 with made-up VINs.
+  - [x] Checked 12/17: no real store has a deal under the wrong make. All 156 mismatched deals (Chevrolet "Accord", Honda "Silverado 1500" and so on) are in the demo store Freak Chevrolet CDJR, generated on 3/8 with made-up VINs. Deleted the demo store and its group (Freak Auto Group) 12/17 at Dylan's request: 250 deals and their history, 18 salespeople, 3 departments, 5 sources, 31 calendar days, 7 price bands. Backup in `.tmp-backups/freak-demo-store/` (not in GitHub). `supabase/demo_seed.sql` would recreate it if run again.
   - [ ] Audi Kirkwood: 5 pending deals (KP00875A, KP01062, KL272, KL246, KP01272) have no VIN, year, make or model ("Unknown", year 1900). Ask the store for the VINs.
 - [ ] 🚗 **Dealers can edit their own Acquire pipeline** in dealer-run mode (today only platform staff can).
 - [x] 🚗 **Source scorecard ("By Source" on Acquire › Purchases)** — ✅ LIVE 2026-12-01 (`83a316ee`, `dpl_5WPuwzYy261s4Ax831CFkspVpdFh`).
