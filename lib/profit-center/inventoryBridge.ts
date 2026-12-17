@@ -3,7 +3,11 @@
  */
 
 import { FULL_PHOTO_COUNT, INV_TARGETS } from "@/lib/inventory-command/config";
-import { parseVehMakeModel } from "@/lib/inventory-command/midmo";
+import {
+  inventoryMatchesModel,
+  inventoryModelIdentity,
+  type InventoryModelIdentity,
+} from "@/lib/inventory-command/model-identity";
 import { priceBandForSalePrice } from "./priceBands";
 import type { InvUnitRow } from "@/lib/inventory-command/types";
 
@@ -42,10 +46,6 @@ export function emptyInventoryBridge(
   };
 }
 
-function norm(s: string): string {
-  return s.trim().toLowerCase();
-}
-
 export function parseVehYear(veh: string | null | undefined): number | null {
   if (!veh?.trim()) return null;
   const first = veh.trim().split(/\s+/)[0];
@@ -53,35 +53,28 @@ export function parseVehYear(veh: string | null | undefined): number | null {
   return null;
 }
 
-/** Units on lot matching make + model. */
+const identityCache = new WeakMap<object, InventoryModelIdentity>();
+
+function unitIdentity(u: InvUnitRow): InventoryModelIdentity {
+  let id = identityCache.get(u);
+  if (!id) {
+    id = inventoryModelIdentity(u.veh);
+    identityCache.set(u, id);
+  }
+  return id;
+}
+
+/**
+ * Units on lot matching make + model. Whole-word match only: a TrailBlazer
+ * cohort never picks up Blazers, Grand Cherokee never picks up Grand Cherokee L.
+ */
 export function filterModelInventoryUnits<T extends InvUnitRow>(
   units: T[],
   make: string,
   model: string
 ): T[] {
-  const wantMake = norm(make);
-  const wantModel = norm(model);
-  const matched: T[] = [];
-
-  for (const u of units) {
-    const parsed = parseVehMakeModel(u.veh);
-    if (norm(parsed.make) !== wantMake) continue;
-    if (
-      wantModel &&
-      !norm(parsed.model).startsWith(wantModel) &&
-      norm(parsed.model) !== wantModel
-    ) {
-      if (
-        !norm(parsed.model).includes(wantModel) &&
-        !wantModel.includes(norm(parsed.model))
-      ) {
-        continue;
-      }
-    }
-    matched.push(u);
-  }
-
-  return matched;
+  if (!make?.trim()) return [];
+  return units.filter((u) => inventoryMatchesModel(unitIdentity(u), make, model));
 }
 
 /** Summarize a pre-filtered on-lot unit list. */

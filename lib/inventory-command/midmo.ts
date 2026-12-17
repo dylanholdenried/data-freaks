@@ -4,6 +4,7 @@ import { OVER_MARKET_POM } from "./config";
 import { isHotUnit, isTtlFail } from "./compute";
 import { DEFAULT_INV_TARGETS, type InvTargets } from "./settings";
 import type { InvUnitRow } from "./types";
+import { inventoryModelIdentity } from "./model-identity";
 
 export const IC = {
   bg: "#10141A",
@@ -97,47 +98,17 @@ export function calledAction(u: InvUnitRow, t: InvTargets = DEFAULT_INV_TARGETS)
   return { label: "Price move + spiff", color: IC.yellow };
 }
 
-const MULTI_WORD_MAKES = [
-  "Land Rover",
-  "Alfa Romeo",
-  "Aston Martin",
-  "Rolls Royce",
-  "Mercedes Benz",
-] as const;
-
+/**
+ * Make + model from a vehicle string, without trim. Multi-word and sibling models stay
+ * whole ("Santa Fe" vs "Santa Cruz", "Bronco Sport", "Grand Cherokee L").
+ */
 export function parseVehMakeModel(veh: string | null | undefined): {
   make: string;
   model: string;
 } {
-  if (!veh?.trim()) return { make: "Unknown", model: "" };
-  const parts = veh.trim().split(/\s+/);
-  let i = 0;
-  if (/^\d{4}$/.test(parts[0] ?? "")) i = 1;
-  if (i >= parts.length) return { make: "Unknown", model: "" };
-
-  let make = parts[i]!;
-  if (i + 1 < parts.length) {
-    const two = `${parts[i]} ${parts[i + 1]}`;
-    if (
-      MULTI_WORD_MAKES.some((m) => m.toLowerCase() === two.toLowerCase()) ||
-      parts[i]?.toLowerCase() === "mercedes-benz"
-    ) {
-      make = parts[i]?.toLowerCase() === "mercedes-benz" ? "Mercedes-Benz" : two;
-      i += 2;
-    } else {
-      i += 1;
-    }
-  } else {
-    i += 1;
-  }
-
-  const rest = parts.slice(i);
-  let model = rest[0] ?? "";
-  // Keep series tokens like "2500" / "350", not displacement ("2.5") or trim.
-  if (rest.length > 1 && /^\d{3,4}[A-Za-z]*$/.test(rest[1]!)) {
-    model = `${rest[0]} ${rest[1]}`;
-  }
-  return { make, model };
+  const id = inventoryModelIdentity(veh);
+  if (!id.make) return { make: "Unknown", model: "" };
+  return { make: id.make, model: id.model ?? "" };
 }
 
 /** Year + make + model only — drops trim from inventory `veh` strings. */
