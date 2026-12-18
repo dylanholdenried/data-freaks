@@ -6079,7 +6079,7 @@ html {
 /* ---------- Profit Simulator (demo site only) ---------- */
 .ps-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 16px;
 }
 .ps-field {
@@ -6445,6 +6445,7 @@ html {
 .ps-checklist {
   margin: 0;
   padding-left: 18px;
+  list-style: disc;
   display: grid;
   gap: 6px;
   font-size: 13.5px;
