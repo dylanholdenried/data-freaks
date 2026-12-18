@@ -641,10 +641,8 @@ export default function DealsClient({
       <section className="app-panel p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="app-kicker">Sales Registry</p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground">
-              Sales Registry
-            </h1>
+            <p className="pc-kicker">Log</p>
+            <h1 className="pc-title">Sales Registry</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {deals.length} total deals · click any row to{" "}
               {viewOnly ? "view details" : "open and update"}

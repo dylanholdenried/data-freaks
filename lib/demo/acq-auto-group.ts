@@ -14,6 +14,8 @@ export type DemoDepartment = {
   store_id: string;
   name: string;
   is_new: boolean;
+  /** The demo has no rolled-up departments; kept for parity with the live shape. */
+  rolls_up_to_department_id: string | null;
 };
 
 export type DemoSalesperson = {
@@ -54,6 +56,11 @@ export type DemoDeal = {
   has_trade: boolean;
   trade_acv: number | null;
   trade_allowance: number | null;
+  /** Customer last name, typed the way stores type it (some ALL CAPS or lower case). */
+  customer_last_name: string;
+  /** Date the deal was closed (closed deals only). */
+  closed_on: string | null;
+  odometer: number;
 };
 
 export type DemoDealSalesperson = {
@@ -71,6 +78,8 @@ export type DemoFixture = {
   financeManagers: DemoFinanceManager[];
   deals: DemoDeal[];
   dealSalespeople: DemoDealSalesperson[];
+  /** Monthly volume goal per department (the same every month). */
+  goals: { department_id: string; volume_goal: number }[];
 };
 
 type VehicleSpec = {
@@ -163,6 +172,15 @@ const KIA_SP = [
   "Cameron Lee",
 ];
 
+/** Customer last names. A few are typed ALL CAPS or lower case, as stores do. */
+const CUSTOMER_LAST_NAMES = [
+  "Anderson", "Baker", "Carter", "Diaz", "Edwards", "Fischer", "Garcia", "Hughes",
+  "Iverson", "Jensen", "Keller", "Lopez", "Martin", "Nelson", "O'Brien", "Parker",
+  "Quinn", "Russo", "Schmidt", "Turner", "Vaughn", "Walker", "Young", "Zimmerman",
+  "McDonald", "Novak", "Patel", "Reyes", "Sullivan", "Thompson", "Bauer", "Coleman",
+  "Dunn", "Foster", "Graham", "Hayes", "Kowalski", "Lindgren", "Meyer", "Ortiz",
+];
+
 const CHEVY_FM = ["Diane Walsh", "Greg Stanton", "Nina Alvarez"];
 const KIA_FM = ["Brett Holloway", "Carla Simmons", "Victor Reyes", "Amy Cho"];
 
@@ -232,6 +250,9 @@ export function getAcqAutoGroupFixture(): DemoFixture {
 
   const year = 2026;
   const rng = makeRng(20260729);
+  // Separate stream for the fields added later (customer, closed date, miles), so
+  // every number the original stream produced stays the same.
+  const extraRng = makeRng(7292026);
   // Freeze "today" in the demo so YTD/MTD stay deterministic across deploys.
   const today = "2026-07-29";
 
@@ -241,10 +262,10 @@ export function getAcqAutoGroupFixture(): DemoFixture {
   ];
 
   const departments: DemoDepartment[] = [
-    { id: "dept-chevy-new", store_id: "store-chevy", name: "New Chevrolet", is_new: true },
-    { id: "dept-chevy-po", store_id: "store-chevy", name: "Pre-Owned", is_new: false },
-    { id: "dept-kia-new", store_id: "store-kia", name: "New Kia", is_new: true },
-    { id: "dept-kia-po", store_id: "store-kia", name: "Pre-Owned", is_new: false },
+    { id: "dept-chevy-new", store_id: "store-chevy", name: "New Chevrolet", is_new: true, rolls_up_to_department_id: null },
+    { id: "dept-chevy-po", store_id: "store-chevy", name: "Pre-Owned", is_new: false, rolls_up_to_department_id: null },
+    { id: "dept-kia-new", store_id: "store-kia", name: "New Kia", is_new: true, rolls_up_to_department_id: null },
+    { id: "dept-kia-po", store_id: "store-kia", name: "Pre-Owned", is_new: false, rolls_up_to_department_id: null },
   ];
 
   const salespeople: DemoSalesperson[] = [
@@ -349,7 +370,30 @@ export function getAcqAutoGroupFixture(): DemoFixture {
         const back_profit =
           status === "dead" || status === "pending" ? (status === "pending" ? 0 : 0) : back;
 
+        // Same draw order as before (VIN, then model year) so the data is unchanged.
+        const vin = fakeVin(rng, dealSeq);
+        const vehicle_year = isNew ? year : intBetween(rng, year - 10, year - 1);
         const id = `deal-${pad(dealSeq, 5)}`;
+
+        // Extra fields from their own stream (see extraRng above).
+        let customer_last_name = pick(extraRng, CUSTOMER_LAST_NAMES);
+        const caseRoll = extraRng();
+        if (caseRoll < 0.08) customer_last_name = customer_last_name.toUpperCase();
+        else if (caseRoll < 0.12) customer_last_name = customer_last_name.toLowerCase();
+        const closeLag = intBetween(extraRng, 1, 9);
+        const yearsOld = year - vehicle_year;
+        const odometer = isNew
+          ? intBetween(extraRng, 3, 60)
+          : Math.max(
+              2500,
+              roundMoney(yearsOld * between(extraRng, 9000, 14500) + between(extraRng, -4000, 6000))
+            );
+        let closed_on: string | null = null;
+        if (status === "closed") {
+          const d = new Date(year, month - 1, day + closeLag);
+          const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+          closed_on = iso > today ? today : iso;
+        }
         const stock_number = `${store.brand === "Chevrolet" ? "C" : "K"}${year.toString().slice(2)}${pad(month)}${pad(i + 1, 3)}`;
 
         deals.push({
@@ -358,8 +402,8 @@ export function getAcqAutoGroupFixture(): DemoFixture {
           department_id: dept.id,
           sale_date,
           stock_number,
-          vin: fakeVin(rng, dealSeq),
-          vehicle_year: isNew ? year : intBetween(rng, year - 10, year - 1),
+          vin,
+          vehicle_year,
           vehicle_make: store.brand,
           vehicle_model: vehicle.model,
           body_style: vehicle.body,
@@ -376,6 +420,9 @@ export function getAcqAutoGroupFixture(): DemoFixture {
           has_trade,
           trade_acv,
           trade_allowance,
+          customer_last_name,
+          closed_on,
+          odometer,
         });
 
         // Occasional split deals
@@ -403,6 +450,10 @@ export function getAcqAutoGroupFixture(): DemoFixture {
     }
   }
 
+  // A live store has no deals dated after today: drop the generated future ones.
+  const keptDeals = deals.filter((d) => d.sale_date <= today);
+  const keptIds = new Set(keptDeals.map((d) => d.id));
+
   cached = {
     groupName: "ACQ Auto Group",
     year,
@@ -410,13 +461,26 @@ export function getAcqAutoGroupFixture(): DemoFixture {
     departments,
     salespeople,
     financeManagers,
-    deals,
-    dealSalespeople,
+    deals: keptDeals,
+    dealSalespeople: dealSalespeople.filter((a) => keptIds.has(a.deal_id)),
+    goals: [
+      { department_id: "dept-chevy-new", volume_goal: 80 },
+      { department_id: "dept-chevy-po", volume_goal: 62 },
+      { department_id: "dept-kia-new", volume_goal: 85 },
+      { department_id: "dept-kia-po", volume_goal: 70 },
+    ],
   };
   return cached;
 }
 
 export const DEMO_TODAY = "2026-07-29";
+export const DEMO_YEAR = 2026;
+export const DEMO_MONTH = 7;
+
+/** The frozen demo "now" (noon local time, so date math never slips a day). */
+export function demoNow(): Date {
+  return new Date(2026, 6, 29, 12, 0, 0);
+}
 
 export function currency(value: number): string {
   return new Intl.NumberFormat("en-US", {
