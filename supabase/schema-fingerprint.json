@@ -1,20 +1,20 @@
 {
   "_what": "Schema fingerprint of PRODUCTION (Supabase project wcovtrhaynfvufwdcyjm). The automated test checks that supabase/migrations/ rebuilds exactly this. After applying a migration to production, re-run supabase/tests/schema-fingerprint.sql there and paste the new numbers here.",
-  "recorded_at": "2026-12-16",
-  "production_last_migration": "20261216200721",
+  "recorded_at": "2026-12-17",
+  "production_last_migration": "20261218041950",
   "postgres": "17.6 (production); scratch database: PGlite 0.4.6 = Postgres 17.5",
   "fingerprint": {
     "column": {
-      "n": 442,
-      "hash": "8f16dd4f6c7ffbaea23f018ed3e83260"
+      "n": 455,
+      "hash": "9d6faf49204b1c2a3ff155bccb791cab"
     },
     "comment": {
-      "n": 56,
-      "hash": "549c35f83a276dd7287d3df5630a09b6"
+      "n": 57,
+      "hash": "1615a6570f23c64a45f38ca3f0cb1a8e"
     },
     "constraint": {
-      "n": 138,
-      "hash": "95bb1643c5233e86cc15695e388ae39a"
+      "n": 140,
+      "hash": "097311455c232b64fb40e8b7e8f150c7"
     },
     "default_privilege": {
       "n": 3,
@@ -29,32 +29,32 @@
       "hash": "706b0a3a00040af0053e951817c456ad"
     },
     "function": {
-      "n": 29,
-      "hash": "1ae0770cc4f336e44b9840f86d77664f"
+      "n": 33,
+      "hash": "ef778d99c3ff6a8b8f2afee52d78a2ea"
     },
     "function_grant": {
-      "n": 29,
-      "hash": "37b95a0eb07ef017a7d55c2bc86374d6"
+      "n": 33,
+      "hash": "c6e129fec339b1b7e4f1cf2564485197"
     },
     "index": {
-      "n": 96,
-      "hash": "3e56aa553b5ac576a6dbc48eeedce758"
+      "n": 100,
+      "hash": "3be85d3b7f8451be55180631fb2eb83b"
     },
     "policy": {
       "n": 95,
       "hash": "4711371408460507d77adda274230bea"
     },
     "rls": {
-      "n": 39,
-      "hash": "1cf61b1484e355aa21142ffc8ea5c2b1"
+      "n": 40,
+      "hash": "75951799ef59ab7ca358c59ea9a96065"
     },
     "table_grant": {
-      "n": 39,
-      "hash": "d2603106a5f92b464da824b0451e263d"
+      "n": 40,
+      "hash": "67c76bd7611db2361b9742ffcea11742"
     },
     "trigger": {
-      "n": 13,
-      "hash": "fb463784a57e61161b133b71cc265f75"
+      "n": 110,
+      "hash": "79985ebdf333509e91572d26ba266a99"
     }
   }
 }

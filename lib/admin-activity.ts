@@ -5,7 +5,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
  * Admin activity log (DPA Section 3 item 5): app-written entries.
  *
  * Changes to the database are logged by database triggers (see the
- * 20261217..._admin_activity_log migration). This file covers what triggers can't see:
+ * 20261218041950_admin_activity_log migration). This file covers what triggers can't see:
  * staff opening a dealer group's data, and actions that only touch Supabase Auth or send
  * email (password resets, invites, confirmation emails).
  *
