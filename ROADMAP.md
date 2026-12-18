@@ -511,6 +511,7 @@ Full design audit of every page at 1440, 1024, 768 and 390 wide, then fixes on b
 - [ ] Later: share the live Dashboard/Registry pieces with the demo (export them with swappable links) so the demo can't drift from the live pages again.
 - [x] Purchases page loads slowly. (Fixed 12/17: lookups run together, about 3x faster on the database side; no behavior change.)
 - [ ] Purchases: stage history is capped at 1,000 records, and Jim Butler has hit it, so "days in step" can be off on older cars. Small fix; Dylan to OK.
+- [x] Expired sign-ins showed an error screen instead of the login page (in Vercel's error log since 9/13, 37 times). Fixed 12/18 in `middleware.ts`: signed-out or expired visits to /app and /admin go to /login before any page runs; a Supabase outage still shows the retry page.
 - [ ] Remove the old `components/AcquireStorePills.tsx` and unused store-label helpers once nothing uses them.
 
 ## Business & growth

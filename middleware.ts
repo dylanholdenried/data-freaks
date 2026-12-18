@@ -7,6 +7,22 @@ type CookieToSet = { name: string; value: string; options?: CookieOptions };
 /** Stay well under Vercel's 25s middleware limit so a hung Auth call can't 504 the site. */
 const AUTH_TIMEOUT_MS = 8_000;
 
+/** Signed-in areas. A signed-out visitor is sent to /login before any page code runs. */
+const SIGNED_IN_PATH = /^\/(app|admin)(\/|$)/;
+
+/**
+ * Next renders a layout and its page at the same time, so the layout's own
+ * "not signed in → /login" redirect can lose the race to a page that assumes a
+ * user and crashes (an error screen instead of the login page). Redirecting
+ * here, before either runs, avoids that.
+ */
+function redirectToLogin(request: NextRequest): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = "/login";
+  url.search = "";
+  return NextResponse.redirect(url);
+}
+
 function hasSupabaseAuthCookie(request: NextRequest): boolean {
   return request.cookies
     .getAll()
@@ -23,6 +39,7 @@ export async function middleware(request: NextRequest) {
 
   // No session cookies → nothing to refresh; skip the Auth round-trip.
   if (!hasSupabaseAuthCookie(request)) {
+    if (SIGNED_IN_PATH.test(request.nextUrl.pathname)) return redirectToLogin(request);
     return NextResponse.next({
       request: { headers: request.headers },
     });
@@ -48,14 +65,16 @@ export async function middleware(request: NextRequest) {
   );
 
   let authError: unknown = null;
+  let hasUser = false;
   try {
-    const { error } = await Promise.race([
+    const { data, error } = await Promise.race([
       supabase.auth.getUser(),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("auth_timeout")), AUTH_TIMEOUT_MS)
       ),
     ]);
     authError = error;
+    hasUser = Boolean(data?.user);
   } catch (e) {
     authError = e;
   }
@@ -66,6 +85,21 @@ export async function middleware(request: NextRequest) {
   const isSessionRemoval = toApply.length > 0 && toApply.every((c) => c.value === "");
   if (authError && isSessionRemoval && !isDefinitiveAuthFailure(authError)) {
     toApply = [];
+  }
+
+  // Session really gone (expired, revoked or missing): go to /login now, and
+  // clear the dead cookies. An outage or timeout is not treated as signed out:
+  // the app layout shows its retry page for that.
+  if (
+    !hasUser &&
+    SIGNED_IN_PATH.test(request.nextUrl.pathname) &&
+    (authError == null || isDefinitiveAuthFailure(authError))
+  ) {
+    const redirect = redirectToLogin(request);
+    for (const { name, value, options } of toApply) {
+      redirect.cookies.set(name, value, options);
+    }
+    return redirect;
   }
 
   for (const { name, value } of toApply) {
