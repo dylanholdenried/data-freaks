@@ -32,6 +32,89 @@ import {
   type SimResult,
 } from "@/lib/profit-simulator/math";
 
+/**
+ * One page, two pitches (Dylan, 12/18):
+ * - acquire: the Profit Simulator. DealerACQ buys the cars ($500 each) and the store pays the software.
+ * - software: Software Value, for dealers who buy with their own team. The software lets that team buy
+ *   more cars a month; only the software is paid for (no per-car fee).
+ * The math and layout are the same; only the wording and the per-car fee change.
+ */
+export type SimVariant = "acquire" | "software";
+
+type Copy = {
+  title: string;
+  intro: string;
+  printTitle: string;
+  packHint: string;
+  buySection: string;
+  buyLabel: string;
+  buyHint?: string;
+  buyGross: string;
+  tradeLabel: string;
+  retailShare: string;
+  /** "With DealerACQ" / "With the software". */
+  withLabel: string;
+  /** Who the cost is: "DealerACQ" / "the software". */
+  cost: string;
+  costPossessive: string;
+  extraCars: string;
+  grossRow: string;
+  disclaimer: string;
+  rangeTitle: string;
+  summaryBuy: string;
+  summaryTrade: string;
+  chartAdded: string;
+};
+
+const COPY: Record<SimVariant, Copy> = {
+  acquire: {
+    title: "Profit Simulator",
+    intro: "Type in your store's numbers to see what DealerACQ purchases could add each month.",
+    printTitle: "what DealerACQ could add",
+    packHint: "Optional. Added back to gross on every car, DealerACQ cars too.",
+    buySection: "DealerACQ purchases (per store)",
+    buyLabel: "Cars DealerACQ buys a month",
+    buyGross: "Gross per DealerACQ car",
+    tradeLabel: "DealerACQ cars that bring a trade",
+    retailShare: "DealerACQ cars that add a retail trade",
+    withLabel: "With DealerACQ",
+    cost: "DealerACQ",
+    costPossessive: "DealerACQ's",
+    extraCars: "DealerACQ cars",
+    grossRow: "Gross on DealerACQ cars",
+    disclaimer: "Every DealerACQ purchase is counted as an extra sale.",
+    rangeTitle: "If DealerACQ cars gross less or more than yours",
+    summaryBuy: "Cars DealerACQ buys a month",
+    summaryTrade: "DealerACQ cars with a trade",
+    chartAdded: "Added by DealerACQ",
+  },
+  software: {
+    title: "Software Value",
+    intro:
+      "For stores that buy with their own team. Type in how many more cars a month the DealerACQ software lets your buyers find and buy, and see what they add against the software's cost.",
+    printTitle: "what the DealerACQ software could add",
+    packHint: "Optional. Added back to gross on every car, the extra cars too.",
+    buySection: "Extra cars your team buys (per store)",
+    buyLabel: "Extra cars a month with the software",
+    buyHint: "On top of what your buyers buy today, with the same team.",
+    buyGross: "Gross per extra car",
+    tradeLabel: "Extra cars that bring a trade",
+    retailShare: "Extra cars that add a retail trade",
+    withLabel: "With the software",
+    cost: "the software",
+    costPossessive: "the software's",
+    extraCars: "the extra cars",
+    grossRow: "Gross on the extra cars",
+    disclaimer: "Every extra car your team buys is counted as an extra sale.",
+    rangeTitle: "If the extra cars gross less or more than yours",
+    summaryBuy: "Extra cars your team buys a month",
+    summaryTrade: "Extra cars with a trade",
+    chartAdded: "Added by the extra cars",
+  },
+};
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 /** Gross per car from the typed boxes (pack optional); null until front and back are numbers. */
 function typedGrossPerCar(form: SimForm): number | null {
   const f = parseAmount(form.currentFront);
@@ -42,14 +125,14 @@ function typedGrossPerCar(form: SimForm): number | null {
 }
 
 /** Live helper: 50% with a trade × 50% retailed = 25% of DealerACQ cars add a retail trade. */
-function RetailTradeShare({ form }: { form: SimForm }) {
+function RetailTradeShare({ form, t: copy }: { form: SimForm; t: Copy }) {
   const t = parseAmount(form.tradePct);
   const r = parseAmount(form.tradeRetailPct);
   const ok = t != null && r != null && Number.isFinite(t) && Number.isFinite(r);
   const share = ok ? (t * r) / 100 : null;
   return (
     <div className="ps-field">
-      <p className="ps-label">DealerACQ cars that add a retail trade</p>
+      <p className="ps-label">{copy.retailShare}</p>
       <div className="ps-total" aria-live="polite">
         {share == null ? "—" : `${share % 1 === 0 ? share.toFixed(0) : share.toFixed(1)}%`}
       </div>
@@ -63,7 +146,9 @@ function perThousand(roi: number | null): string {
   return roi == null || !Number.isFinite(roi) ? "—" : fmt$(roi * 1000);
 }
 
-export default function ProfitSimulatorClient() {
+export default function ProfitSimulatorClient({ variant = "acquire" }: { variant?: SimVariant }) {
+  const t = COPY[variant];
+  const fee = variant === "software" ? 0 : ACQUIRE_FEE_PER_CAR;
   const [form, setForm] = useState<SimForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [calc, setCalc] = useState<{ form: SimForm; inputs: SimInputs; date: string } | null>(null);
@@ -76,7 +161,7 @@ export default function ProfitSimulatorClient() {
   function calculate() {
     const { inputs, errors: errs } = readForm(form);
     setErrors(errs);
-    setCalc(inputs ? { form, inputs, date: todayLabel() } : null);
+    setCalc(inputs ? { form, inputs: { ...inputs, acquireFeePerCar: fee }, date: todayLabel() } : null);
   }
 
   function clearAll() {
@@ -95,16 +180,13 @@ export default function ProfitSimulatorClient() {
       <header className="pc-head">
         <div>
           <p className="pc-kicker">Demo</p>
-          <h1 className="pc-title">Profit Simulator</h1>
-          <p className="pc-meta">
-            Type in your store&apos;s numbers to see what DealerACQ purchases could add each month. Nothing
-            you type is saved.
-          </p>
+          <h1 className="pc-title">{t.title}</h1>
+          <p className="pc-meta">{t.intro} Nothing you type is saved.</p>
         </div>
       </header>
 
       <PrintHeader
-        title={`${name ? `${name}: ` : ""}what DealerACQ could add`}
+        title={`${name ? `${name}: ` : ""}${t.printTitle}`}
         date={calc?.date ?? todayLabel()}
       />
 
@@ -162,7 +244,7 @@ export default function ProfitSimulatorClient() {
             />
             <Field
               label="Dealer pack per car"
-              hint="Optional. Added back to gross on every car, DealerACQ cars too."
+              hint={t.packHint}
               prefix="$"
               value={form.pack}
               onChange={set("pack")}
@@ -173,16 +255,17 @@ export default function ProfitSimulatorClient() {
         </section>
 
         <section className="pc-panel">
-          <p className="pc-panel-label">DealerACQ purchases (per store)</p>
+          <p className="pc-panel-label">{t.buySection}</p>
           <div className="ps-grid">
             <Field
-              label="Cars DealerACQ buys a month"
+              label={t.buyLabel}
+              hint={t.buyHint}
               value={form.acqUnits}
               onChange={set("acqUnits")}
               error={errors.acqUnits}
             />
             <TotalBox
-              label="Gross per DealerACQ car"
+              label={t.buyGross}
               value={grossPerCar}
               hint={`Assumed the same as your own cars. The results show ${RANGE_PCT}% lower and higher too.`}
             />
@@ -225,7 +308,7 @@ export default function ProfitSimulatorClient() {
             {form.includeTrades ? (
               <>
                 <Field
-                  label="DealerACQ cars that bring a trade"
+                  label={t.tradeLabel}
                   suffix="%"
                   value={form.tradePct}
                   onChange={set("tradePct")}
@@ -239,7 +322,7 @@ export default function ProfitSimulatorClient() {
                   onChange={set("tradeRetailPct")}
                   error={errors.tradeRetailPct}
                 />
-                <RetailTradeShare form={form} />
+                <RetailTradeShare form={form} t={t} />
               </>
             ) : null}
           </div>
@@ -259,22 +342,41 @@ export default function ProfitSimulatorClient() {
           ) : null}
         </div>
         <p className="ps-hint">
-          DealerACQ pricing: {fmt$(ACQUIRE_FEE_PER_CAR)} per car bought, plus software at $3,000 a month for one
-          store, $2,500 a store for two stores, or $2,000 a store for three or more.
+          {variant === "software" ? (
+            <>
+              DealerACQ software: $3,000 a month for one store, $2,500 a store for two stores, or $2,000 a store
+              for three or more. No per-car fee: your own team buys the cars.
+            </>
+          ) : (
+            <>
+              DealerACQ pricing: {fmt$(ACQUIRE_FEE_PER_CAR)} per car bought, plus software at $3,000 a month for
+              one store, $2,500 a store for two stores, or $2,000 a store for three or more.
+            </>
+          )}
         </p>
       </form>
 
-      {calc ? <Results inputs={calc.inputs} stale={stale} onRecalculate={calculate} /> : null}
+      {calc ? <Results inputs={calc.inputs} stale={stale} onRecalculate={calculate} t={t} /> : null}
 
       <section className="pc-panel ps-no-print">
         <p className="pc-panel-label">See it in a real example</p>
-        <p className="ps-body">
-          The Impact tab shows a dealer group&apos;s Pre-Owned results before and since DealerACQ started
-          buying for it.{" "}
-          <Link href="/app/acquire/performance?tab=impact" className="ps-link">
-            Open Acquire Performance → Impact
-          </Link>
-        </p>
+        {variant === "software" ? (
+          <p className="ps-body">
+            Buy-Box scores every model your store sells on front, back, turn and trades, so your buyers know
+            which cars to go after.{" "}
+            <Link href="/app/buy-box" className="ps-link">
+              Open Buy-Box
+            </Link>
+          </p>
+        ) : (
+          <p className="ps-body">
+            The Impact tab shows a dealer group&apos;s Pre-Owned results before and since DealerACQ started
+            buying for it.{" "}
+            <Link href="/app/acquire/performance?tab=impact" className="ps-link">
+              Open Acquire Performance → Impact
+            </Link>
+          </p>
+        )}
       </section>
     </div>
   );
@@ -284,10 +386,12 @@ function Results({
   inputs,
   stale,
   onRecalculate,
+  t,
 }: {
   inputs: SimInputs;
   stale: boolean;
   onRecalculate: () => void;
+  t: Copy;
 }) {
   const r = simulate(inputs);
   const scope = r.stores > 1 ? `all ${r.stores} stores` : "your store";
@@ -342,11 +446,13 @@ function Results({
 
       <section className="pc-panel ps-print-only">
         <p className="pc-panel-label">The numbers used (per store)</p>
-        <InputsSummary inputs={inputs} />
+        <InputsSummary inputs={inputs} t={t} />
       </section>
 
       <section className="pc-panel">
-        <p className="pc-panel-label">With DealerACQ: {scope}</p>
+        <p className="pc-panel-label">
+          {t.withLabel}: {scope}
+        </p>
         <div className="ps-kpis">
           <div className="pc-kpi">
             <div className="pc-kpi-label">Added cars a month</div>
@@ -365,21 +471,21 @@ function Results({
           <div className="pc-kpi">
             <div className="pc-kpi-label">Net profit a year</div>
             <div className={cn("pc-kpi-value", r.net >= 0 ? "green" : "red")}>{delta$(r.net * 12)}</div>
-            <div className="pc-kpi-sub">After DealerACQ&apos;s cost</div>
+            <div className="pc-kpi-sub">After {t.costPossessive} cost</div>
           </div>
           <div className="pc-kpi">
-            <div className="pc-kpi-label">Return on DealerACQ</div>
+            <div className="pc-kpi-label">Return on {t.cost}</div>
             <div className="pc-kpi-value amber">{multiple(r.roiMultiple)}</div>
             <div className="pc-kpi-sub">{perThousand(r.roiMultiple)} back per $1,000 spent</div>
           </div>
         </div>
-        <BreakEven inputs={inputs} />
+        <BreakEven inputs={inputs} t={t} />
       </section>
 
       <section className="pc-panel">
-        <p className="pc-panel-label">Today vs with DealerACQ, a month</p>
+        <p className="pc-panel-label">Today vs {t.withLabel.toLowerCase()}, a month</p>
         <p className="ps-hint ps-table-note">
-          DealerACQ cars at your own gross: {fmt$(r.acqGrossPerCar)} a car.
+          {cap(t.extraCars)} at your own gross: {fmt$(r.acqGrossPerCar)} a car.
         </p>
         <div className="pc-table-wrap">
           <table className="pc-table ps-table">
@@ -387,7 +493,7 @@ function Results({
               <tr>
                 <th>Measure</th>
                 <th>Today</th>
-                <th>With DealerACQ</th>
+                <th>{t.withLabel}</th>
                 <th>Change</th>
               </tr>
             </thead>
@@ -403,13 +509,13 @@ function Results({
             </tbody>
           </table>
         </div>
-        <GrossChart today={r.today.gross} added={addedGross} />
+        <GrossChart today={r.today.gross} added={addedGross} t={t} />
       </section>
 
-      <RangePanel inputs={inputs} />
+      <RangePanel inputs={inputs} t={t} />
 
       <section className="pc-panel">
-        <p className="pc-panel-label">Profit vs what DealerACQ costs</p>
+        <p className="pc-panel-label">Profit vs what {t.cost} costs</p>
         <div className="pc-table-wrap">
           <table className="pc-table ps-table">
             <thead>
@@ -422,7 +528,7 @@ function Results({
             <tbody>
               <tr>
                 <td>
-                  Gross on DealerACQ cars
+                  {t.grossRow}
                   <span className="ps-sub">
                     {cars(r.added.acqUnits)} cars × {fmt$(r.acqGrossPerCar)}
                   </span>
@@ -460,16 +566,18 @@ function Results({
                 <td>{fmt$(r.added.profit)}</td>
                 <td>{fmt$(r.added.profit * 12)}</td>
               </tr>
-              <tr>
-                <td>
-                  DealerACQ purchase fees
-                  <span className="ps-sub">
-                    {cars(r.added.acqUnits)} cars × {fmt$(ACQUIRE_FEE_PER_CAR)}
-                  </span>
-                </td>
-                <td className="ps-neg">−{fmt$(r.cost.acquireFees)}</td>
-                <td className="ps-neg">−{fmt$(r.cost.acquireFees * 12)}</td>
-              </tr>
+              {r.cost.acquireFees > 0 ? (
+                <tr>
+                  <td>
+                    DealerACQ purchase fees
+                    <span className="ps-sub">
+                      {cars(r.added.acqUnits)} cars × {fmt$(r.cost.acquireFees / Math.max(1, r.added.acqUnits))}
+                    </span>
+                  </td>
+                  <td className="ps-neg">−{fmt$(r.cost.acquireFees)}</td>
+                  <td className="ps-neg">−{fmt$(r.cost.acquireFees * 12)}</td>
+                </tr>
+              ) : null}
               <tr>
                 <td>
                   DealerACQ software
@@ -481,7 +589,7 @@ function Results({
                 <td className="ps-neg">−{fmt$(r.cost.software * 12)}</td>
               </tr>
               <tr className="ps-strong">
-                <td>Net profit after DealerACQ</td>
+                <td>Net profit after {t.cost}</td>
                 <td className={r.net >= 0 ? "ps-pos" : "ps-neg"}>{delta$(r.net)}</td>
                 <td className={r.net >= 0 ? "ps-pos" : "ps-neg"}>{delta$(r.net * 12)}</td>
               </tr>
@@ -491,18 +599,18 @@ function Results({
         <p className="ps-roi">
           {r.roiMultiple != null && r.roiMultiple > 0 ? (
             <>
-              <strong>{multiple(r.roiMultiple)} return:</strong> every $1,000 spent on DealerACQ brings back{" "}
+              <strong>{multiple(r.roiMultiple)} return:</strong> every $1,000 spent on {t.cost} brings back{" "}
               <strong>{perThousand(r.roiMultiple)}</strong> in profit.
             </>
           ) : (
-            <>Enter purchases to see the return on DealerACQ.</>
+            <>Enter cars bought to see the return on {t.cost}.</>
           )}
         </p>
       </section>
 
       <p className="ps-hint ps-disclaimer">
-        Estimate based on the numbers entered, not a guarantee. Every DealerACQ purchase is counted as an extra
-        sale. Results can differ with the market, the cars bought and how they are sold.
+        Estimate based on the numbers entered, not a guarantee. {t.disclaimer} Results can differ with the
+        market, the cars bought and how they are sold.
       </p>
 
       <SavePdfButton />
@@ -511,15 +619,17 @@ function Results({
 }
 
 /** How many purchases a month pay for DealerACQ; everything past that is profit. */
-function BreakEven({ inputs }: { inputs: SimInputs }) {
+function BreakEven({ inputs, t }: { inputs: SimInputs; t: Copy }) {
   const n = breakEvenUnitsPerStore(inputs);
   const perStore = inputs.stores > 1 ? " per store" : "";
   const entered = inputs.acqUnits;
   if (n == null) {
     return (
       <p className="ps-breakeven is-bad">
-        <strong>No break-even:</strong> at this gross, each car earns less than DealerACQ&apos;s{" "}
-        {fmt$(ACQUIRE_FEE_PER_CAR)} fee.
+        <strong>No break-even:</strong>{" "}
+        {(inputs.acquireFeePerCar ?? ACQUIRE_FEE_PER_CAR) > 0
+          ? `at this gross, each car earns less than DealerACQ's ${fmt$(inputs.acquireFeePerCar ?? ACQUIRE_FEE_PER_CAR)} fee.`
+          : "at this gross, the extra cars don't make money."}
       </p>
     );
   }
@@ -532,9 +642,9 @@ function BreakEven({ inputs }: { inputs: SimInputs }) {
       </strong>{" "}
       {covered
         ? extra > 0
-          ? `That covers DealerACQ's full cost; the other ${cars(extra)} ${extra === 1 ? "car is" : "cars are"} profit.`
-          : "That covers DealerACQ's full cost."
-        : `At ${cars(entered)} a month, DealerACQ costs more than it adds.`}
+          ? `That covers ${t.costPossessive} full cost; the other ${cars(extra)} ${extra === 1 ? "car is" : "cars are"} profit.`
+          : `That covers ${t.costPossessive} full cost.`
+        : `At ${cars(entered)} a month, ${t.cost} costs more than ${t.extraCars} add.`}
     </p>
   );
 }
@@ -546,21 +656,21 @@ const SCENARIOS: { key: ScenarioKey; label: string }[] = [
 ];
 
 /** The headline numbers if DealerACQ cars gross 25% less or more than the store's own cars. */
-function RangePanel({ inputs }: { inputs: SimInputs }) {
+function RangePanel({ inputs, t }: { inputs: SimInputs; t: Copy }) {
   const results = SCENARIOS.map((s) => ({ ...s, r: simulate(inputs, SCENARIO_FACTORS[s.key]) }));
   const rows: { label: string; value: (r: SimResult) => string; tone?: (r: SimResult) => string | undefined }[] = [
-    { label: "Gross per DealerACQ car", value: (r) => fmt$(r.acqGrossPerCar) },
+    { label: t.buyGross, value: (r) => fmt$(r.acqGrossPerCar) },
     { label: "Added gross a month", value: (r) => delta$(r.withAcq.gross - r.today.gross) },
     {
       label: "Net profit a year",
       value: (r) => delta$(r.net * 12),
       tone: (r) => (r.net >= 0 ? "ps-pos" : "ps-neg"),
     },
-    { label: "Return on DealerACQ", value: (r) => multiple(r.roiMultiple) },
+    { label: `Return on ${t.cost}`, value: (r) => multiple(r.roiMultiple) },
   ];
   return (
     <section className="pc-panel">
-      <p className="pc-panel-label">If DealerACQ cars gross less or more than yours</p>
+      <p className="pc-panel-label">{t.rangeTitle}</p>
       <div className="pc-table-wrap">
         <table className="pc-table ps-table ps-range">
           <thead>
@@ -588,27 +698,27 @@ function RangePanel({ inputs }: { inputs: SimInputs }) {
         </table>
       </div>
       <p className="ps-hint ps-range-note">
-        Expected is the projection in the table above: DealerACQ cars gross the same as yours. Low is {RANGE_PCT}%
-        lower and High is {RANGE_PCT}% higher on front and back gross. Packs, trade-ins, recon, cars bought and
-        DealerACQ&apos;s cost stay the same.
+        Expected is the projection in the table above: {t.extraCars} gross the same as yours. Low is {RANGE_PCT}%
+        lower and High is {RANGE_PCT}% higher on front and back gross. Packs, trade-ins, recon, cars bought and{" "}
+        {t.costPossessive} cost stay the same.
       </p>
     </section>
   );
 }
 
-function InputsSummary({ inputs }: { inputs: SimInputs }) {
+function InputsSummary({ inputs, t }: { inputs: SimInputs; t: Copy }) {
   const items: [string, string][] = [
     ["Stores", fmtN(inputs.stores)],
     ["Cars sold a month", cars(inputs.currentUnits)],
     ["Average front / back gross", `${fmt$(inputs.currentFront)} / ${fmt$(inputs.currentBack)}`],
   ];
   if (inputs.pack > 0) items.push(["Dealer pack per car", fmt$(inputs.pack)]);
-  items.push(["Cars DealerACQ buys a month", cars(inputs.acqUnits)]);
+  items.push([t.summaryBuy, cars(inputs.acqUnits)]);
   if (inputs.reconPerCar > 0) {
     items.push(["Recon per car / margin", `${fmt$(inputs.reconPerCar)} / ${fmtN(inputs.reconMarginPct, 0)}%`]);
   }
   if (inputs.includeTrades) {
-    items.push(["DealerACQ cars with a trade", `${fmtN(inputs.tradePct, 0)}%`]);
+    items.push([t.summaryTrade, `${fmtN(inputs.tradePct, 0)}%`]);
     items.push(["Trades retailed", `${fmtN(inputs.tradeRetailPct, 0)}%`]);
   }
   return (
@@ -624,7 +734,7 @@ function InputsSummary({ inputs }: { inputs: SimInputs }) {
 }
 
 /** Two stacked bars: gross a month today, and with DealerACQ (today's gross + what it adds). */
-function GrossChart({ today, added }: { today: number; added: number }) {
+function GrossChart({ today, added, t }: { today: number; added: number; t: Copy }) {
   const [hover, setHover] = useState<"today" | "added" | null>(null);
   const total = today + Math.max(0, added);
   const max = Math.max(1, total, today);
@@ -633,7 +743,7 @@ function GrossChart({ today, added }: { today: number; added: number }) {
     hover === "today"
       ? `Today's gross: ${fmt$(today)} a month`
       : hover === "added"
-        ? `Added by DealerACQ: ${delta$(added)} a month`
+        ? `${t.chartAdded}: ${delta$(added)} a month`
         : null;
   return (
     <div className="ps-chart" onMouseLeave={() => setHover(null)}>
@@ -642,7 +752,7 @@ function GrossChart({ today, added }: { today: number; added: number }) {
           <i className="impact-swatch is-other" /> Today&apos;s gross
         </span>
         <span>
-          <i className="impact-swatch is-acq" /> Added by DealerACQ
+          <i className="impact-swatch is-acq" /> {t.chartAdded}
         </span>
       </div>
       <div className="ps-bar-row">
@@ -653,7 +763,7 @@ function GrossChart({ today, added }: { today: number; added: number }) {
         <span className="ps-bar-value">{fmt$(today)}</span>
       </div>
       <div className="ps-bar-row">
-        <span className="ps-bar-label">With DealerACQ</span>
+        <span className="ps-bar-label">{t.withLabel}</span>
         <div className="ps-bar-track">
           <div className="ps-bar is-other" style={{ width: w(today) }} onMouseEnter={() => setHover("today")} />
           {added > 0 ? (

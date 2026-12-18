@@ -45,7 +45,16 @@ export type SimInputs = {
   tradePct: number;
   /** Percent of those trades the store retails; the rest are wholesaled at $0. */
   tradeRetailPct: number;
+  /**
+   * DealerACQ's fee per car bought; ACQUIRE_FEE_PER_CAR ($500) when left out. The Software Value
+   * page passes 0: the dealer's own team buys the extra cars, so only the software is paid for.
+   */
+  acquireFeePerCar?: number;
 };
+
+function feePerCar(i: SimInputs): number {
+  return Math.max(0, i.acquireFeePerCar ?? ACQUIRE_FEE_PER_CAR);
+}
 
 export type SimSide = {
   units: number;
@@ -141,7 +150,7 @@ export function breakEvenUnitsPerStore(i: SimInputs): number | null {
   const stores = Math.max(1, Math.floor(i.stores));
   const c = perCar(i, 1);
   const profitPerPurchase = c.acqGross + c.tradeShare * c.storeGross + (1 + c.tradeShare) * c.reconProfit;
-  const margin = profitPerPurchase - ACQUIRE_FEE_PER_CAR;
+  const margin = profitPerPurchase - feePerCar(i);
   if (margin <= 0) return null;
   return Math.max(1, Math.ceil(softwareFeePerStore(stores) / margin - 1e-9));
 }
@@ -182,7 +191,7 @@ export function simulate(i: SimInputs, factor: number = 1): SimResult {
   const profit = acqGross + tradeGross + reconProfit;
 
   const perStore = softwareFeePerStore(stores);
-  const acquireFees = acqUnits * ACQUIRE_FEE_PER_CAR * stores;
+  const acquireFees = acqUnits * feePerCar(i) * stores;
   const software = perStore * stores;
   const costTotal = acquireFees + software;
 

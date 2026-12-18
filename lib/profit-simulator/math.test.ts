@@ -35,6 +35,21 @@ describe("softwareFeePerStore", () => {
 });
 
 describe("simulate", () => {
+  it("Software Value: no per-car fee, only the software is paid for", () => {
+    // 20 extra cars × $3,000 = $60,000 a month against $3,000 of software (one store).
+    const r = simulate({ ...base, acquireFeePerCar: 0 });
+    expect(r.added.profit).toBe(60_000);
+    expect(r.cost).toEqual({ acquireFees: 0, softwareFeePerStore: 3000, software: 3000, total: 3000 });
+    expect(r.net).toBe(57_000);
+    expect(r.roiMultiple).toBe(20);
+    // $3,000 of software ÷ $3,000 a car = 1 car; with the fee it is still 1 ($2,500 a car).
+    expect(breakEvenUnitsPerStore({ ...base, acquireFeePerCar: 0 })).toBe(1);
+    // A thin $1,000 a car: 3 cars pay for the software; with DealerACQ's $500 fee it takes 6.
+    const thin = { ...base, currentFront: 400, currentBack: 600 };
+    expect(breakEvenUnitsPerStore({ ...thin, acquireFeePerCar: 0 })).toBe(3);
+    expect(breakEvenUnitsPerStore(thin)).toBe(6);
+  });
+
   it("DealerACQ cars gross the same as the store's own and add on top (one store)", () => {
     const r = simulate(base);
     expect(r.today).toEqual({ units: 100, front: 140_000, back: 160_000, pack: 0, gross: 300_000 });

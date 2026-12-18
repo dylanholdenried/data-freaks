@@ -18,6 +18,7 @@ import {
   ShoppingBag,
   BarChart3,
   Calculator,
+  Gauge,
   CreditCard,
   Disc3,
   Tag,
@@ -142,6 +143,12 @@ const DEMO_LINKS: NavItem[] = [
     label: "Profit Simulator",
     icon: Calculator,
     match: (p) => p.startsWith("/app/profit-simulator"),
+  },
+  {
+    href: "/app/software-value",
+    label: "Software Value",
+    icon: Gauge,
+    match: (p) => p.startsWith("/app/software-value"),
   },
   // Buyer vs DealerACQ is hidden for now (Dylan, 12/18); it stays on the roadmap.
 ];
