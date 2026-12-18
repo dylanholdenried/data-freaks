@@ -323,6 +323,7 @@ export default function ImpactTab({
                 <th>Front</th>
                 <th>Back</th>
                 <th>Total</th>
+                <th>Total gross</th>
                 <th>Days</th>
                 <th>After 60d</th>
                 <th>Trade %</th>
@@ -336,6 +337,8 @@ export default function ImpactTab({
                   <td>{show(r.avgFront, "$")}</td>
                   <td>{show(r.avgBack, "$")}</td>
                   <td>{show(r.avgTotal, "$")}</td>
+                  {/* Average total gross × cars sold. */}
+                  <td>{show(r.avgTotal == null ? null : r.avgTotal * r.sold, "$")}</td>
                   <td>{show(r.avgDays, "days")}</td>
                   <td>{show(r.over60Pct, "pct")}</td>
                   <td>{show(r.tradePct, "pct")}</td>
