@@ -226,6 +226,14 @@ export type SimForm = {
   tradeRetailPct: string;
 };
 
+/**
+ * Starting trade numbers (Dylan, 12/18), from Jim Butler's history: DealerACQ cars brought a trade
+ * 30% of the time (134 of 443 since Jan 2025), and about 55% of settled trades were retailed
+ * (Aug-Oct 2026, followed by VIN). Editable for each demo.
+ */
+export const DEFAULT_TRADE_PCT = "30";
+export const DEFAULT_TRADE_RETAIL_PCT = "55";
+
 export const EMPTY_FORM: SimForm = {
   dealership: "",
   stores: "",
@@ -237,8 +245,8 @@ export const EMPTY_FORM: SimForm = {
   reconPerCar: "",
   reconMarginPct: "",
   includeTrades: false,
-  tradePct: "",
-  tradeRetailPct: "",
+  tradePct: DEFAULT_TRADE_PCT,
+  tradeRetailPct: DEFAULT_TRADE_RETAIL_PCT,
 };
 
 /** "$1,450", "1450.50", " 1,450 " → 1450.5; blank → null; anything else → NaN. */

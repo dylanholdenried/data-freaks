@@ -18,7 +18,6 @@ import {
   ShoppingBag,
   BarChart3,
   Calculator,
-  UserRound,
   CreditCard,
   Disc3,
   Tag,
@@ -144,12 +143,7 @@ const DEMO_LINKS: NavItem[] = [
     icon: Calculator,
     match: (p) => p.startsWith("/app/profit-simulator"),
   },
-  {
-    href: "/app/buyer-vs-dealeracq",
-    label: "Buyer vs DealerACQ",
-    icon: UserRound,
-    match: (p) => p.startsWith("/app/buyer-vs-dealeracq"),
-  },
+  // Buyer vs DealerACQ is hidden for now (Dylan, 12/18); it stays on the roadmap.
 ];
 
 const ACCOUNT_LINKS: NavItem[] = [

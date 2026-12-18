@@ -234,10 +234,15 @@ describe("readForm", () => {
     expect(readForm({ ...filled, pack: "-5" }).errors.pack).toBeDefined();
   });
 
+  it("starts trades at Jim Butler's 30% with a trade and 55% retailed", () => {
+    const on = readForm({ ...filled, includeTrades: true }).inputs;
+    expect(on).toMatchObject({ tradePct: 30, tradeRetailPct: 55 });
+  });
+
   it("needs the trade share once the switch is on", () => {
-    expect(readForm({ ...filled, includeTrades: true }).errors.tradePct).toBeDefined();
+    expect(readForm({ ...filled, includeTrades: true, tradePct: "" }).errors.tradePct).toBeDefined();
     expect(readForm({ ...filled, includeTrades: true, tradePct: "120" }).errors.tradePct).toBeDefined();
-    expect(readForm({ ...filled, includeTrades: true, tradePct: "50" }).errors.tradeRetailPct).toBeDefined();
+    expect(readForm({ ...filled, includeTrades: true, tradeRetailPct: "" }).errors.tradeRetailPct).toBeDefined();
     expect(readForm({ ...filled, includeTrades: true, tradePct: "50", tradeRetailPct: "150" }).errors.tradeRetailPct).toBeDefined();
     const ok = readForm({ ...filled, includeTrades: true, tradePct: "50", tradeRetailPct: "50" }).inputs;
     expect(ok).toMatchObject({ tradePct: 50, tradeRetailPct: 50 });
