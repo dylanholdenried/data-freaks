@@ -803,21 +803,14 @@ function ExtraCarsStep({
       )}
 
       {columns.length ? (
-        <>
-          <p className="ps-compare-note">
-            Two ways to show what one extra car is worth. Pick the one you like and the other goes away.
+        <div className="ps-breakdown">
+          <p className="ps-group-label">What one extra car is worth</p>
+          <BreakdownBars columns={columns} t={t} />
+          <p className="ps-hint ps-breakdown-note">
+            Recon profit is recon per car × your margin. Trade profit is the share of cars that add a retail
+            trade × that trade&apos;s gross and recon profit. Wholesaled trades count as $0.
           </p>
-          <div className="ps-breakdown-options">
-            <div>
-              <p className="ps-option-tag">Option A · List</p>
-              <BreakdownList columns={columns} t={t} />
-            </div>
-            <div>
-              <p className="ps-option-tag">Option B · Bar</p>
-              <BreakdownBars columns={columns} t={t} />
-            </div>
-          </div>
-        </>
+        </div>
       ) : null}
       <BreakEvenHint form={form} />
     </section>
@@ -841,45 +834,7 @@ const LINES: BreakdownLine[] = [
   },
 ];
 
-/** Option A: a receipt-style list, one column per store. */
-function BreakdownList({ columns, t }: { columns: { name: string; b: CarBreakdown }[]; t: Copy }) {
-  const one = columns.length === 1;
-  return (
-    <div className="pc-table-wrap">
-      <table className="pc-table ps-table ps-receipt">
-        <thead>
-          <tr>
-            <th>{t.buyGross}</th>
-            {columns.map((c) => (
-              <th key={c.name}>{one ? "Per car" : c.name}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {LINES.map((l) => (
-            <tr key={l.key}>
-              <td>
-                {l.label}
-                {one && l.sub(columns[0].b) ? <span className="ps-sub">{l.sub(columns[0].b)}</span> : null}
-              </td>
-              {columns.map((c) => (
-                <td key={c.name}>{fmt$(c.b[l.key])}</td>
-              ))}
-            </tr>
-          ))}
-          <tr className="ps-strong">
-            <td>Total per extra car</td>
-            {columns.map((c) => (
-              <td key={c.name}>{fmt$(c.b.total)}</td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Option B: one bar per store, split into the same parts, with each part labeled. */
+/** One bar per store, split into the same parts, with each part labeled. */
 function BreakdownBars({ columns, t }: { columns: { name: string; b: CarBreakdown }[]; t: Copy }) {
   const max = Math.max(1, ...columns.map((c) => c.b.total));
   return (
@@ -908,7 +863,7 @@ function BreakdownBars({ columns, t }: { columns: { name: string; b: CarBreakdow
                   key={l.key}
                   className={`ps-bd-seg ps-bd-s${i + 1}`}
                   style={{ width: `${(c.b[l.key] / max) * 100}%` }}
-                  title={`${l.label}: ${fmt$(c.b[l.key])}`}
+                  title={`${l.label}: ${fmt$(c.b[l.key])}${l.sub(c.b) ? ` (${l.sub(c.b)})` : ""}`}
                 />
               ) : null
             )}

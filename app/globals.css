@@ -6747,31 +6747,12 @@ dialog.ps-modal::backdrop {
   font-size: 13px;
   font-weight: 700;
 }
-/* What one extra car is worth: two styles to pick from (12/18). */
-.ps-compare-note {
-  margin: 20px 0 10px;
-  padding: 8px 12px;
-  border: 1px dashed var(--da-amber);
-  border-radius: 8px;
-  color: var(--da-text);
-  font-size: 13px;
+/* What one extra car is worth, as one labeled bar per store (Dylan picked the bar, 12/18). */
+.ps-breakdown {
+  margin-top: 18px;
 }
-.ps-breakdown-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-  gap: 16px;
-}
-.ps-option-tag {
-  margin: 0 0 6px;
-  color: var(--da-amber);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.ps-receipt td:not(:first-child),
-.ps-receipt th:not(:first-child) {
-  text-align: right;
+.ps-breakdown-note {
+  margin-top: 8px;
 }
 .ps-bd {
   --bd-1: #338ced;
