@@ -498,8 +498,11 @@ Full design audit of every page at 1440, 1024, 768 and 390 wide, then fixes on b
 - [x] Jim Butler stores still tag cars "Dylan Purchase" (store setting `purchase_source_name`, stored on existing cars). Decided 12/17: leave it as is.
 - [ ] Footer privacy / terms / contact pages (need Dylan's wording).
 - [ ] Demo screens for Buy Sheet, Acquire and Inventory Command.
-- [ ] Demo Profit Center ignores the month picker.
-- [ ] Purchases page loads slowly.
+- [x] Demo Profit Center ignores the month picker. (Fixed 12/17: the date range filters the demo data.)
+- [x] Demo Dashboard, Sales Registry and Profit Center rebuilt to match the live pages (12/17), on demo data only. Pages the demo lacks show a lock and point to sign-up.
+- [ ] Later: share the live Dashboard/Registry pieces with the demo (export them with swappable links) so the demo can't drift from the live pages again.
+- [x] Purchases page loads slowly. (Fixed 12/17: lookups run together, about 3x faster on the database side; no behavior change.)
+- [ ] Purchases: stage history is capped at 1,000 records, and Jim Butler has hit it, so "days in step" can be off on older cars. Small fix; Dylan to OK.
 - [ ] Remove the old `components/AcquireStorePills.tsx` and unused store-label helpers once nothing uses them.
 
 ## Business & growth
