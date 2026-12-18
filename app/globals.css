@@ -6203,13 +6203,27 @@ html {
   padding: 11px 22px;
   font-size: 13px;
 }
+/* Calculators read like a one-page report: cap the width so tables don't stretch edge to edge. */
+.ps-root > * {
+  max-width: 1080px;
+}
 .ps-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 16px;
 }
+.ps-kpis .pc-kpi {
+  container-type: inline-size;
+}
+/* Numbers stay on one line: the font shrinks with the tile instead of wrapping. */
 .ps-kpis .pc-kpi-value {
-  font-size: clamp(20px, 2.6vw, 30px);
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-size: clamp(16px, 12.5cqi, 30px);
+}
+.ps-table-note {
+  margin: -4px 0 10px;
 }
 .pc-table.ps-table {
   min-width: 0;
@@ -6424,4 +6438,18 @@ html {
 }
 .ps-range-note {
   margin-top: 8px;
+}
+.ps-table td.ps-muted-cell {
+  color: var(--da-muted);
+}
+.ps-checklist {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--da-text);
+}
+.ps-checklist li::marker {
+  color: var(--da-amber);
 }

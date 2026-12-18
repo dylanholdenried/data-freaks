@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_FORM,
+  SCENARIO_FACTORS,
+  breakEvenUnitsPerStore,
   parseAmount,
   readForm,
   simulate,
   softwareFeePerStore,
-  breakEvenUnitsPerStore,
-  SCENARIO_FACTORS,
   type SimInputs,
 } from "./math";
 
@@ -15,9 +15,8 @@ const base: SimInputs = {
   currentUnits: 100,
   currentFront: 1400,
   currentBack: 1600,
+  pack: 0,
   acqUnits: 20,
-  acqFront: 1500,
-  acqBack: 2000,
   reconPerCar: 0,
   reconMarginPct: 0,
   includeTrades: false,
@@ -34,24 +33,35 @@ describe("softwareFeePerStore", () => {
 });
 
 describe("simulate", () => {
-  it("adds DealerACQ cars on top of today's sales (one store)", () => {
+  it("DealerACQ cars gross the same as the store's own and add on top (one store)", () => {
     const r = simulate(base);
-    expect(r.today).toEqual({ units: 100, front: 140_000, back: 160_000, gross: 300_000 });
-    expect(r.withAcq).toEqual({ units: 120, front: 170_000, back: 200_000, gross: 370_000 });
-    expect(r.added.acqGross).toBe(70_000);
-    expect(r.added.profit).toBe(70_000);
+    expect(r.today).toEqual({ units: 100, front: 140_000, back: 160_000, pack: 0, gross: 300_000 });
+    expect(r.withAcq).toEqual({ units: 120, front: 168_000, back: 192_000, pack: 0, gross: 360_000 });
+    expect(r.acqGrossPerCar).toBe(3000);
+    expect(r.added.acqGross).toBe(60_000);
+    expect(r.added.profit).toBe(60_000);
     // 20 × $500 + $3,000 software
     expect(r.cost).toEqual({ acquireFees: 10_000, softwareFeePerStore: 3000, software: 3000, total: 13_000 });
-    expect(r.net).toBe(57_000);
-    expect(r.roiMultiple).toBeCloseTo(70_000 / 13_000, 10);
+    expect(r.net).toBe(47_000);
+    expect(r.roiMultiple).toBeCloseTo(60_000 / 13_000, 10);
     expect(r.unitsLiftPct).toBeCloseTo(20, 10);
-    expect(r.grossLiftPct).toBeCloseTo((70_000 / 300_000) * 100, 10);
+    expect(r.grossLiftPct).toBeCloseTo(20, 10);
+  });
+
+  it("adds packs back to gross on today's cars and DealerACQ cars", () => {
+    const r = simulate({ ...base, pack: 500 });
+    expect(r.today.pack).toBe(50_000);
+    expect(r.today.gross).toBe(350_000);
+    expect(r.storeGrossPerCar).toBe(3500);
+    expect(r.acqGrossPerCar).toBe(3500);
+    expect(r.withAcq.pack).toBe(60_000);
+    expect(r.added.acqGross).toBe(70_000);
   });
 
   it("multiplies per-store numbers by the number of stores and uses the group price", () => {
     const r = simulate({ ...base, stores: 3 });
     expect(r.today.units).toBe(300);
-    expect(r.withAcq.gross).toBe(370_000 * 3);
+    expect(r.withAcq.gross).toBe(360_000 * 3);
     expect(r.added.acqUnits).toBe(60);
     // 60 × $500 + 3 × $2,000
     expect(r.cost.total).toBe(30_000 + 6_000);
@@ -62,18 +72,19 @@ describe("simulate", () => {
     expect(simulate({ ...base, stores: 2 }).cost.software).toBe(5000);
   });
 
-  it("trade-ins sell at the store's own gross, only when switched on", () => {
+  it("trade-ins sell at the store's own gross (pack included), only when switched on", () => {
     const off = simulate({ ...base, tradePct: 50 });
     expect(off.added.tradeUnits).toBe(0);
-    const on = simulate({ ...base, includeTrades: true, tradePct: 50 });
+    const on = simulate({ ...base, pack: 500, includeTrades: true, tradePct: 50 });
     expect(on.added.tradeUnits).toBe(10);
-    expect(on.added.tradeGross).toBe(10 * 3000);
+    expect(on.added.tradeGross).toBe(10 * 3500);
     expect(on.withAcq.units).toBe(130);
-    expect(on.withAcq.front).toBe(140_000 + 20 * 1500 + 10 * 1400);
-    expect(on.added.profit).toBe(70_000 + 30_000);
+    expect(on.withAcq.front).toBe(140_000 + 30 * 1400);
+    expect(on.withAcq.pack).toBe(130 * 500);
+    expect(on.added.profit).toBe(70_000 + 35_000);
   });
 
-  it("recon profit is recon × margin on every added car", () => {
+  it("recon profit is recon × margin on every added car, trade-ins included", () => {
     const r = simulate({ ...base, reconPerCar: 1200, reconMarginPct: 50 });
     expect(r.added.reconProfit).toBe(20 * 600);
     const withTrades = simulate({
@@ -85,8 +96,8 @@ describe("simulate", () => {
     });
     expect(withTrades.added.reconProfit).toBe(30 * 600);
     // Recon is service-department profit, not vehicle gross.
-    expect(withTrades.withAcq.gross).toBe(300_000 + 70_000 + 30_000);
-    expect(withTrades.added.profit).toBe(70_000 + 30_000 + 18_000);
+    expect(withTrades.withAcq.gross).toBe(300_000 + 60_000 + 30_000);
+    expect(withTrades.added.profit).toBe(60_000 + 30_000 + 18_000);
   });
 
   it("no purchases: cost is just the software, no division by zero", () => {
@@ -96,6 +107,66 @@ describe("simulate", () => {
     const empty = simulate({ ...base, currentUnits: 0 });
     expect(empty.unitsLiftPct).toBeNull();
     expect(empty.grossLiftPct).toBeNull();
+  });
+});
+
+describe("simulate with a range factor", () => {
+  it("moves only DealerACQ cars' front and back", () => {
+    const i = { ...base, pack: 500, includeTrades: true, tradePct: 50, reconPerCar: 1200, reconMarginPct: 50 };
+    const low = simulate(i, SCENARIO_FACTORS.low);
+    expect(low.today.gross).toBe(350_000);
+    // (1,400 + 1,600) × 0.75 + 500 pack
+    expect(low.acqGrossPerCar).toBe(2750);
+    expect(low.added.acqGross).toBe(20 * 2750);
+    expect(low.added.tradeGross).toBe(10 * 3500);
+    expect(low.added.reconProfit).toBe(30 * 600);
+    expect(low.cost.total).toBe(13_000);
+    const high = simulate(i, SCENARIO_FACTORS.high);
+    expect(high.acqGrossPerCar).toBe(3750 + 500);
+    expect(simulate(i, SCENARIO_FACTORS.expected)).toEqual(simulate(i));
+  });
+
+  it("makes a negative front worse in the low case, not better", () => {
+    const low = simulate({ ...base, currentFront: -400, currentBack: 2000 }, SCENARIO_FACTORS.low);
+    // Front −$400 → −$500; back $2,000 → $1,500.
+    expect(low.added.acqGross).toBe(20 * (-500 + 1500));
+  });
+});
+
+describe("breakEvenUnitsPerStore", () => {
+  it("covers the software with the profit left after the $500 fee", () => {
+    // $3,000 a car − $500 fee = $2,500 a car; one store's software is $3,000 → 2 cars.
+    expect(breakEvenUnitsPerStore(base)).toBe(2);
+    // $1,500 − $500 = $1,000 a car → 3 cars for $3,000.
+    expect(breakEvenUnitsPerStore({ ...base, currentFront: 700, currentBack: 800 })).toBe(3);
+    // Three stores pay $2,000 each → 2 cars a store at $1,000 a car.
+    expect(breakEvenUnitsPerStore({ ...base, stores: 3, currentFront: 700, currentBack: 800 })).toBe(2);
+    // A $500 pack: $3,500 − $500 = $3,000 → 1 car.
+    expect(breakEvenUnitsPerStore({ ...base, pack: 500 })).toBe(1);
+  });
+
+  it("rounds up to a whole car", () => {
+    // $1,800 − $500 = $1,300; $3,000 / $1,300 = 2.3 → 3 cars.
+    expect(breakEvenUnitsPerStore({ ...base, currentFront: 900, currentBack: 900 })).toBe(3);
+  });
+
+  it("counts trade-ins and recon in the profit per car", () => {
+    // $1,000 + 50% × $1,000 trade + 1.5 × $300 recon − $500 = $1,450 → 3 cars.
+    const i = {
+      ...base,
+      currentFront: 400,
+      currentBack: 600,
+      includeTrades: true,
+      tradePct: 50,
+      reconPerCar: 600,
+      reconMarginPct: 50,
+    };
+    expect(breakEvenUnitsPerStore(i)).toBe(3);
+  });
+
+  it("is null when a car earns no more than the fee", () => {
+    expect(breakEvenUnitsPerStore({ ...base, currentFront: 200, currentBack: 300 })).toBeNull();
+    expect(breakEvenUnitsPerStore({ ...base, currentFront: -900, currentBack: 300 })).toBeNull();
   });
 });
 
@@ -120,22 +191,22 @@ describe("readForm", () => {
     currentFront: "$1,400",
     currentBack: "1600",
     acqUnits: "20",
-    acqFront: "1500",
-    acqBack: "2000",
   };
 
   it("starts blank and asks for every required box", () => {
     const { inputs, errors } = readForm(EMPTY_FORM);
     expect(inputs).toBeNull();
     expect(Object.keys(errors).sort()).toEqual(
-      ["acqBack", "acqFront", "acqUnits", "currentBack", "currentFront", "currentUnits", "stores"].sort()
+      ["acqUnits", "currentBack", "currentFront", "currentUnits", "stores"].sort()
     );
   });
 
-  it("accepts a filled form; recon and trades are optional", () => {
+  it("accepts a filled form; pack, recon and trades are optional", () => {
     const { inputs, errors } = readForm(filled);
     expect(errors).toEqual({});
-    expect(inputs).toMatchObject({ stores: 2, currentFront: 1400, reconPerCar: 0, tradePct: 0 });
+    expect(inputs).toMatchObject({ stores: 2, currentFront: 1400, pack: 0, reconPerCar: 0, tradePct: 0 });
+    expect(readForm({ ...filled, pack: "$450" }).inputs?.pack).toBe(450);
+    expect(readForm({ ...filled, pack: "-5" }).errors.pack).toBeDefined();
   });
 
   it("needs the trade share once the switch is on", () => {
@@ -155,59 +226,5 @@ describe("readForm", () => {
     expect(readForm({ ...filled, stores: "0" }).errors.stores).toBeDefined();
     expect(readForm({ ...filled, acqUnits: "-5" }).errors.acqUnits).toBeDefined();
     expect(readForm({ ...filled, currentFront: "-250" }).inputs?.currentFront).toBe(-250);
-  });
-});
-
-describe("breakEvenUnitsPerStore", () => {
-  it("covers the software with the profit left after the $500 fee", () => {
-    // $3,500 a car − $500 fee = $3,000 a car; one store's software is $3,000 → 1 car.
-    expect(breakEvenUnitsPerStore(base)).toBe(1);
-    // $1,500 − $500 = $1,000 a car → 3 cars for $3,000.
-    expect(breakEvenUnitsPerStore({ ...base, acqFront: 700, acqBack: 800 })).toBe(3);
-    // Three stores pay $2,000 each → 2 cars a store at $1,000 a car.
-    expect(breakEvenUnitsPerStore({ ...base, stores: 3, acqFront: 700, acqBack: 800 })).toBe(2);
-  });
-
-  it("rounds up to a whole car", () => {
-    // $1,800 − $500 = $1,300; $3,000 / $1,300 = 2.3 → 3 cars.
-    expect(breakEvenUnitsPerStore({ ...base, acqFront: 900, acqBack: 900 })).toBe(3);
-  });
-
-  it("counts trade-ins and recon in the profit per car", () => {
-    // $1,000 + 50% × $3,000 trade + 1.5 × $300 recon − $500 = $2,450 → 2 cars.
-    const i = {
-      ...base,
-      acqFront: 400,
-      acqBack: 600,
-      includeTrades: true,
-      tradePct: 50,
-      reconPerCar: 600,
-      reconMarginPct: 50,
-    };
-    expect(breakEvenUnitsPerStore(i)).toBe(2);
-  });
-
-  it("is null when a car earns no more than the fee", () => {
-    expect(breakEvenUnitsPerStore({ ...base, acqFront: 200, acqBack: 300 })).toBeNull();
-    expect(breakEvenUnitsPerStore({ ...base, acqFront: -900, acqBack: 300 })).toBeNull();
-  });
-});
-
-describe("simulate with a range factor", () => {
-  it("moves only the profit on added cars", () => {
-    const low = simulate({ ...base, includeTrades: true, tradePct: 50 }, SCENARIO_FACTORS.low);
-    expect(low.today.gross).toBe(300_000);
-    expect(low.added.acqGross).toBe(70_000 * 0.75);
-    expect(low.added.tradeGross).toBe(30_000 * 0.75);
-    expect(low.cost.total).toBe(13_000);
-    const high = simulate(base, SCENARIO_FACTORS.high);
-    expect(high.added.acqGross).toBe(70_000 * 1.25);
-    expect(simulate(base, SCENARIO_FACTORS.expected)).toEqual(simulate(base));
-  });
-
-  it("makes a negative front worse in the low case, not better", () => {
-    const low = simulate({ ...base, acqFront: -400, acqBack: 2000 }, SCENARIO_FACTORS.low);
-    // Front −$400 → −$500; back $2,000 → $1,500.
-    expect(low.added.acqGross).toBe(20 * (-500 + 1500));
   });
 });

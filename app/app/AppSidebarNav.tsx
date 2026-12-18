@@ -18,6 +18,7 @@ import {
   ShoppingBag,
   BarChart3,
   Calculator,
+  UserRound,
   CreditCard,
   Disc3,
   Tag,
@@ -142,6 +143,12 @@ const DEMO_LINKS: NavItem[] = [
     label: "Profit Simulator",
     icon: Calculator,
     match: (p) => p.startsWith("/app/profit-simulator"),
+  },
+  {
+    href: "/app/buyer-vs-dealeracq",
+    label: "Buyer vs DealerACQ",
+    icon: UserRound,
+    match: (p) => p.startsWith("/app/buyer-vs-dealeracq"),
   },
 ];
 

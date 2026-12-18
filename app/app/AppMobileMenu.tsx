@@ -49,7 +49,15 @@ const SECTIONS: { title: string; links: NavItem[] }[] = [
   },
   // The Demo section never shows on the live site.
   ...(IS_DEMO
-    ? [{ title: "Demo", links: [{ href: "/app/profit-simulator", label: "Profit Simulator" }] }]
+    ? [
+        {
+          title: "Demo",
+          links: [
+            { href: "/app/profit-simulator", label: "Profit Simulator" },
+            { href: "/app/buyer-vs-dealeracq", label: "Buyer vs DealerACQ" },
+          ],
+        },
+      ]
     : []),
 ];
 

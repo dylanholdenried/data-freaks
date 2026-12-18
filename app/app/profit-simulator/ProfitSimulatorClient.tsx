@@ -1,140 +1,55 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { fmt$, fmtN } from "@/app/app/profit-center/format";
 import {
+  Field,
+  PrintHeader,
+  SavePdfButton,
+  TotalBox,
+  cars,
+  delta$,
+  deltaN,
+  liftPct,
+  multiple,
+  todayLabel,
+} from "@/components/demo/sim-ui";
+import {
   ACQUIRE_FEE_PER_CAR,
+  EMPTY_FORM,
   RANGE_PCT,
   SCENARIO_FACTORS,
   breakEvenUnitsPerStore,
-  EMPTY_FORM,
   parseAmount,
   readForm,
   simulate,
   type FieldKey,
+  type ScenarioKey,
   type SimForm,
   type SimInputs,
-  type ScenarioKey,
   type SimResult,
 } from "@/lib/profit-simulator/math";
 
-/** Money with a sign, for changes: +$12,000 / −$400. */
-function delta$(v: number): string {
-  const r = Math.round(v);
-  if (r === 0) return "$0";
-  return `${r > 0 ? "+" : "−"}${fmt$(Math.abs(r))}`;
+/** Gross per car from the typed boxes (pack optional); null until front and back are numbers. */
+function typedGrossPerCar(form: SimForm): number | null {
+  const f = parseAmount(form.currentFront);
+  const b = parseAmount(form.currentBack);
+  const p = parseAmount(form.pack) ?? 0;
+  if (f == null || b == null || ![f, b, p].every(Number.isFinite)) return null;
+  return f + b + Math.max(0, p);
 }
 
-function deltaN(v: number): string {
-  const r = Math.round(v * 10) / 10;
-  if (r === 0) return "0";
-  return `${r > 0 ? "+" : "−"}${fmtN(Math.abs(r), Number.isInteger(r) ? 0 : 1)}`;
-}
-
-/** Car counts: whole numbers stay whole, trade-in fractions show one decimal (6.6). */
-function cars(v: number): string {
-  const r = Math.round(v * 10) / 10;
-  return fmtN(r, Number.isInteger(r) ? 0 : 1);
-}
-
-function liftPct(v: number | null): string {
-  if (v == null || !Number.isFinite(v)) return "";
-  return ` (${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%)`;
-}
-
-function multiple(v: number | null): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  return `${v.toFixed(1)}×`;
-}
-
-function todayLabel(): string {
-  return new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-}
-
-/** Total gross per car from two typed boxes; null until both are numbers. */
-function typedTotal(front: string, back: string): number | null {
-  const f = parseAmount(front);
-  const b = parseAmount(back);
-  if (f == null || b == null || !Number.isFinite(f) || !Number.isFinite(b)) return null;
-  return f + b;
-}
-
-function Field({
-  label,
-  hint,
-  value,
-  onChange,
-  error,
-  prefix,
-  suffix,
-  placeholder,
-  inputMode = "decimal",
-}: {
-  label: string;
-  hint?: string;
-  value: string;
-  onChange: (v: string) => void;
-  error?: string;
-  prefix?: string;
-  suffix?: string;
-  placeholder?: string;
-  inputMode?: "decimal" | "numeric" | "text";
-}) {
-  const id = useId();
-  return (
-    <div className="ps-field">
-      <label htmlFor={id} className="ps-label">
-        {label}
-      </label>
-      <div className={cn("ps-input-wrap", error && "has-error")}>
-        {prefix ? <span className="ps-affix">{prefix}</span> : null}
-        <input
-          id={id}
-          className="ps-input"
-          type="text"
-          inputMode={inputMode}
-          autoComplete="off"
-          value={value}
-          placeholder={placeholder}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-err` : hint ? `${id}-hint` : undefined}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        {suffix ? <span className="ps-affix">{suffix}</span> : null}
-      </div>
-      {error ? (
-        <p id={`${id}-err`} className="ps-error">
-          {error}
-        </p>
-      ) : hint ? (
-        <p id={`${id}-hint`} className="ps-hint">
-          {hint}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function TotalBox({ label, value }: { label: string; value: number | null }) {
-  return (
-    <div className="ps-field">
-      <p className="ps-label">{label}</p>
-      <div className="ps-total" aria-live="polite">
-        {value == null ? "—" : fmt$(value)}
-      </div>
-      <p className="ps-hint">Front + back</p>
-    </div>
-  );
+/** "$7,130 back for every $1,000 spent". */
+function perThousand(roi: number | null): string {
+  return roi == null || !Number.isFinite(roi) ? "—" : fmt$(roi * 1000);
 }
 
 export default function ProfitSimulatorClient() {
   const [form, setForm] = useState<SimForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
-  const [calc, setCalc] = useState<{ form: SimForm; inputs: SimInputs; result: SimResult; date: string } | null>(
-    null
-  );
+  const [calc, setCalc] = useState<{ form: SimForm; inputs: SimInputs; date: string } | null>(null);
 
   const set = (key: keyof SimForm) => (v: string | boolean) => {
     setForm((f) => ({ ...f, [key]: v }));
@@ -144,11 +59,7 @@ export default function ProfitSimulatorClient() {
   function calculate() {
     const { inputs, errors: errs } = readForm(form);
     setErrors(errs);
-    if (!inputs) {
-      setCalc(null);
-      return;
-    }
-    setCalc({ form, inputs, result: simulate(inputs), date: todayLabel() });
+    setCalc(inputs ? { form, inputs, date: todayLabel() } : null);
   }
 
   function clearAll() {
@@ -159,6 +70,8 @@ export default function ProfitSimulatorClient() {
 
   const stale = calc != null && JSON.stringify(calc.form) !== JSON.stringify(form);
   const errorCount = Object.values(errors).filter(Boolean).length;
+  const grossPerCar = typedGrossPerCar(form);
+  const name = calc?.form.dealership.trim();
 
   return (
     <div className="pc-command ps-root space-y-4">
@@ -166,20 +79,17 @@ export default function ProfitSimulatorClient() {
         <div>
           <p className="pc-kicker">Demo</p>
           <h1 className="pc-title">Profit Simulator</h1>
-          <p className="pc-meta ps-no-print">
+          <p className="pc-meta">
             Type in your store&apos;s numbers to see what DealerACQ purchases could add each month. Nothing
             you type is saved.
           </p>
         </div>
       </header>
 
-      {/* Printed / PDF header */}
-      <div className="ps-print-only ps-print-head">
-        <p className="ps-print-title">
-          {calc?.form.dealership.trim() ? `${calc.form.dealership.trim()}: ` : ""}what DealerACQ could add
-        </p>
-        <p className="ps-print-sub">Prepared by DealerACQ · {calc?.date ?? todayLabel()}</p>
-      </div>
+      <PrintHeader
+        title={`${name ? `${name}: ` : ""}what DealerACQ could add`}
+        date={calc?.date ?? todayLabel()}
+      />
 
       <form
         className="space-y-4 ps-no-print"
@@ -233,10 +143,15 @@ export default function ProfitSimulatorClient() {
               onChange={set("currentBack")}
               error={errors.currentBack}
             />
-            <TotalBox
-              label="Average total gross"
-              value={typedTotal(form.currentFront, form.currentBack)}
+            <Field
+              label="Dealer pack per car"
+              hint="Optional. Added back to gross on every car, DealerACQ cars too."
+              prefix="$"
+              value={form.pack}
+              onChange={set("pack")}
+              error={errors.pack}
             />
+            <TotalBox label="Total gross per car" value={grossPerCar} hint="Front + back + pack" />
           </div>
         </section>
 
@@ -249,21 +164,11 @@ export default function ProfitSimulatorClient() {
               onChange={set("acqUnits")}
               error={errors.acqUnits}
             />
-            <Field
-              label="Estimated front gross per car"
-              prefix="$"
-              value={form.acqFront}
-              onChange={set("acqFront")}
-              error={errors.acqFront}
+            <TotalBox
+              label="Gross per DealerACQ car"
+              value={grossPerCar}
+              hint={`Assumed the same as your own cars. The results show ${RANGE_PCT}% lower and higher too.`}
             />
-            <Field
-              label="Estimated back gross per car"
-              prefix="$"
-              value={form.acqBack}
-              onChange={set("acqBack")}
-              error={errors.acqBack}
-            />
-            <TotalBox label="Estimated total gross" value={typedTotal(form.acqFront, form.acqBack)} />
           </div>
         </section>
 
@@ -298,7 +203,7 @@ export default function ProfitSimulatorClient() {
                 <span className="ps-switch-knob" aria-hidden />
                 <span>{form.includeTrades ? "Include trade-ins" : "Trade-ins not included"}</span>
               </button>
-              <p className="ps-hint">Each trade is another car sold at your average gross above.</p>
+              <p className="ps-hint">Each trade is another car sold at your gross per car.</p>
             </div>
             {form.includeTrades ? (
               <Field
@@ -331,14 +236,7 @@ export default function ProfitSimulatorClient() {
         </p>
       </form>
 
-      {calc ? (
-        <Results
-          inputs={calc.inputs}
-          r={calc.result}
-          stale={stale}
-          onRecalculate={calculate}
-        />
-      ) : null}
+      {calc ? <Results inputs={calc.inputs} stale={stale} onRecalculate={calculate} /> : null}
 
       <section className="pc-panel ps-no-print">
         <p className="pc-panel-label">See it in a real example</p>
@@ -356,17 +254,15 @@ export default function ProfitSimulatorClient() {
 
 function Results({
   inputs,
-  r,
   stale,
   onRecalculate,
 }: {
   inputs: SimInputs;
-  r: SimResult;
   stale: boolean;
   onRecalculate: () => void;
 }) {
-  const group = r.stores > 1;
-  const scope = group ? `all ${r.stores} stores` : "your store";
+  const r = simulate(inputs);
+  const scope = r.stores > 1 ? `all ${r.stores} stores` : "your store";
   const addedUnits = r.withAcq.units - r.today.units;
   const addedGross = r.withAcq.gross - r.today.gross;
 
@@ -389,13 +285,21 @@ function Results({
       withAcq: fmt$(r.withAcq.back),
       change: delta$(r.withAcq.back - r.today.back),
     },
-    {
-      label: "Total gross a month",
-      today: fmt$(r.today.gross),
-      withAcq: fmt$(r.withAcq.gross),
-      change: delta$(addedGross) + liftPct(r.grossLiftPct),
-    },
   ];
+  if (inputs.pack > 0) {
+    rows.push({
+      label: "Packs added back a month",
+      today: fmt$(r.today.pack),
+      withAcq: fmt$(r.withAcq.pack),
+      change: delta$(r.withAcq.pack - r.today.pack),
+    });
+  }
+  rows.push({
+    label: "Total gross a month",
+    today: fmt$(r.today.gross),
+    withAcq: fmt$(r.withAcq.gross),
+    change: delta$(addedGross) + liftPct(r.grossLiftPct),
+  });
 
   return (
     <div className="space-y-4" aria-live="polite">
@@ -438,16 +342,17 @@ function Results({
           <div className="pc-kpi">
             <div className="pc-kpi-label">Return on DealerACQ</div>
             <div className="pc-kpi-value amber">{multiple(r.roiMultiple)}</div>
-            <div className="pc-kpi-sub">Profit for every $1 spent</div>
+            <div className="pc-kpi-sub">{perThousand(r.roiMultiple)} back per $1,000 spent</div>
           </div>
         </div>
         <BreakEven inputs={inputs} />
       </section>
 
-      <RangePanel inputs={inputs} />
-
       <section className="pc-panel">
         <p className="pc-panel-label">Today vs with DealerACQ, a month</p>
+        <p className="ps-hint ps-table-note">
+          DealerACQ cars at your own gross: {fmt$(r.acqGrossPerCar)} a car.
+        </p>
         <div className="pc-table-wrap">
           <table className="pc-table ps-table">
             <thead>
@@ -460,7 +365,7 @@ function Results({
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.label}>
+                <tr key={row.label} className={cn(row.label.startsWith("Total") && "ps-strong")}>
                   <td>{row.label}</td>
                   <td>{row.today}</td>
                   <td>{row.withAcq}</td>
@@ -472,6 +377,8 @@ function Results({
         </div>
         <GrossChart today={r.today.gross} added={addedGross} />
       </section>
+
+      <RangePanel inputs={inputs} />
 
       <section className="pc-panel">
         <p className="pc-panel-label">Profit vs what DealerACQ costs</p>
@@ -489,7 +396,7 @@ function Results({
                 <td>
                   Gross on DealerACQ cars
                   <span className="ps-sub">
-                    {cars(r.added.acqUnits)} cars × {fmt$(inputs.acqFront + inputs.acqBack)}
+                    {cars(r.added.acqUnits)} cars × {fmt$(r.acqGrossPerCar)}
                   </span>
                 </td>
                 <td>{fmt$(r.added.acqGross)}</td>
@@ -500,7 +407,7 @@ function Results({
                   <td>
                     Gross on trade-ins
                     <span className="ps-sub">
-                      {cars(r.added.tradeUnits)} trades × {fmt$(inputs.currentFront + inputs.currentBack)}
+                      {cars(r.added.tradeUnits)} trades × {fmt$(r.storeGrossPerCar)}
                     </span>
                   </td>
                   <td>{fmt$(r.added.tradeGross)}</td>
@@ -512,8 +419,7 @@ function Results({
                   <td>
                     Recon profit (service department)
                     <span className="ps-sub">
-                      {cars(r.added.acqUnits + r.added.tradeUnits)} cars ×{" "}
-                      {fmt$((inputs.reconPerCar * inputs.reconMarginPct) / 100)}
+                      {cars(r.added.acqUnits + r.added.tradeUnits)} cars × {fmt$(r.reconProfitPerCar)}
                     </span>
                   </td>
                   <td>{fmt$(r.added.reconProfit)}</td>
@@ -556,8 +462,8 @@ function Results({
         <p className="ps-roi">
           {r.roiMultiple != null && r.roiMultiple > 0 ? (
             <>
-              <strong>{multiple(r.roiMultiple)} return:</strong> every $1 spent on DealerACQ brings back{" "}
-              <strong>${r.roiMultiple.toFixed(2)}</strong> in profit.
+              <strong>{multiple(r.roiMultiple)} return:</strong> every $1,000 spent on DealerACQ brings back{" "}
+              <strong>{perThousand(r.roiMultiple)}</strong> in profit.
             </>
           ) : (
             <>Enter purchases to see the return on DealerACQ.</>
@@ -570,12 +476,7 @@ function Results({
         sale. Results can differ with the market, the cars bought and how they are sold.
       </p>
 
-      <div className="ps-actions ps-no-print">
-        <button type="button" className="pc-pill" onClick={() => window.print()}>
-          Save as PDF
-        </button>
-        <p className="ps-hint">Opens the print window: choose &quot;Save as PDF&quot; as the printer.</p>
-      </div>
+      <SavePdfButton />
     </div>
   );
 }
@@ -594,30 +495,32 @@ function BreakEven({ inputs }: { inputs: SimInputs }) {
     );
   }
   const covered = entered >= n;
+  const extra = entered - n;
   return (
     <p className={cn("ps-breakeven", !covered && "is-bad")}>
       <strong>
         Break-even: {n} {n === 1 ? "car" : "cars"} a month{perStore}.
       </strong>{" "}
       {covered
-        ? `That covers DealerACQ's full cost; the other ${cars(entered - n)} ${
-            entered - n === 1 ? "car is" : "cars are"
-          } profit.`
+        ? extra > 0
+          ? `That covers DealerACQ's full cost; the other ${cars(extra)} ${extra === 1 ? "car is" : "cars are"} profit.`
+          : "That covers DealerACQ's full cost."
         : `At ${cars(entered)} a month, DealerACQ costs more than it adds.`}
     </p>
   );
 }
 
 const SCENARIOS: { key: ScenarioKey; label: string }[] = [
-  { key: "low", label: "Low" },
+  { key: "low", label: `Low (−${RANGE_PCT}%)` },
   { key: "expected", label: "Expected" },
-  { key: "high", label: "High" },
+  { key: "high", label: `High (+${RANGE_PCT}%)` },
 ];
 
-/** The three headline numbers if added cars gross 25% less or more than entered. */
+/** The headline numbers if DealerACQ cars gross 25% less or more than the store's own cars. */
 function RangePanel({ inputs }: { inputs: SimInputs }) {
   const results = SCENARIOS.map((s) => ({ ...s, r: simulate(inputs, SCENARIO_FACTORS[s.key]) }));
   const rows: { label: string; value: (r: SimResult) => string; tone?: (r: SimResult) => string | undefined }[] = [
+    { label: "Gross per DealerACQ car", value: (r) => fmt$(r.acqGrossPerCar) },
     { label: "Added gross a month", value: (r) => delta$(r.withAcq.gross - r.today.gross) },
     {
       label: "Net profit a year",
@@ -628,7 +531,7 @@ function RangePanel({ inputs }: { inputs: SimInputs }) {
   ];
   return (
     <section className="pc-panel">
-      <p className="pc-panel-label">Range: if DealerACQ cars gross {RANGE_PCT}% less or more</p>
+      <p className="pc-panel-label">If DealerACQ cars gross less or more than yours</p>
       <div className="pc-table-wrap">
         <table className="pc-table ps-table ps-range">
           <thead>
@@ -656,7 +559,9 @@ function RangePanel({ inputs }: { inputs: SimInputs }) {
         </table>
       </div>
       <p className="ps-hint ps-range-note">
-        Same cars a month and same DealerACQ cost; only the profit on each added car changes.
+        Expected is the projection in the table above: DealerACQ cars gross the same as yours. Low is {RANGE_PCT}%
+        lower and High is {RANGE_PCT}% higher on front and back gross. Packs, trade-ins, recon, cars bought and
+        DealerACQ&apos;s cost stay the same.
       </p>
     </section>
   );
@@ -667,9 +572,9 @@ function InputsSummary({ inputs }: { inputs: SimInputs }) {
     ["Stores", fmtN(inputs.stores)],
     ["Cars sold a month", cars(inputs.currentUnits)],
     ["Average front / back gross", `${fmt$(inputs.currentFront)} / ${fmt$(inputs.currentBack)}`],
-    ["Cars DealerACQ buys a month", cars(inputs.acqUnits)],
-    ["DealerACQ front / back gross", `${fmt$(inputs.acqFront)} / ${fmt$(inputs.acqBack)}`],
   ];
+  if (inputs.pack > 0) items.push(["Dealer pack per car", fmt$(inputs.pack)]);
+  items.push(["Cars DealerACQ buys a month", cars(inputs.acqUnits)]);
   if (inputs.reconPerCar > 0) {
     items.push(["Recon per car / margin", `${fmt$(inputs.reconPerCar)} / ${fmtN(inputs.reconMarginPct, 0)}%`]);
   }
@@ -688,12 +593,12 @@ function InputsSummary({ inputs }: { inputs: SimInputs }) {
 
 /** Two stacked bars: gross a month today, and with DealerACQ (today's gross + what it adds). */
 function GrossChart({ today, added }: { today: number; added: number }) {
-  const [hover, setHover] = useState<"today" | "base" | "added" | null>(null);
+  const [hover, setHover] = useState<"today" | "added" | null>(null);
   const total = today + Math.max(0, added);
   const max = Math.max(1, total, today);
   const w = (v: number) => `${(Math.max(0, v) / max) * 100}%`;
   const tip =
-    hover === "today" || hover === "base"
+    hover === "today"
       ? `Today's gross: ${fmt$(today)} a month`
       : hover === "added"
         ? `Added by DealerACQ: ${delta$(added)} a month`
@@ -711,24 +616,16 @@ function GrossChart({ today, added }: { today: number; added: number }) {
       <div className="ps-bar-row">
         <span className="ps-bar-label">Today</span>
         <div className="ps-bar-track">
-          <div
-            className="ps-bar is-other is-end"
-            style={{ width: w(today) }}
-            onMouseEnter={() => setHover("today")}
-          />
+          <div className="ps-bar is-other is-end" style={{ width: w(today) }} onMouseEnter={() => setHover("today")} />
         </div>
         <span className="ps-bar-value">{fmt$(today)}</span>
       </div>
       <div className="ps-bar-row">
         <span className="ps-bar-label">With DealerACQ</span>
         <div className="ps-bar-track">
-          <div className="ps-bar is-other" style={{ width: w(today) }} onMouseEnter={() => setHover("base")} />
+          <div className="ps-bar is-other" style={{ width: w(today) }} onMouseEnter={() => setHover("today")} />
           {added > 0 ? (
-            <div
-              className="ps-bar is-acq is-end"
-              style={{ width: w(added) }}
-              onMouseEnter={() => setHover("added")}
-            />
+            <div className="ps-bar is-acq is-end" style={{ width: w(added) }} onMouseEnter={() => setHover("added")} />
           ) : null}
         </div>
         <span className="ps-bar-value">{fmt$(total)}</span>
