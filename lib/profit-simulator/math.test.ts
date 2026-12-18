@@ -5,6 +5,8 @@ import {
   readForm,
   simulate,
   softwareFeePerStore,
+  breakEvenUnitsPerStore,
+  SCENARIO_FACTORS,
   type SimInputs,
 } from "./math";
 
@@ -153,5 +155,59 @@ describe("readForm", () => {
     expect(readForm({ ...filled, stores: "0" }).errors.stores).toBeDefined();
     expect(readForm({ ...filled, acqUnits: "-5" }).errors.acqUnits).toBeDefined();
     expect(readForm({ ...filled, currentFront: "-250" }).inputs?.currentFront).toBe(-250);
+  });
+});
+
+describe("breakEvenUnitsPerStore", () => {
+  it("covers the software with the profit left after the $500 fee", () => {
+    // $3,500 a car − $500 fee = $3,000 a car; one store's software is $3,000 → 1 car.
+    expect(breakEvenUnitsPerStore(base)).toBe(1);
+    // $1,500 − $500 = $1,000 a car → 3 cars for $3,000.
+    expect(breakEvenUnitsPerStore({ ...base, acqFront: 700, acqBack: 800 })).toBe(3);
+    // Three stores pay $2,000 each → 2 cars a store at $1,000 a car.
+    expect(breakEvenUnitsPerStore({ ...base, stores: 3, acqFront: 700, acqBack: 800 })).toBe(2);
+  });
+
+  it("rounds up to a whole car", () => {
+    // $1,800 − $500 = $1,300; $3,000 / $1,300 = 2.3 → 3 cars.
+    expect(breakEvenUnitsPerStore({ ...base, acqFront: 900, acqBack: 900 })).toBe(3);
+  });
+
+  it("counts trade-ins and recon in the profit per car", () => {
+    // $1,000 + 50% × $3,000 trade + 1.5 × $300 recon − $500 = $2,450 → 2 cars.
+    const i = {
+      ...base,
+      acqFront: 400,
+      acqBack: 600,
+      includeTrades: true,
+      tradePct: 50,
+      reconPerCar: 600,
+      reconMarginPct: 50,
+    };
+    expect(breakEvenUnitsPerStore(i)).toBe(2);
+  });
+
+  it("is null when a car earns no more than the fee", () => {
+    expect(breakEvenUnitsPerStore({ ...base, acqFront: 200, acqBack: 300 })).toBeNull();
+    expect(breakEvenUnitsPerStore({ ...base, acqFront: -900, acqBack: 300 })).toBeNull();
+  });
+});
+
+describe("simulate with a range factor", () => {
+  it("moves only the profit on added cars", () => {
+    const low = simulate({ ...base, includeTrades: true, tradePct: 50 }, SCENARIO_FACTORS.low);
+    expect(low.today.gross).toBe(300_000);
+    expect(low.added.acqGross).toBe(70_000 * 0.75);
+    expect(low.added.tradeGross).toBe(30_000 * 0.75);
+    expect(low.cost.total).toBe(13_000);
+    const high = simulate(base, SCENARIO_FACTORS.high);
+    expect(high.added.acqGross).toBe(70_000 * 1.25);
+    expect(simulate(base, SCENARIO_FACTORS.expected)).toEqual(simulate(base));
+  });
+
+  it("makes a negative front worse in the low case, not better", () => {
+    const low = simulate({ ...base, acqFront: -400, acqBack: 2000 }, SCENARIO_FACTORS.low);
+    // Front −$400 → −$500; back $2,000 → $1,500.
+    expect(low.added.acqGross).toBe(20 * (-500 + 1500));
   });
 });

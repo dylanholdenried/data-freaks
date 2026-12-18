@@ -6405,3 +6405,23 @@ html {
     border-bottom-color: #dfe4ec;
   }
 }
+.ps-breakeven {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--da-green);
+  border-radius: 6px;
+  background: var(--da-panel-2);
+  color: var(--da-text);
+  font-size: 14px;
+}
+.ps-breakeven.is-bad {
+  border-left-color: var(--da-red);
+}
+.ps-range th.is-expected,
+.ps-range td.is-expected {
+  background: var(--da-amber-dim);
+  font-weight: 700;
+}
+.ps-range-note {
+  margin-top: 8px;
+}

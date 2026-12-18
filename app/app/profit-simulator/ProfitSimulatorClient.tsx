@@ -6,6 +6,9 @@ import { cn } from "@/lib/utils";
 import { fmt$, fmtN } from "@/app/app/profit-center/format";
 import {
   ACQUIRE_FEE_PER_CAR,
+  RANGE_PCT,
+  SCENARIO_FACTORS,
+  breakEvenUnitsPerStore,
   EMPTY_FORM,
   parseAmount,
   readForm,
@@ -13,6 +16,7 @@ import {
   type FieldKey,
   type SimForm,
   type SimInputs,
+  type ScenarioKey,
   type SimResult,
 } from "@/lib/profit-simulator/math";
 
@@ -437,7 +441,10 @@ function Results({
             <div className="pc-kpi-sub">Profit for every $1 spent</div>
           </div>
         </div>
+        <BreakEven inputs={inputs} />
       </section>
+
+      <RangePanel inputs={inputs} />
 
       <section className="pc-panel">
         <p className="pc-panel-label">Today vs with DealerACQ, a month</p>
@@ -570,6 +577,88 @@ function Results({
         <p className="ps-hint">Opens the print window: choose &quot;Save as PDF&quot; as the printer.</p>
       </div>
     </div>
+  );
+}
+
+/** How many purchases a month pay for DealerACQ; everything past that is profit. */
+function BreakEven({ inputs }: { inputs: SimInputs }) {
+  const n = breakEvenUnitsPerStore(inputs);
+  const perStore = inputs.stores > 1 ? " per store" : "";
+  const entered = inputs.acqUnits;
+  if (n == null) {
+    return (
+      <p className="ps-breakeven is-bad">
+        <strong>No break-even:</strong> at this gross, each car earns less than DealerACQ&apos;s{" "}
+        {fmt$(ACQUIRE_FEE_PER_CAR)} fee.
+      </p>
+    );
+  }
+  const covered = entered >= n;
+  return (
+    <p className={cn("ps-breakeven", !covered && "is-bad")}>
+      <strong>
+        Break-even: {n} {n === 1 ? "car" : "cars"} a month{perStore}.
+      </strong>{" "}
+      {covered
+        ? `That covers DealerACQ's full cost; the other ${cars(entered - n)} ${
+            entered - n === 1 ? "car is" : "cars are"
+          } profit.`
+        : `At ${cars(entered)} a month, DealerACQ costs more than it adds.`}
+    </p>
+  );
+}
+
+const SCENARIOS: { key: ScenarioKey; label: string }[] = [
+  { key: "low", label: "Low" },
+  { key: "expected", label: "Expected" },
+  { key: "high", label: "High" },
+];
+
+/** The three headline numbers if added cars gross 25% less or more than entered. */
+function RangePanel({ inputs }: { inputs: SimInputs }) {
+  const results = SCENARIOS.map((s) => ({ ...s, r: simulate(inputs, SCENARIO_FACTORS[s.key]) }));
+  const rows: { label: string; value: (r: SimResult) => string; tone?: (r: SimResult) => string | undefined }[] = [
+    { label: "Added gross a month", value: (r) => delta$(r.withAcq.gross - r.today.gross) },
+    {
+      label: "Net profit a year",
+      value: (r) => delta$(r.net * 12),
+      tone: (r) => (r.net >= 0 ? "ps-pos" : "ps-neg"),
+    },
+    { label: "Return on DealerACQ", value: (r) => multiple(r.roiMultiple) },
+  ];
+  return (
+    <section className="pc-panel">
+      <p className="pc-panel-label">Range: if DealerACQ cars gross {RANGE_PCT}% less or more</p>
+      <div className="pc-table-wrap">
+        <table className="pc-table ps-table ps-range">
+          <thead>
+            <tr>
+              <th />
+              {results.map((s) => (
+                <th key={s.key} className={cn(s.key === "expected" && "is-expected")}>
+                  {s.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.label}>
+                <td>{row.label}</td>
+                {results.map((s) => (
+                  <td key={s.key} className={cn(row.tone?.(s.r), s.key === "expected" && "is-expected")}>
+                    {row.value(s.r)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="ps-hint ps-range-note">
+        Same cars a month and same DealerACQ cost; only the profit on each added car changes.
+      </p>
+    </section>
   );
 }
 

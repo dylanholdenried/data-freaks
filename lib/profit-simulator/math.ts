@@ -82,10 +82,47 @@ function pct(part: number, whole: number): number | null {
   return whole > 0 ? (part / whole) * 100 : null;
 }
 
-export function simulate(i: SimInputs): SimResult {
+/**
+ * Low / expected / high: the profit on every added car (DealerACQ cars, trade-ins, recon) 25% lower
+ * or higher than entered. Today's numbers, the cars bought and DealerACQ's cost stay as entered.
+ */
+export const RANGE_PCT = 25;
+export const SCENARIO_FACTORS = { low: 1 - RANGE_PCT / 100, expected: 1, high: 1 + RANGE_PCT / 100 } as const;
+export type ScenarioKey = keyof typeof SCENARIO_FACTORS;
+
+/** Moves an amount by a factor in the "worse" or "better" direction, also when it is negative. */
+function shift(amount: number, factor: number): number {
+  return amount + Math.abs(amount) * (factor - 1);
+}
+
+/**
+ * Cars DealerACQ must buy a month, per store, for the added profit to cover DealerACQ's whole cost
+ * (purchase fees + software), rounded up to a whole car. Null when each car earns no more than
+ * the purchase fee, so no number of cars covers the software.
+ */
+export function breakEvenUnitsPerStore(i: SimInputs): number | null {
   const stores = Math.max(1, Math.floor(i.stores));
   const tradeShare = i.includeTrades ? Math.max(0, i.tradePct) / 100 : 0;
   const reconProfitPerCar = Math.max(0, i.reconPerCar) * (Math.max(0, i.reconMarginPct) / 100);
+  const profitPerPurchase =
+    i.acqFront + i.acqBack + tradeShare * (i.currentFront + i.currentBack) + (1 + tradeShare) * reconProfitPerCar;
+  const margin = profitPerPurchase - ACQUIRE_FEE_PER_CAR;
+  if (margin <= 0) return null;
+  return Math.max(1, Math.ceil(softwareFeePerStore(stores) / margin - 1e-9));
+}
+
+export function simulate(i: SimInputs, factor: number = 1): SimResult {
+  const stores = Math.max(1, Math.floor(i.stores));
+  const tradeShare = i.includeTrades ? Math.max(0, i.tradePct) / 100 : 0;
+  const reconProfitPerCar = shift(
+    Math.max(0, i.reconPerCar) * (Math.max(0, i.reconMarginPct) / 100),
+    factor
+  );
+  // Gross on each added car (the range factor moves these; today's own gross stays as entered).
+  const acqFront = shift(i.acqFront, factor);
+  const acqBack = shift(i.acqBack, factor);
+  const tradeFront = shift(i.currentFront, factor);
+  const tradeBack = shift(i.currentBack, factor);
 
   // Per store, per month.
   const curUnits = i.currentUnits;
@@ -100,8 +137,8 @@ export function simulate(i: SimInputs): SimResult {
   };
   today.gross = today.front + today.back;
 
-  const addFront = (acqUnits * i.acqFront + tradeUnits * i.currentFront) * stores;
-  const addBack = (acqUnits * i.acqBack + tradeUnits * i.currentBack) * stores;
+  const addFront = (acqUnits * acqFront + tradeUnits * tradeFront) * stores;
+  const addBack = (acqUnits * acqBack + tradeUnits * tradeBack) * stores;
   const withAcq: SimSide = {
     units: today.units + (acqUnits + tradeUnits) * stores,
     front: today.front + addFront,
@@ -110,8 +147,8 @@ export function simulate(i: SimInputs): SimResult {
   };
   withAcq.gross = withAcq.front + withAcq.back;
 
-  const acqGross = acqUnits * (i.acqFront + i.acqBack) * stores;
-  const tradeGross = tradeUnits * (i.currentFront + i.currentBack) * stores;
+  const acqGross = acqUnits * (acqFront + acqBack) * stores;
+  const tradeGross = tradeUnits * (tradeFront + tradeBack) * stores;
   const reconProfit = (acqUnits + tradeUnits) * reconProfitPerCar * stores;
   const profit = acqGross + tradeGross + reconProfit;
 
