@@ -17,6 +17,7 @@ import {
   Crosshair,
   ShoppingBag,
   BarChart3,
+  Calculator,
   CreditCard,
   Disc3,
   Tag,
@@ -134,6 +135,16 @@ const ACQUIRE_LINKS: NavItem[] = [
   },
 ];
 
+/** Demo site only: sales tools for walking a prospect through DealerACQ. */
+const DEMO_LINKS: NavItem[] = [
+  {
+    href: "/app/profit-simulator",
+    label: "Profit Simulator",
+    icon: Calculator,
+    match: (p) => p.startsWith("/app/profit-simulator"),
+  },
+];
+
 const ACCOUNT_LINKS: NavItem[] = [
   {
     href: "/app/setup",
@@ -153,6 +164,8 @@ const SECTIONS: { title: string; links: NavItem[] }[] = [
   { title: "Log", links: LOG_LINKS },
   { title: "Analyze", links: ANALYZE_LINKS },
   { title: "Acquire", links: ACQUIRE_LINKS },
+  // The Demo section never shows on the live site.
+  ...(IS_DEMO ? [{ title: "Demo", links: DEMO_LINKS }] : []),
 ];
 
 const LOGISTICS_PORTAL_URL = "https://www.314logistics.net/portal/signin";

@@ -47,6 +47,10 @@ const SECTIONS: { title: string; links: NavItem[] }[] = [
       { href: "/app/acquire/performance", label: "Performance" },
     ],
   },
+  // The Demo section never shows on the live site.
+  ...(IS_DEMO
+    ? [{ title: "Demo", links: [{ href: "/app/profit-simulator", label: "Profit Simulator" }] }]
+    : []),
 ];
 
 const LOGISTICS_PORTAL_URL = "https://www.314logistics.net/portal/signin";
