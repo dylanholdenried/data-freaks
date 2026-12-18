@@ -1530,7 +1530,6 @@ export default function NewDealForm({
                       <option value="">Select...</option>
                       <option value="retail">Retail</option>
                       <option value="wholesale">Wholesale</option>
-                      <option value="unknown">Unknown</option>
                     </select>
                   </div>
                 </div>
