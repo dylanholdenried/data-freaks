@@ -334,7 +334,7 @@ export default function ProfitSimulatorClient() {
     : null;
 
   return (
-    <div className="pc-command ps-root space-y-4">
+    <div className="pc-command ps-root">
       <section className="pc-panel ps-launch ps-no-print">
         <p className="pc-kicker">Demo</p>
         <h1 className="pc-title">Profit Simulator</h1>

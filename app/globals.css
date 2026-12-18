@@ -6380,6 +6380,7 @@ html {
   dialog.ps-modal[open] {
     position: static;
     width: auto;
+    height: auto;
     max-height: none;
     margin: 0;
     border: 0;
@@ -6388,6 +6389,7 @@ html {
     animation: none;
   }
   .ps-modal-frame {
+    height: auto;
     max-height: none;
   }
   .ps-modal-body {
@@ -6467,6 +6469,7 @@ dialog.ps-modal {
   width: min(1080px, calc(100vw - 32px));
   max-width: none;
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   padding: 0;
   border: 1px solid var(--da-line);
   border-radius: 16px;
@@ -6501,6 +6504,7 @@ dialog.ps-modal::backdrop {
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
 }
 .ps-modal-head {
   padding: 18px 24px 14px;
@@ -6837,6 +6841,48 @@ dialog.ps-modal::backdrop {
 }
 .ps-bd-s5 {
   background: var(--bd-5);
+}
+/* Phones: the pop-up fills the visible screen; only the middle scrolls, so Back and Next stay in view. */
+@media (max-width: 720px) {
+  dialog.ps-modal {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .ps-modal-frame {
+    height: 100%;
+    max-height: 100dvh;
+  }
+  .ps-modal-head {
+    padding: 12px 14px 10px;
+  }
+  .ps-modal-title-row {
+    margin-bottom: 10px;
+  }
+  .ps-modal-body {
+    padding: 16px 14px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .ps-modal-foot {
+    gap: 8px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  }
+  .ps-modal-foot .ps-step-count {
+    display: none;
+  }
+  .ps-store {
+    padding: 12px;
+  }
+  .ps-copy {
+    margin: 0;
+  }
+  .ps-step-title {
+    font-size: 19px;
+  }
 }
 .ps-range th.is-expected,
 .ps-range td.is-expected {
