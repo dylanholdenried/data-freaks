@@ -292,6 +292,8 @@ there is a record.
   - [x] **Production too (fixed 12/16):** the live login page shows a leftover setup note ("Google sign-in and password reset can be enabled via Supabase Auth settings…"), and Acquire → Performance → Overview says "build to 225 · N short" (it compares only Acquire cars to the whole store target). Both fixed on the demo branch; bring to main with Dylan's OK.
   - [ ] Demo polish: Acquire on-lot board's default "build to 225" target; hide login page sign-up links and the 314 Logistics link in the demo; hydration warning (React #425/#422).
   - [ ] Confirm the Supabase spend cap is on (Billing → Cost Control).
+  - [ ] **Profit Simulator (demo only), built 12/18 on `feature/profit-simulator` (off `demo`); waiting on Dylan's OK to push to the demo site.** New "Demo" menu section (demo site only; the live site answers 404). The prospect types per-store numbers (stores, cars sold a month, front/back gross today; DealerACQ cars a month and their front/back gross; optional recon per car + margin, optional trade-in %), presses Calculate impact and sees added cars and gross, DealerACQ's cost ($500 a car; software $3,000 for one store, $2,500 a store for two, $2,000 a store for 3+), net profit a month and a year, and the ROI multiple. Save as PDF for the follow-up email; link to the Impact tab. Pure math in `lib/profit-simulator/math.ts` (tested); nothing saved.
+  - [ ] Later (hidden for now, Dylan 12/18): a public Profit Simulator on www.dealeracq.com that prospects can try on their own.
 - [ ] 🚗 **Remove dead code** (`ArchivedSalesSections.tsx`) and stray files (`.DS_Store`), and add `tsconfig.tsbuildinfo` to `.gitignore` (the `.gitignore` part was done in Phase 3 Batch A).
 
 ## Product: 2026 year-end write-down (Jim Butler)
