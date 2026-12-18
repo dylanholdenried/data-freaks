@@ -4,7 +4,8 @@ import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
-import { requireAdminServiceClient } from "@/app/admin/admin-data";
+import { requireAdminContext, requireAdminServiceClient } from "@/app/admin/admin-data";
+import { logAdminEvent } from "@/lib/admin-activity";
 import { sendInviteEmail, sendPasswordResetEmail } from "@/lib/email/resend";
 import { isPlatformStaff, isStoreScopedRole, type AutoGroupUserRole } from "@/lib/roles";
 import { generatePasswordSetupLink } from "@/lib/auth/password-setup-link";
@@ -416,8 +417,7 @@ async function secureUnverifiedAccount(
 }
 
 export async function createUserInGroup(formData: FormData) {
-  await requireAdminServiceClient();
-  const service = createSupabaseServiceClient();
+  const service = await requireAdminServiceClient();
 
   const dealer_group_id = String(formData.get("dealer_group_id") || "").trim();
   const email = String(formData.get("email") || "").trim().toLowerCase();
@@ -596,8 +596,7 @@ export async function createUserInGroup(formData: FormData) {
 }
 
 export async function updateUserInGroup(formData: FormData) {
-  await requireAdminServiceClient();
-  const service = createSupabaseServiceClient();
+  const service = await requireAdminServiceClient();
 
   const id = String(formData.get("id") || "").trim();
   const current_dealer_group_id = String(formData.get("current_dealer_group_id") || "").trim();
@@ -754,8 +753,7 @@ async function syncUserStoreAccess(
 }
 
 export async function disableUserInGroup(formData: FormData) {
-  await requireAdminServiceClient();
-  const service = createSupabaseServiceClient();
+  const service = await requireAdminServiceClient();
 
   const id = String(formData.get("id") || "").trim();
   const dealer_group_id = String(
@@ -803,8 +801,7 @@ export async function sendUserPasswordReset(formData: FormData): Promise<
   | { saved: true; message: string }
   | { saved: false; error: string }
 > {
-  await requireAdminServiceClient();
-  const service = createSupabaseServiceClient();
+  const { supabase: service, profileId: actorId } = await requireAdminContext();
 
   const id = String(formData.get("id") || "").trim();
   const dealer_group_id = String(
@@ -843,6 +840,18 @@ export async function sendUserPasswordReset(formData: FormData): Promise<
   if (!emailResult.ok) {
     return { saved: false, error: `Password reset email failed: ${emailResult.error}` };
   }
+
+  await logAdminEvent(
+    {
+      actorProfileId: actorId,
+      action: "password_reset_sent",
+      tableName: "profiles",
+      recordId: id,
+      dealerGroupId: dealer_group_id,
+      detail: `Password reset email sent to ${existing.email}`,
+    },
+    service
+  );
 
   return {
     saved: true as const,

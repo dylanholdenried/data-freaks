@@ -49,7 +49,9 @@ export async function requireAdminContext(): Promise<AdminContext> {
   await redirectOwnerAdminIfMfaRequired(supabase, profile.role);
 
   return {
-    supabase: service,
+    // Every write through this client is recorded in the admin activity log under this
+    // staff member's name (the database reads the actor header).
+    supabase: createSupabaseServiceClient({ actorProfileId: profile.id }),
     profileId: profile.id,
     role: profile.role,
     isOwner: isOwnerAdmin(profile.role),

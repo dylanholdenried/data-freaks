@@ -737,6 +737,67 @@ begin
   end;
   perform pg_temp.trusted();
 
+  -- ── ADMIN ACTIVITY LOG ──────────────────────────────────────────────────────
+  -- L01 the fixture changes above were logged (direct database session)
+  select count(*) into n from public.admin_activity_log
+    where dealer_group_id = g_a and table_name = 'dealer_groups' and source = 'database';
+  if n >= 1 then pass := pass + 1; r := r || E'\nPASS L01 group changes are logged (' || n || ')';
+  else fail := fail + 1; r := r || E'\nFAIL L01 group insert was not logged'; end if;
+
+  -- L02 no signed-in user (not even platform staff with MFA) can read the log through the API
+  begin
+    perform pg_temp.become(u_owner, 'aal2');
+    select count(*) into n from public.admin_activity_log;
+    fail := fail + 1; r := r || E'\nFAIL L02 owner read the log via the API: ' || n;
+  exception when others then
+    pass := pass + 1; r := r || E'\nPASS L02 the log is not readable through the API';
+  end;
+  perform pg_temp.trusted();
+
+  -- L03 a group admin cannot write fake log entries
+  begin
+    perform pg_temp.become(u_ga);
+    insert into public.admin_activity_log (source, action) values ('app', 'fake');
+    fail := fail + 1; r := r || E'\nFAIL L03 group admin wrote a log entry';
+  exception when others then
+    pass := pass + 1; r := r || E'\nPASS L03 users cannot write log entries';
+  end;
+  perform pg_temp.trusted();
+
+  -- L04 nobody can change or delete log entries, not even the database owner
+  begin
+    update public.admin_activity_log set detail = 'tampered' where dealer_group_id = g_a;
+    fail := fail + 1; r := r || E'\nFAIL L04 log entry was changed';
+  exception when others then
+    begin
+      delete from public.admin_activity_log where dealer_group_id = g_a;
+      fail := fail + 1; r := r || E'\nFAIL L04 log entry was deleted';
+    exception when others then
+      pass := pass + 1; r := r || E'\nPASS L04 log entries cannot be changed or deleted';
+    end;
+  end;
+
+  -- L05 a dealer's own edit of dealer data is not logged; a staff member's is
+  begin
+    perform pg_temp.become(u_sa1);
+    update public.salespeople set name = name where id = sp_a1;
+    perform pg_temp.become(u_owner, 'aal2');
+    update public.salespeople set name = name where id = sp_a1;
+    perform pg_temp.trusted();
+    select count(*) filter (where actor_profile_id = u_sa1),
+           count(*) filter (where actor_profile_id = u_owner and actor_is_staff)
+      into n, m
+      from public.admin_activity_log where table_name = 'salespeople' and record_id = sp_a1::text;
+    if n = 0 and m = 1 then
+      pass := pass + 1; r := r || E'\nPASS L05 staff edits of dealer data are logged, dealers'' own are not';
+    else
+      fail := fail + 1; r := r || E'\nFAIL L05 dealer-logged=' || n || ' staff-logged=' || m;
+    end if;
+  exception when others then
+    fail := fail + 1; r := r || E'\nFAIL L05 error: ' || sqlerrm;
+  end;
+  perform pg_temp.trusted();
+
   raise exception E'PERMISSION TEST RESULTS: % passed, % failed (everything rolled back)%', pass, fail, r;
 end
 $suite$;

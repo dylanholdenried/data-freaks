@@ -13,6 +13,7 @@ const links = [
   { href: "/admin/users", label: "Users" },
   { href: "/admin/bulk-upload", label: "Bulk upload" },
   { href: "/admin/inventory-upload", label: "Inventory upload" },
+  { href: "/admin/activity", label: "Activity log" },
 ] as const;
 
 export default function AdminMobileMenu() {

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireAdminContext } from "@/app/admin/admin-data";
+import { logStaffView } from "@/lib/admin-activity";
 import { isAutoGroupUserRole, isOwnerAdmin, isPlatformStaff } from "@/lib/roles";
 import UserDetailClient from "./UserDetailClient";
 
@@ -21,6 +22,13 @@ export default async function AdminUserDetailPage({ params }: PageProps) {
   if (!user || !user.user_id) {
     notFound();
   }
+
+  await logStaffView({
+    actorProfileId: actorId,
+    dealerGroupId: user.dealer_group_id,
+    where: "Admin: user screen",
+    recordId: user.id,
+  });
 
   const [{ data: groups }, { data: stores }] = await Promise.all([
     supabase.from("dealer_groups").select("id, name").order("name", { ascending: true }),

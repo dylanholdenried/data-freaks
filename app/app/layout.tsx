@@ -13,6 +13,7 @@ import { formatProfileName, formatRoleLabel } from "@/lib/profile-display";
 import { isPlatformStaff, isStoreViewer } from "@/lib/roles";
 import { isAppViewOnly } from "@/lib/view-only";
 import { redirectOwnerAdminIfMfaRequired } from "@/lib/mfa";
+import { logStaffView } from "@/lib/admin-activity";
 import { Button } from "@/components/ui/button";
 import { BarChart3, Shield } from "lucide-react";
 import { DaAppThemeProvider } from "@/components/theme/theme-context";
@@ -64,6 +65,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     ? await getEffectiveDealerGroupId(profile)
     : profile.dealer_group_id;
   const selectedGroupName = groups.find((g) => g.id === selectedGroupId)?.name;
+  if (isPlatformAdmin) {
+    // Admin activity log: staff opening a dealer group's data (repeat views within 30 min count once).
+    await logStaffView({
+      actorProfileId: profile.id,
+      dealerGroupId: selectedGroupId,
+      where: "Dealer app",
+      source: "app",
+    });
+  }
   const showWelcome = profile.role === "group_admin" && !profile.onboarding_welcome_seen_at;
   const displayName = formatProfileName(profile.first_name, profile.last_name);
   const roleLabel = formatRoleLabel(profile.role);

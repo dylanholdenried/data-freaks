@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
+import { logAdminEvent } from "@/lib/admin-activity";
 import { requireAdminContext } from "@/app/admin/admin-data";
 import { sendInviteEmail, sendPasswordResetEmail } from "@/lib/email/resend";
 import {
@@ -129,8 +130,7 @@ async function syncUserStoreAccess(
 }
 
 export async function updateAdminUser(formData: FormData) {
-  const { profileId: actorId, role: actorRole, isOwner } = await requireAdminContext();
-  const service = createSupabaseServiceClient();
+  const { profileId: actorId, role: actorRole, isOwner, supabase: service } = await requireAdminContext();
 
   const id = String(formData.get("id") || "").trim();
   if (!id) {
@@ -268,8 +268,7 @@ export async function updateAdminUser(formData: FormData) {
 }
 
 export async function disableAdminUser(formData: FormData) {
-  const { profileId: actorId, role: actorRole } = await requireAdminContext();
-  const service = createSupabaseServiceClient();
+  const { profileId: actorId, role: actorRole, supabase: service } = await requireAdminContext();
 
   const id = String(formData.get("id") || "").trim();
   if (!id) {
@@ -308,8 +307,7 @@ export async function disableAdminUser(formData: FormData) {
 }
 
 export async function resendAdminUserInvite(formData: FormData) {
-  const { profileId: actorId, role: actorRole } = await requireAdminContext();
-  const service = createSupabaseServiceClient();
+  const { profileId: actorId, role: actorRole, supabase: service } = await requireAdminContext();
 
   const id = String(formData.get("id") || "").trim();
   if (!id) {
@@ -374,13 +372,23 @@ export async function resendAdminUserInvite(formData: FormData) {
     }
   }
 
+  await logAdminEvent(
+    {
+      actorProfileId: actorId,
+      action: "invite_sent",
+      tableName: "profiles",
+      recordId: id,
+      dealerGroupId: target.dealer_group_id,
+      detail: `Invite email sent to ${target.email}`,
+    },
+    service
+  );
   revalidateUserPaths(id, target.dealer_group_id);
   return { saved: true as const, message: "Invite email sent" };
 }
 
 export async function resetAdminUserPassword(formData: FormData) {
-  const { profileId: actorId, role: actorRole } = await requireAdminContext();
-  const service = createSupabaseServiceClient();
+  const { profileId: actorId, role: actorRole, supabase: service } = await requireAdminContext();
 
   const id = String(formData.get("id") || "").trim();
   if (!id) {
@@ -418,6 +426,18 @@ export async function resetAdminUserPassword(formData: FormData) {
   if (!emailResult.ok) {
     return { saved: false as const, error: `Password reset email failed: ${emailResult.error}` };
   }
+
+  await logAdminEvent(
+    {
+      actorProfileId: actorId,
+      action: "password_reset_sent",
+      tableName: "profiles",
+      recordId: id,
+      dealerGroupId: target.dealer_group_id,
+      detail: `Password reset email sent to ${target.email}`,
+    },
+    service
+  );
 
   return { saved: true as const, message: "Password reset email sent" };
 }

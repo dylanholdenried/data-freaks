@@ -16,7 +16,8 @@ import {
 } from "@/app/admin/actions";
 import { DEFAULT_BUY_BOX_SETTINGS } from "@/lib/profit-center/buyBox";
 import { openStoreViewForGroupAction } from "@/app/app/group-actions";
-import { requireAdminServiceClient } from "@/app/admin/admin-data";
+import { requireAdminContext } from "@/app/admin/admin-data";
+import { logStaffView } from "@/lib/admin-activity";
 import { formatProfileName, formatRoleLabel, formatStatusLabel } from "@/lib/profile-display";
 import { isPlatformStaff, isStoreScopedRole } from "@/lib/roles";
 import {
@@ -63,7 +64,8 @@ function toDateInputValue(iso: string | null | undefined): string {
 }
 
 async function getGroupDetail(id: string) {
-  const supabase = await requireAdminServiceClient();
+  const { supabase, profileId } = await requireAdminContext();
+  await logStaffView({ actorProfileId: profileId, dealerGroupId: id, where: "Admin: group screen" });
 
   const { data: group, error: groupError } = await supabase
     .from("dealer_groups")

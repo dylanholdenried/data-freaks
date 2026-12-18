@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, ClipboardList, Package, Upload, Users } from "lucide-react";
+import { Building2, ClipboardList, History, Package, Upload, Users } from "lucide-react";
 
 const navLink =
   "flex items-center gap-2 rounded-lg px-3 py-2 text-[var(--da-muted)] hover:bg-[var(--da-panel-2)] hover:text-[var(--da-text)]";
@@ -38,6 +38,12 @@ const links = [
     label: "Inventory upload",
     icon: Package,
     match: (p: string) => p.startsWith("/admin/inventory-upload"),
+  },
+  {
+    href: "/admin/activity",
+    label: "Activity log",
+    icon: History,
+    match: (p: string) => p.startsWith("/admin/activity"),
   },
 ] as const;
 

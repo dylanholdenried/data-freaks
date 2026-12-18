@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdminServiceClient } from "@/app/admin/admin-data";
+import { requireAdminContext, requireAdminServiceClient } from "@/app/admin/admin-data";
+import { logAdminEvent } from "@/lib/admin-activity";
 import { sendActivationEmail, sendEmailVerificationEmail } from "@/lib/email/resend";
 import { siteUrl } from "@/lib/email/layout";
 import {
@@ -72,7 +73,7 @@ async function confirmAuthEmailIfNeeded(
 export async function resendSignupConfirmation(
   requestId: string
 ): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
-  const supabase = await requireAdminServiceClient();
+  const { supabase, profileId: actorId } = await requireAdminContext();
   const { data: request } = await supabase
     .from("dealer_group_requests")
     .select("id, email, first_name, requested_user_id, notes, status")
@@ -103,6 +104,17 @@ export async function resendSignupConfirmation(
     actionLink: `${siteUrl()}/verify-email?token_hash=${encodeURIComponent(token)}&type=magiclink`,
   });
   if (!sent.ok) return { ok: false, error: `Email failed: ${sent.error}` };
+
+  await logAdminEvent(
+    {
+      actorProfileId: actorId,
+      action: "confirmation_email_sent",
+      tableName: "dealer_group_requests",
+      recordId: request.id,
+      detail: `Sign-up confirmation email resent to ${request.email}`,
+    },
+    supabase
+  );
 
   revalidatePath("/admin/requests");
   return { ok: true, message: "Confirmation email sent." };
