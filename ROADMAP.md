@@ -480,7 +480,7 @@ there is a record.
 
 Full design audit of every page at 1440, 1024, 768 and 390 wide, then fixes on branch `fix/design-audit`.
 - [x] **Live** on www.dealeracq.com since 12/17 (`dpl_B3VpdvgPDGCB6aNWV5LX2W55o9LT`). Smoke-tested: all 16 app pages fit at 390 and 1440 wide, page titles correct, security headers present, forgot-password returns 400 for a bad email and the same OK for any address.
-- [ ] Dylan tries "Forgot password?" with his own email once and confirms the reset email arrives.
+- [x] Dylan tested "Forgot password?" with his own email on 12/17: the reset email arrived and the link worked.
 - [x] Inventory Command summary tiles wrap instead of squeezing into one letter per line; tab reads "DealerACQ Purchases"; Subprime heading is a flat 115%; Trends newest first.
 - [x] Dashboard store cards reflow (5 → 3 → 2 columns), no gap on tablet/phone, one-line rows for stores with no deals.
 - [x] Sales Registry: year/make/model always visible (Store hides first, then Department), 50 per page, display-only name capitalization.
