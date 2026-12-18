@@ -163,7 +163,7 @@ long on, it tells you to move it instead of wholesaling it."*
 - **Gross a month: about +$100k** since DealerACQ started (about 6 months ago).
 - **Cars sold a month: about +18.** Those are cars they didn't have before.
 - **DealerACQ gross per car: about $3,500**, roughly **$1,000 better than auction cars**.
-- **Trade %:** DealerACQ cars bring in a trade more often (about 44% vs 33%), which means more cars for the next deal.
+- **Trade %:** about 30% of DealerACQ cars bring in a trade, about the same as the store's other used cars (it matches a real DealerACQ group's history). Each one is another car for the next deal; the Profit Simulator counts only the ones retailed.
 - The **monthly chart**: the orange DealerACQ slice starts in June and stays.
 - The **by-source table** at the bottom: DealerACQ ranks right behind new car trades and lease returns.
 

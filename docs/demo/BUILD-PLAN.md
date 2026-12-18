@@ -93,7 +93,7 @@ These help real dealers too, so they go to the live app through the usual branch
   from its source (`SOURCE_PROFILES` in `lib/demo-sim/catalog.ts`), nudged by the kind of model. Ranking by
   gross: new car trades, DealerACQ, used car trades, auction. Internal Transfer added as a source.
   DealerACQ buys 15-20 a month per store; its cars' age counts from the purchase day (~45 days, a little
-  slower than trades); ~50% bring a trade. The lots run ~3% larger once DealerACQ cars flow, so used volume
+  slower than trades); ~30% bring a trade (lowered from ~50% on 12/18 to match Jim Butler). The lots run ~3% larger once DealerACQ cars flow, so used volume
   is up ~5-10%. `scripts/demo/sources.ts` prints the by-source table; `scripts/demo/sweep.ts` checks many
   dates (20/20 pass).
 - Checked on the live site: dashboard, sales registry, calendar, leaderboard, Profit Center, Pricing Discipline,
@@ -162,7 +162,7 @@ Nothing in the app compares before and after hiring us today. Add an **"Acquire 
 (Acquire → Performance): Pre-Owned results for the 6 months before vs the 6 months since
 Acquire started (turn, front, back, aged %, units over 60 days, gross per day of supply), and
 Acquire-bought cars vs everything else over the same period. The simulator makes that story true:
-DealerACQ cars out-gross the auction buys they sit beside (more back end, more trades), volume is up a
+DealerACQ cars out-gross the auction buys they sit beside (more back end), volume is up a
 little, and the buying mix drifts away from slow models. Turn is about even, by design: DealerACQ cars
 count from the purchase day and have to ship.
 

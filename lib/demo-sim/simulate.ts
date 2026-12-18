@@ -6,7 +6,7 @@
  * The story: before DealerACQ (Acquire) was hired 6 months ago the stores filled the lot mostly from
  * the auction, their thinnest-margin source. Since then DealerACQ buys 15-20 cars a month per store:
  * extra cars on top of the usual buying, so volume goes up, and each one makes more than an auction
- * car (strong back end, more trades) while selling a little slower than a trade-in (it has to ship).
+ * car (strong back end; trades at about Jim Butler's 30%) while selling a little slower than a trade-in (it has to ship).
  * The data also steers buying away from slow "dog" models.
  */
 import { addDays, dayOfWeek, daysBetween, isWorkingDay, monthOf, MONTH_SEASONALITY, WEEKDAY_WEIGHT, yearOf } from "./calendar";

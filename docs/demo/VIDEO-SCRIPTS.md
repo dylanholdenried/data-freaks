@@ -77,7 +77,7 @@ About 290 words. Finish under 2:15.
 | **Acquire → Buy Sheet**, Ford | "Here's the Buy Sheet our buyers work from, built from your own sales. Top of the list at this store: another 2017-to-2020 Tacoma. About forty-five hundred gross, under 30 days to sell. And here's what to sell down, plus which of your other stores needs it, so you move it instead of wholesaling it." |
 | **Acquire → Purchases** | "Every car we buy for you is a card. You watch it move: bought, in transit, recon, frontline, sold." |
 | Open one **Sold** card | "Purchase price, fees, transport, recon, the books at purchase, and when it sells, the gross. Nothing hidden." |
-| **Performance → Impact** | "And the scoreboard: since we started buying for this example group, Pre-Owned is selling about eighteen more cars and making about a hundred thousand more in gross a month. DealerACQ cars make about a thousand more per car than auction cars, and bring in more trades. **Same stores, same people. Different cars coming in.**" |
+| **Performance → Impact** | "And the scoreboard: since we started buying for this example group, Pre-Owned is selling about eighteen more cars and making about a hundred thousand more in gross a month. DealerACQ cars make about a thousand more per car than auction cars. **Same stores, same people. Different cars coming in.**" |
 
 ---
 

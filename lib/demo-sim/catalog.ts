@@ -19,7 +19,9 @@ export type SourceProfile = {
 /** Ranked by gross: new car trades, DealerACQ, used car trades, auction. */
 export const SOURCE_PROFILES: Record<UsedSource, SourceProfile> = {
   "New Car Trade": { front: 2000, back: 1700, turn: 40, tradeRate: 0.35 },
-  "DealerACQ Purchase": { front: 1450, back: 2050, turn: 44, tradeRate: 0.45 },
+  // Trade rate lowered 12/18 (Dylan) from 0.45 to match Jim Butler: ~30% of DealerACQ cars bring a
+  // trade (24-36% by period), about the same as their other used cars. Also the Profit Simulator's start.
+  "DealerACQ Purchase": { front: 1450, back: 2050, turn: 44, tradeRate: 0.27 },
   "Used Car Trade": { front: 1300, back: 1350, turn: 36, tradeRate: 0.3 },
   Auction: { front: 800, back: 1600, turn: 48, tradeRate: 0.33 },
   "Street Purchase": { front: 1600, back: 1500, turn: 40, tradeRate: 0.32 },

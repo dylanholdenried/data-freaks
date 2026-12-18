@@ -65,7 +65,7 @@ export function calibrate(sim: SimResult): Check[] {
   checks.push(check("DealerACQ: avg front", front("DealerACQ Purchase"), 1300, 1650));
   checks.push(check("DealerACQ: avg back", back("DealerACQ Purchase"), 1900, 2300));
   checks.push(check("DealerACQ: avg days from purchase", avg(acq.map((d) => d.age)), 40, 50));
-  checks.push(check("DealerACQ: trade %", (acq.filter((d) => tradeIds.has(d.id)).length / Math.max(1, acq.length)) * 100, 38, 60));
+  checks.push(check("DealerACQ: trade %", (acq.filter((d) => tradeIds.has(d.id)).length / Math.max(1, acq.length)) * 100, 26, 35));
   checks.push(check("Used Car Trade: avg front", front("Used Car Trade"), 1050, 1550));
   checks.push(check("Used Car Trade: avg back", back("Used Car Trade"), 1150, 1550));
   checks.push(check("Auction: avg front", front("Auction"), 600, 1000));
