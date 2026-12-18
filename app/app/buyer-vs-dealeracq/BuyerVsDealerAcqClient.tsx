@@ -101,7 +101,6 @@ export default function BuyerVsDealerAcqClient() {
             <Field
               label="Salary, a year"
               prefix="$"
-              placeholder="e.g. 80,000"
               value={form.salary}
               onChange={set("salary")}
               error={errors.salary}
@@ -109,7 +108,6 @@ export default function BuyerVsDealerAcqClient() {
             <Field
               label="Bonus or commission per car"
               prefix="$"
-              placeholder="e.g. 100"
               value={form.payPerCar}
               onChange={set("payPerCar")}
               error={errors.payPerCar}
@@ -118,7 +116,6 @@ export default function BuyerVsDealerAcqClient() {
               label="Payroll taxes"
               hint="Social Security, Medicare and unemployment: about 8%."
               suffix="%"
-              placeholder="e.g. 8"
               value={form.payrollTaxPct}
               onChange={set("payrollTaxPct")}
               error={errors.payrollTaxPct}
@@ -126,7 +123,6 @@ export default function BuyerVsDealerAcqClient() {
             <Field
               label="Health insurance and benefits, a year"
               prefix="$"
-              placeholder="e.g. 15,000"
               value={form.benefits}
               onChange={set("benefits")}
               error={errors.benefits}
@@ -134,7 +130,6 @@ export default function BuyerVsDealerAcqClient() {
             <Field
               label="401(k) match"
               suffix="%"
-              placeholder="e.g. 3"
               value={form.retirementPct}
               onChange={set("retirementPct")}
               error={errors.retirementPct}
@@ -149,7 +144,6 @@ export default function BuyerVsDealerAcqClient() {
               label="Travel, a month"
               hint="Auction trips, flights, hotels, mileage or a demo car."
               prefix="$"
-              placeholder="e.g. 1,500"
               value={form.travelPerMonth}
               onChange={set("travelPerMonth")}
               error={errors.travelPerMonth}
@@ -157,7 +151,6 @@ export default function BuyerVsDealerAcqClient() {
             <Field
               label="Phone, laptop, memberships and tools, a month"
               prefix="$"
-              placeholder="e.g. 300"
               value={form.toolsPerMonth}
               onChange={set("toolsPerMonth")}
               error={errors.toolsPerMonth}
@@ -166,7 +159,6 @@ export default function BuyerVsDealerAcqClient() {
               label="Hiring and training, one time"
               hint="Recruiting, plus the months before a new buyer buys well."
               prefix="$"
-              placeholder="e.g. 10,000"
               value={form.hiringCost}
               onChange={set("hiringCost")}
               error={errors.hiringCost}
@@ -174,7 +166,6 @@ export default function BuyerVsDealerAcqClient() {
             <Field
               label="Years a buyer usually stays"
               hint="The hiring cost is spread over these years."
-              placeholder="e.g. 3"
               value={form.yearsInJob}
               onChange={set("yearsInJob")}
               error={errors.yearsInJob}
@@ -196,8 +187,8 @@ export default function BuyerVsDealerAcqClient() {
           ) : null}
         </div>
         <p className="ps-hint">
-          Only salary and cars a month are required; any box left blank counts as $0. The grey numbers are
-          examples, not your numbers.
+          Type in your own pay plan, or the one you&apos;d offer a buyer. Only salary and cars a month are
+          required; any box left blank counts as $0.
         </p>
       </form>
 

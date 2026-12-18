@@ -21,6 +21,8 @@ const base: SimInputs = {
   reconMarginPct: 0,
   includeTrades: false,
   tradePct: 0,
+  // Existing tests treat every trade as retailed; the split has its own test.
+  tradeRetailPct: 100,
 };
 
 describe("softwareFeePerStore", () => {
@@ -82,6 +84,29 @@ describe("simulate", () => {
     expect(on.withAcq.front).toBe(140_000 + 30 * 1400);
     expect(on.withAcq.pack).toBe(130 * 500);
     expect(on.added.profit).toBe(70_000 + 35_000);
+  });
+
+  it("only retailed trades add a sale; wholesaled trades count as $0 (and get no recon)", () => {
+    // 20 DealerACQ cars × 50% with a trade = 10 trades; 50% retailed = 5 retailed trades.
+    const r = simulate({
+      ...base,
+      includeTrades: true,
+      tradePct: 50,
+      tradeRetailPct: 50,
+      reconPerCar: 1200,
+      reconMarginPct: 50,
+    });
+    expect(r.added.tradesTaken).toBe(10);
+    expect(r.added.tradeUnits).toBe(5);
+    expect(r.added.tradeGross).toBe(5 * 3000);
+    expect(r.withAcq.units).toBe(125);
+    expect(r.added.reconProfit).toBe(25 * 600);
+    // Break-even per purchase: $3,000 + 25% × $3,000 + 1.25 × $600 − $500 = $4,000 → 1 car.
+    expect(
+      breakEvenUnitsPerStore({ ...base, includeTrades: true, tradePct: 50, tradeRetailPct: 50, reconPerCar: 1200, reconMarginPct: 50 })
+    ).toBe(1);
+    // 0% retailed: trades add nothing.
+    expect(simulate({ ...base, includeTrades: true, tradePct: 50, tradeRetailPct: 0 }).added.tradeGross).toBe(0);
   });
 
   it("recon profit is recon × margin on every added car, trade-ins included", () => {
@@ -212,7 +237,10 @@ describe("readForm", () => {
   it("needs the trade share once the switch is on", () => {
     expect(readForm({ ...filled, includeTrades: true }).errors.tradePct).toBeDefined();
     expect(readForm({ ...filled, includeTrades: true, tradePct: "120" }).errors.tradePct).toBeDefined();
-    expect(readForm({ ...filled, includeTrades: true, tradePct: "50" }).inputs?.tradePct).toBe(50);
+    expect(readForm({ ...filled, includeTrades: true, tradePct: "50" }).errors.tradeRetailPct).toBeDefined();
+    expect(readForm({ ...filled, includeTrades: true, tradePct: "50", tradeRetailPct: "150" }).errors.tradeRetailPct).toBeDefined();
+    const ok = readForm({ ...filled, includeTrades: true, tradePct: "50", tradeRetailPct: "50" }).inputs;
+    expect(ok).toMatchObject({ tradePct: 50, tradeRetailPct: 50 });
   });
 
   it("needs both recon boxes or neither", () => {

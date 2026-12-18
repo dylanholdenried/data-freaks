@@ -41,6 +41,23 @@ function typedGrossPerCar(form: SimForm): number | null {
   return f + b + Math.max(0, p);
 }
 
+/** Live helper: 50% with a trade × 50% retailed = 25% of DealerACQ cars add a retail trade. */
+function RetailTradeShare({ form }: { form: SimForm }) {
+  const t = parseAmount(form.tradePct);
+  const r = parseAmount(form.tradeRetailPct);
+  const ok = t != null && r != null && Number.isFinite(t) && Number.isFinite(r);
+  const share = ok ? (t * r) / 100 : null;
+  return (
+    <div className="ps-field">
+      <p className="ps-label">DealerACQ cars that add a retail trade</p>
+      <div className="ps-total" aria-live="polite">
+        {share == null ? "—" : `${share % 1 === 0 ? share.toFixed(0) : share.toFixed(1)}%`}
+      </div>
+      <p className="ps-hint">Cars with a trade × trades you retail.</p>
+    </div>
+  );
+}
+
 /** "$7,130 back for every $1,000 spent". */
 function perThousand(roi: number | null): string {
   return roi == null || !Number.isFinite(roi) ? "—" : fmt$(roi * 1000);
@@ -203,16 +220,27 @@ export default function ProfitSimulatorClient() {
                 <span className="ps-switch-knob" aria-hidden />
                 <span>{form.includeTrades ? "Include trade-ins" : "Trade-ins not included"}</span>
               </button>
-              <p className="ps-hint">Each trade is another car sold at your gross per car.</p>
+              <p className="ps-hint">Each retailed trade is another car sold at your gross per car.</p>
             </div>
             {form.includeTrades ? (
-              <Field
-                label="DealerACQ cars that bring a trade"
-                suffix="%"
-                value={form.tradePct}
-                onChange={set("tradePct")}
-                error={errors.tradePct}
-              />
+              <>
+                <Field
+                  label="DealerACQ cars that bring a trade"
+                  suffix="%"
+                  value={form.tradePct}
+                  onChange={set("tradePct")}
+                  error={errors.tradePct}
+                />
+                <Field
+                  label="Trades you retail"
+                  hint="The rest are wholesaled and count as $0."
+                  suffix="%"
+                  value={form.tradeRetailPct}
+                  onChange={set("tradeRetailPct")}
+                  error={errors.tradeRetailPct}
+                />
+                <RetailTradeShare form={form} />
+              </>
             ) : null}
           </div>
         </section>
@@ -405,9 +433,10 @@ function Results({
               {inputs.includeTrades ? (
                 <tr>
                   <td>
-                    Gross on trade-ins
+                    Gross on retailed trade-ins
                     <span className="ps-sub">
-                      {cars(r.added.tradeUnits)} trades × {fmt$(r.storeGrossPerCar)}
+                      {cars(r.added.tradesTaken)} trades taken, {cars(r.added.tradeUnits)} retailed ×{" "}
+                      {fmt$(r.storeGrossPerCar)}; wholesaled trades count as $0
                     </span>
                   </td>
                   <td>{fmt$(r.added.tradeGross)}</td>
@@ -578,7 +607,10 @@ function InputsSummary({ inputs }: { inputs: SimInputs }) {
   if (inputs.reconPerCar > 0) {
     items.push(["Recon per car / margin", `${fmt$(inputs.reconPerCar)} / ${fmtN(inputs.reconMarginPct, 0)}%`]);
   }
-  if (inputs.includeTrades) items.push(["DealerACQ cars with a trade", `${fmtN(inputs.tradePct, 0)}%`]);
+  if (inputs.includeTrades) {
+    items.push(["DealerACQ cars with a trade", `${fmtN(inputs.tradePct, 0)}%`]);
+    items.push(["Trades retailed", `${fmtN(inputs.tradeRetailPct, 0)}%`]);
+  }
   return (
     <dl className="ps-summary">
       {items.map(([k, v]) => (

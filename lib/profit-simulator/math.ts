@@ -8,10 +8,11 @@
  * - DealerACQ cars gross the same as the store's own Pre-Owned cars (front, back and pack). The
  *   range shows them 25% lower or higher on front and back.
  * - Dealer packs are added back to gross, on today's cars, DealerACQ cars and trade-ins alike.
- * - Optional trade-ins: a share of DealerACQ buyers bring a trade, and each trade is another car
- *   sold at the store's own average gross.
+ * - Optional trade-ins: a share of DealerACQ buyers bring a trade, and only the share of those the
+ *   store retails counts: each retailed trade is another car sold at the store's own average gross;
+ *   wholesaled trades count as $0 (Dylan, 12/18: keep the trade numbers from looking inflated).
  * - Recon is profit for the store's service department: recon per car × the store's margin on it,
- *   on DealerACQ cars and trade-ins.
+ *   on DealerACQ cars and retailed trade-ins.
  * - DealerACQ's cost: $500 per car bought, plus software at $3,000 a month for a one-store group,
  *   $2,500 a store for two stores and $2,000 a store for three or more.
  */
@@ -42,6 +43,8 @@ export type SimInputs = {
   includeTrades: boolean;
   /** Percent of DealerACQ cars that bring a trade-in (50 = 50%). */
   tradePct: number;
+  /** Percent of those trades the store retails; the rest are wholesaled at $0. */
+  tradeRetailPct: number;
 };
 
 export type SimSide = {
@@ -67,6 +70,9 @@ export type SimResult = {
   added: {
     acqUnits: number;
     acqGross: number;
+    /** Trades taken in on DealerACQ cars (retailed or wholesaled). */
+    tradesTaken: number;
+    /** Trades retailed: the only ones that add a sale and gross. */
     tradeUnits: number;
     tradeGross: number;
     /** Recon profit on the DealerACQ cars and the trade-ins. */
@@ -107,12 +113,15 @@ function shift(amount: number, factor: number): number {
 }
 
 function perCar(i: SimInputs, factor: number) {
-  const tradeShare = i.includeTrades ? Math.max(0, i.tradePct) / 100 : 0;
+  const takenShare = i.includeTrades ? Math.max(0, i.tradePct) / 100 : 0;
+  // Only retailed trades add a sale; wholesaled ones count as $0.
+  const tradeShare = takenShare * (Math.max(0, i.tradeRetailPct) / 100);
   const pack = Math.max(0, i.pack);
   const reconProfit = Math.max(0, i.reconPerCar) * (Math.max(0, i.reconMarginPct) / 100);
   const acqFront = shift(i.currentFront, factor);
   const acqBack = shift(i.currentBack, factor);
   return {
+    takenShare,
     tradeShare,
     pack,
     reconProfit,
@@ -187,6 +196,7 @@ export function simulate(i: SimInputs, factor: number = 1): SimResult {
     added: {
       acqUnits: acqUnits * stores,
       acqGross,
+      tradesTaken: acqUnits * c.takenShare * stores,
       tradeUnits: tradeUnits * stores,
       tradeGross,
       reconProfit,
@@ -213,6 +223,7 @@ export type SimForm = {
   reconMarginPct: string;
   includeTrades: boolean;
   tradePct: string;
+  tradeRetailPct: string;
 };
 
 export const EMPTY_FORM: SimForm = {
@@ -227,6 +238,7 @@ export const EMPTY_FORM: SimForm = {
   reconMarginPct: "",
   includeTrades: false,
   tradePct: "",
+  tradeRetailPct: "",
 };
 
 /** "$1,450", "1450.50", " 1,450 " → 1450.5; blank → null; anything else → NaN. */
@@ -285,6 +297,9 @@ export function readForm(f: SimForm): { inputs: SimInputs | null; errors: Partia
     includeTrades: f.includeTrades,
     tradePct: f.includeTrades
       ? get("tradePct", { required: true, min: 0, max: 100, label: "the share of cars with a trade" })
+      : 0,
+    tradeRetailPct: f.includeTrades
+      ? get("tradeRetailPct", { required: true, min: 0, max: 100, label: "the share of trades you retail" })
       : 0,
   };
   // Recon only counts with both boxes filled in.
