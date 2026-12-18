@@ -42,12 +42,16 @@ export default async function AcquirePurchasesPage({
     return <SelectAutoGroupEmptyState />;
   }
 
-  const entitlements = await getEffectiveEntitlements(supabase, profile);
+  // Independent reads: run together. The access check below still decides
+  // what is shown before the store list is used.
+  const [entitlements, stores] = await Promise.all([
+    getEffectiveEntitlements(supabase, profile),
+    getAccessibleStores(supabase, profile),
+  ]);
   if (!canAccessAcquire(entitlements.acquire_enabled)) {
     return <AcquireNoAccessState />;
   }
 
-  const stores = await getAccessibleStores(supabase, profile);
   if (stores.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">No stores available for your account.</p>
@@ -57,8 +61,38 @@ export default async function AcquirePurchasesPage({
   const storeIds = stores.map((s) => s.id);
   const initialStoreIds = parseStoreIdsParam(searchParams, storeIds);
 
+  // Lists that don't depend on the purchases: start them now so they load
+  // while the inventory refresh below runs.
+  const listsPromise = Promise.all([
+    supabase
+      .from("acq_buyers")
+      .select("id, dealer_group_id, name, active")
+      .eq("dealer_group_id", dealerGroupId)
+      .order("name"),
+    supabase.from("vehicle_makes").select("id,name").eq("active", true).order("name"),
+    supabase.from("vehicle_models").select("id,name,make_id").eq("active", true).order("name"),
+  ]);
+  // Inbound transfer credits read fields the inventory refresh never writes
+  // (store, sold dates, stage, next-store profit), so they can load now too.
+  const transferRowsPromise = (async () => {
+    try {
+      const service = createSupabaseServiceClient();
+      return await service
+        .from("acq_purchases")
+        .select("id, store_id, retail_store_id, sold_date, retail_sold_date, stage, next_store_profit")
+        .eq("dealer_group_id", dealerGroupId)
+        .eq("exit_strategy", "internal_transfer")
+        .in("stage", ["sold", "arbitration_complete"])
+        .in("retail_store_id", storeIds);
+    } catch (e) {
+      console.error("inbound transfer credits", e);
+      return null;
+    }
+  })();
+
   // Pull latest IC cost/books onto purchases (runs even if no new inventory upload
   // happened after the purchase was logged). Service client bypasses write RLS.
+  // This must finish before the purchases are read below.
   try {
     const service = createSupabaseServiceClient();
     await syncAcquireOverlaysForStoresLatest(service, storeIds);
@@ -67,30 +101,23 @@ export default async function AcquirePurchasesPage({
   }
 
   const [
-    { data: assignedRows, error },
-    { data: unassignedRows, error: unassignedError },
-    { data: buyerRows, error: buyersError },
-    { data: makeRows },
-    { data: modelRows },
+    [{ data: assignedRows, error }, { data: unassignedRows, error: unassignedError }],
+    [{ data: buyerRows, error: buyersError }, { data: makeRows }, { data: modelRows }],
   ] = await Promise.all([
-    supabase
-      .from("acq_purchases")
-      .select("*")
-      .in("store_id", storeIds)
-      .order("updated_at", { ascending: false }),
-    supabase
-      .from("acq_purchases")
-      .select("*")
-      .is("store_id", null)
-      .eq("dealer_group_id", dealerGroupId)
-      .order("updated_at", { ascending: false }),
-    supabase
-      .from("acq_buyers")
-      .select("id, dealer_group_id, name, active")
-      .eq("dealer_group_id", dealerGroupId)
-      .order("name"),
-    supabase.from("vehicle_makes").select("id,name").eq("active", true).order("name"),
-    supabase.from("vehicle_models").select("id,name,make_id").eq("active", true).order("name"),
+    Promise.all([
+      supabase
+        .from("acq_purchases")
+        .select("*")
+        .in("store_id", storeIds)
+        .order("updated_at", { ascending: false }),
+      supabase
+        .from("acq_purchases")
+        .select("*")
+        .is("store_id", null)
+        .eq("dealer_group_id", dealerGroupId)
+        .order("updated_at", { ascending: false }),
+    ]),
+    listsPromise,
   ]);
 
   if (error) {
@@ -114,16 +141,36 @@ export default async function AcquirePurchasesPage({
 
   const basePurchases = rows;
   const canViewReported = isPlatformStaff(profile.role);
+  const purchaseIds = basePurchases.map((p) => p.id);
+
+  // These three reads only need the purchase list, so run them together.
+  // Their results are applied below in the same order as before.
+  const [eventsResult, reportedResult, ctmResult] = await Promise.all([
+    basePurchases.length
+      ? supabase
+          .from("acq_stage_events")
+          .select("purchase_id, to_stage, created_at")
+          .in("purchase_id", purchaseIds)
+          .order("created_at", { ascending: false })
+      : null,
+    canViewReported && basePurchases.length
+      ? supabase
+          .from("acq_purchase_reported")
+          .select("purchase_id, reported_front_gross, reported_back_gross, pack_amount, buy_fee")
+          .in("purchase_id", purchaseIds)
+      : null,
+    // Nothing above changes a car's stage, so this on-hand check matches the old one.
+    basePurchases.some(isOnHand)
+      ? loadLatestCtmByStock(supabase, storeIds).then(
+          (map) => ({ map, failed: null as unknown }),
+          (e: unknown) => ({ map: null, failed: e })
+        )
+      : null,
+  ]);
+
   let purchases = basePurchases;
-  if (basePurchases.length) {
-    const { data: eventRows, error: eventsError } = await supabase
-      .from("acq_stage_events")
-      .select("purchase_id, to_stage, created_at")
-      .in(
-        "purchase_id",
-        basePurchases.map((p) => p.id)
-      )
-      .order("created_at", { ascending: false });
+  if (basePurchases.length && eventsResult) {
+    const { data: eventRows, error: eventsError } = eventsResult;
     if (eventsError) {
       console.error("acq_stage_events load (purchases)", eventsError);
     }
@@ -139,14 +186,8 @@ export default async function AcquirePurchasesPage({
     });
   }
 
-  if (canViewReported && purchases.length) {
-    const { data: reportedRows, error: reportedError } = await supabase
-      .from("acq_purchase_reported")
-      .select("purchase_id, reported_front_gross, reported_back_gross, pack_amount, buy_fee")
-      .in(
-        "purchase_id",
-        purchases.map((p) => p.id)
-      );
+  if (canViewReported && purchases.length && reportedResult) {
+    const { data: reportedRows, error: reportedError } = reportedResult;
     if (reportedError) {
       console.error("acq_purchase_reported load", reportedError);
       purchases = purchases.map((p) => redactReportedEconomics(p));
@@ -168,9 +209,10 @@ export default async function AcquirePurchasesPage({
   }
 
   // Source scorecard: current cost to market for on-hand cars.
-  if (purchases.some(isOnHand)) {
+  if (purchases.some(isOnHand) && ctmResult) {
     try {
-      const ctmByStock = await loadLatestCtmByStock(supabase, storeIds);
+      if (ctmResult.failed) throw ctmResult.failed;
+      const ctmByStock = ctmResult.map!;
       if (ctmByStock.size) {
         purchases = purchases.map((p) => {
           const key = isOnHand(p) ? ctmKey(p.store_id, p.stock_number) : null;
@@ -183,16 +225,10 @@ export default async function AcquirePurchasesPage({
   }
 
   let inboundTransferCredits: InboundTransferCredit[] = [];
-  try {
-    const service = createSupabaseServiceClient();
+  const transferResult = await transferRowsPromise;
+  if (transferResult) {
     const visibleIds = new Set(purchases.map((p) => p.id));
-    const { data: transferRows, error: transferError } = await service
-      .from("acq_purchases")
-      .select("id, store_id, retail_store_id, sold_date, retail_sold_date, stage, next_store_profit")
-      .eq("dealer_group_id", dealerGroupId)
-      .eq("exit_strategy", "internal_transfer")
-      .in("stage", ["sold", "arbitration_complete"])
-      .in("retail_store_id", storeIds);
+    const { data: transferRows, error: transferError } = transferResult;
     if (transferError) {
       console.error("inbound transfer credits", transferError);
     } else {
@@ -213,8 +249,6 @@ export default async function AcquirePurchasesPage({
         ];
       });
     }
-  } catch (e) {
-    console.error("inbound transfer credits", e);
   }
 
   return (
