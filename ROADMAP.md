@@ -495,7 +495,7 @@ Full design audit of every page at 1440, 1024, 768 and 390 wide, then fixes on b
 - [x] Profit Center filters in one compact panel; Pricing Discipline "missing list price" list folds into a banner; Sold vs Stock shows 25 at a time; Trades by week for short ranges; Billing "coming soon" buttons greyed out.
 - [x] Performance tabs no longer reload the whole page.
 - [x] Login: "Forgot password?" (new `/api/auth/forgot-password`, rate-limited, never reveals whether an account exists). Test end to end on the live site.
-- [ ] Jim Butler stores still tag cars "Dylan Purchase" (store setting `purchase_source_name`, stored on existing cars). Dylan to decide whether to rename.
+- [x] Jim Butler stores still tag cars "Dylan Purchase" (store setting `purchase_source_name`, stored on existing cars). Decided 12/17: leave it as is.
 - [ ] Footer privacy / terms / contact pages (need Dylan's wording).
 - [ ] Demo screens for Buy Sheet, Acquire and Inventory Command.
 - [ ] Demo Profit Center ignores the month picker.
