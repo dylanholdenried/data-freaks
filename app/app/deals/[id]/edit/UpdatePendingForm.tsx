@@ -985,8 +985,10 @@ export default function UpdatePendingForm({
       if (!t.vin.trim()) errs.push(`Trade VIN is required${label}`);
       if (!t.acv.trim()) errs.push(`Trade ACV is required${label}`);
       if (!t.allowance.trim()) errs.push(`Trade allowance is required${label}`);
-      if (!t.exit_strategy.trim())
-        errs.push(`Trade exit strategy is required${label}`);
+      // Retail or Wholesale only (Dylan, 12/18): "Unknown" no longer counts, so trade retail rates
+      // can be measured. Already-closed deals are read-only and keep what they have.
+      if (t.exit_strategy !== "retail" && t.exit_strategy !== "wholesale")
+        errs.push(`Trade exit strategy is required: pick Retail or Wholesale${label}`);
     });
 
     return errs;
@@ -2356,7 +2358,12 @@ export default function UpdatePendingForm({
                       <option value="">Select...</option>
                       <option value="retail">Retail</option>
                       <option value="wholesale">Wholesale</option>
-                      <option value="unknown">Unknown</option>
+                      {/* Older trades may say Unknown; it shows, but can't be picked or closed on. */}
+                      {trade.exit_strategy === "unknown" ? (
+                        <option value="unknown" disabled>
+                          Unknown (pick Retail or Wholesale)
+                        </option>
+                      ) : null}
                     </select>
                   </div>
                 </div>
