@@ -900,7 +900,7 @@ main:has(.da-app) + footer {
 /* ladder */
 .da-rungs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 16px;
   margin-top: 44px;
 }
@@ -1620,7 +1620,10 @@ main:has(.da-app) + footer {
     border-right: none;
   }
 
-  .da-rungs,
+  .da-rungs {
+    grid-template-columns: 1fr;
+  }
+
   .da-plans {
     grid-template-columns: 1fr 1fr;
   }
@@ -1686,9 +1689,29 @@ main:has(.da-app) + footer {
     display: none;
   }
 
-  /* Keep Log in visible on mobile; hide secondary text links (e.g. View Demo) */
+  /* Keep Log in visible on mobile; View Demo moves into the hero buttons */
   .da-nav-actions .da-nav-text:not(.da-nav-login) {
     display: none;
+  }
+
+  .da-nav-login {
+    padding: 10px 4px;
+  }
+
+  /* Preview table fits a phone: drop the Units column */
+  .da-table {
+    min-width: 0;
+  }
+
+  .da-table th:nth-child(2),
+  .da-table td:nth-child(2) {
+    display: none;
+  }
+
+  .da-table thead th,
+  .da-table tbody td {
+    padding-left: 10px;
+    padding-right: 10px;
   }
 
   .da-nav-actions {
@@ -1988,7 +2011,7 @@ main:has(.da-app) + footer {
 }
 
 .da-demo-kpi-grid.compact {
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }
 
 .da-demo-kpi {
@@ -1998,6 +2021,7 @@ main:has(.da-app) + footer {
   padding: 16px 14px;
   min-width: 0;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .da-demo-kpi-label {
@@ -2012,14 +2036,14 @@ main:has(.da-app) + footer {
   margin-top: 8px;
   font-family: var(--da-display);
   font-weight: 800;
-  font-size: clamp(15px, 2.4vw, 26px);
+  /* Shrinks with the tile so dollar amounts stay on one line. */
+  font-size: clamp(14px, 15cqi, 26px);
   letter-spacing: -0.02em;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  white-space: nowrap;
 }
 
 .da-demo-kpi-value.amber {
@@ -2665,7 +2689,10 @@ main:has(.da-app) + footer {
   }
 
   .da-demo-kpi-grid,
-  .da-demo-kpi-grid.compact,
+  .da-demo-kpi-grid.compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .da-demo-filters {
     grid-template-columns: 1fr;
   }
@@ -2703,10 +2730,17 @@ main:has(.da-app) + footer {
 
 .pc-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 20px;
   margin-bottom: 18px;
+}
+
+/* Title block takes the room it needs; filters drop below when they don't fit. */
+.pc-head > :first-child {
+  flex: 1 1 340px;
+  min-width: 0;
 }
 
 .pc-kicker {
@@ -2722,8 +2756,7 @@ main:has(.da-app) + footer {
   font-family: var(--da-display);
   font-weight: 800;
   font-size: clamp(26px, 3vw, 36px);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
   margin: 4px 0 0;
   color: var(--da-text);
   line-height: 1.1;
@@ -2819,12 +2852,6 @@ main:has(.da-app) + footer {
   gap: 16px;
 }
 
-@media (min-width: 1280px) {
-  .pc-kpi-grid {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-  }
-}
-
 /* Trades page: keep room between tiles; avoid 8-up squeeze with 9 KPIs */
 .pc-kpi-grid.trades-kpi-grid {
   gap: 20px;
@@ -2843,6 +2870,7 @@ main:has(.da-app) + footer {
   padding: 14px 14px 12px;
   min-width: 0;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .pc-kpi-label {
@@ -2858,14 +2886,14 @@ main:has(.da-app) + footer {
   margin-top: 6px;
   font-family: var(--da-display);
   font-weight: 800;
-  font-size: clamp(15px, 2.4vw, 26px);
+  /* Shrinks with the tile so dollar amounts stay on one line. */
+  font-size: clamp(14px, 15cqi, 26px);
   line-height: 1.15;
   color: var(--da-text);
   font-variant-numeric: tabular-nums;
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  white-space: nowrap;
 }
 
 .pc-kpi-value.amber {
@@ -3483,8 +3511,6 @@ main:has(.da-app) + footer {
 
 /* Diverging hold bars (salesperson avg hold on Trades) */
 .trades-hold-bars {
-  max-height: 260px;
-  overflow: auto;
   padding-right: 4px;
 }
 
@@ -4056,8 +4082,7 @@ main:has(.da-app) + footer {
   line-height: 1.05;
   color: var(--da-text);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  white-space: nowrap;
 }
 
 .dash-metric-value-money {
@@ -4415,7 +4440,7 @@ main:has(.da-app) + footer {
   line-height: 1.1;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   min-width: 0;
 }
 
@@ -5078,8 +5103,7 @@ main:has(.da-app) + footer {
   font-variant-numeric: tabular-nums;
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  white-space: nowrap;
 }
 
 .svs-stat.need-more .svs-stat-value {
@@ -6119,4 +6143,175 @@ html {
 
 .bs-bt-facts dd {
   max-width: 900px;
+}
+
+/* ---------- Shared store filter (components/ui/StoreFilter.tsx) ---------- */
+.store-filter {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  flex-shrink: 0;
+}
+
+.store-filter-label {
+  font-family: var(--da-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--da-muted);
+}
+
+.store-filter-select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--da-line);
+  border-radius: 8px;
+  background-color: var(--da-panel);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%238b94a7' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  color: var(--da-text);
+  padding: 8px 36px 8px 12px;
+  font-family: var(--da-display);
+  font-weight: 700;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.store-filter-select:hover {
+  border-color: var(--da-muted);
+}
+
+.store-filter-select:focus-visible {
+  outline: 2px solid var(--da-amber);
+  outline-offset: 1px;
+}
+
+.store-filter-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 100%;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--da-line);
+  border-radius: 10px;
+  background: var(--da-panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.store-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--da-text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.store-filter-option:hover {
+  background: var(--da-panel-2);
+}
+
+.store-filter-option input {
+  accent-color: var(--da-amber);
+  width: 16px;
+  height: 16px;
+}
+
+/* Store pills never push the page sideways. */
+.pc-store-pills {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .store-filter {
+    width: 100%;
+  }
+}
+
+/* Landing sections that are also .da-wrap keep their side gutters
+   (their vertical padding shorthand used to wipe them below 1228px). */
+.da-landing .da-wrap.da-hero,
+.da-landing section.da-wrap {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+/* Login: reset-password link and success notice */
+.da-login-notice {
+  margin-bottom: 18px;
+  padding: 11px 13px;
+  border: 1px solid rgba(46, 204, 113, 0.35);
+  border-radius: 6px;
+  background: rgba(46, 204, 113, 0.08);
+  color: #7ee2a8;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.da-login-forgot {
+  justify-self: end;
+  margin-top: -6px;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  color: var(--da-blue);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.da-login-forgot:hover {
+  text-decoration: underline;
+}
+
+/* Login on phones: get the sign-in form on the first screen */
+@media (max-width: 600px) {
+  .da-login-main {
+    padding-top: 24px;
+  }
+
+  .da-login-page .da-login-shell {
+    gap: 20px;
+  }
+
+  .da-login-copy h1 {
+    font-size: 28px;
+  }
+
+  .da-login-copy > p,
+  .da-login-proof {
+    display: none;
+  }
+}
+
+/* Demo: the left menu stays in view while the long tables scroll */
+@media (min-width: 1101px) {
+  .da-demo-sidebar {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 100vh;
+    overflow-y: auto;
+  }
+}
+
+/* When .pc-head stacks (phones/tablets), the title block's flex-basis would
+   become a height and leave a big empty gap. */
+@media (max-width: 900px) {
+  .pc-head > :first-child {
+    flex-basis: auto;
+  }
 }

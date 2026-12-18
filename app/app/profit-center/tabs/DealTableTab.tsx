@@ -13,7 +13,7 @@ import {
   type HeatPolarity,
 } from "@/lib/profit-center/heatmap";
 import { cn } from "@/lib/utils";
-import { useMemo, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { fmt$, fmtN, fmtPct } from "../format";
 
 type SortKey = keyof RollupRow;
@@ -217,6 +217,22 @@ export default function DealTableTab({
     return map;
   }, [sortedRows, visibleCols]);
 
+  // Filters beyond store / date / department that are switched on.
+  const activeFilterCount = (
+    [
+      "make",
+      "model",
+      "year",
+      "priceBandId",
+      "acquisition",
+      "bodyStyle",
+      "truckClass",
+      "salespersonId",
+      "financeType",
+    ] as const
+  ).filter((k) => filters[k] !== "all").length;
+  const [filtersOpen, setFiltersOpen] = useState(activeFilterCount > 0);
+
   return (
     <div className="space-y-4">
       <div className="pc-buybox-head">
@@ -224,8 +240,19 @@ export default function DealTableTab({
         <p>Roll up closed deals by dimension.</p>
       </div>
 
-      <section className="pc-panel space-y-3">
-        <p className="pc-panel-label">More filters</p>
+      <details
+        className="pc-panel"
+        open={filtersOpen}
+        onToggle={(e) => setFiltersOpen(e.currentTarget.open)}
+      >
+        <summary
+          className="pc-panel-label cursor-pointer select-none"
+          style={{ margin: 0 }}
+        >
+          More filters
+          {activeFilterCount > 0 ? ` · ${activeFilterCount} on` : ""}
+        </summary>
+        <div className="mt-3 space-y-3">
         <div className="pc-filters">
           <select
             value={filters.make}
@@ -354,9 +381,27 @@ export default function DealTableTab({
         >
           Clear filters
         </button>
-      </section>
+        </div>
+      </details>
 
-      <div className="pc-tabs">
+      <label className="flex flex-col gap-1 sm:hidden">
+        <span className="pc-panel-label" style={{ margin: 0 }}>
+          Group by
+        </span>
+        <select
+          className="store-filter-select"
+          value={dimension}
+          onChange={(e) => onDimensionChange(e.target.value as Dimension)}
+        >
+          {DIMENSIONS.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div className="pc-tabs hidden sm:flex" role="group" aria-label="Group by">
         {DIMENSIONS.map((d) => (
           <button
             key={d.id}

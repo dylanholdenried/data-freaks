@@ -4,7 +4,9 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, PackageCheck } from "lucide-react";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { storeShortNames } from "@/lib/store-names";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { rollupIdSet } from "@/lib/departments/rollup";
 import { dealMatchesRegistrySearch } from "@/lib/deals/registry-search";
@@ -121,6 +123,23 @@ function formatDate(dateStr: string) {
     month: "short",
     day: "numeric",
   });
+}
+
+/** Deals shown per page (desktop table and phone cards). */
+const PAGE_SIZE = 50;
+
+/**
+ * Customer names are typed in any case ("roth", "STARR HOME"). Show names that
+ * are all lower or all upper case in title case; leave mixed case as typed
+ * ("McDonald"). Display only: the saved value is unchanged.
+ */
+function customerDisplayName(name: string | null | undefined): string {
+  const s = (name ?? "").trim();
+  if (!s) return "";
+  if (s !== s.toLowerCase() && s !== s.toUpperCase()) return s;
+  return s
+    .toLowerCase()
+    .replace(/(^|[\s\-'’./&(])([a-zà-ÿ])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase());
 }
 
 const fmt$ = (v: number) =>
@@ -361,6 +380,29 @@ export default function DealsClient({
   const [sortCol, setSortCol] = useState<SortCol>("sale_date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
+  // ── Paging (client-side, 50 per page) ──────────────────────────────────────
+  const [page, setPage] = useState(0);
+  const tableTopRef = useRef<HTMLElement>(null);
+  // Back to page 1 whenever the filters or the sort change.
+  useEffect(() => {
+    setPage(0);
+  }, [
+    statusFilter,
+    storeFilter,
+    allTime,
+    yearFilter,
+    monthFilter,
+    dayFilter,
+    departmentFilter,
+    includeRollup,
+    salespersonFilter,
+    financeManagerFilter,
+    financeTypeFilter,
+    searchText,
+    sortCol,
+    sortDir,
+  ]);
+
   async function handleMarkDelivered() {
     if (!deliverConfirmDeal) return;
     setMarkingDelivered(true);
@@ -561,11 +603,33 @@ export default function DealsClient({
     }
   }, [departmentFilter, departmentOptions]);
 
-  // Grid template — Store column only when Both is selected
+  const pageCount = Math.max(1, Math.ceil(filteredDeals.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageStart = safePage * PAGE_SIZE;
+  const pageDeals = filteredDeals.slice(pageStart, pageStart + PAGE_SIZE);
+  const pageEnd = pageStart + pageDeals.length;
+
+  function goToPage(next: number) {
+    setPage(Math.max(0, Math.min(pageCount - 1, next)));
+    tableTopRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  // Short store names ("Jim Butler Centralia" → "Centralia") for cells and labels.
+  const shortStore = useMemo(() => storeShortNames(stores.map((s) => s.name)), [stores]);
+  const storeLabel = (id: string) => {
+    const full = storeById.get(id);
+    return full ? shortStore.get(full.trim()) ?? full : "—";
+  };
+
+  // Grid template (xl+ table). Vehicle always keeps at least 140px. Narrow
+  // screens drop Store first (shown from 2xl / 1536px), then Department (shown
+  // from 1440px). Store only exists when every store is shown.
+  // Cells: Date, Stock, Customer, Vehicle, [Store], [Dept], Salesperson,
+  // Source, Status, Front, Back, Total, Action.
   const showStore = storeFilter === "both";
   const TGRID = showStore
-    ? "xl:grid-cols-[65px_80px_110px_1fr_90px_100px_115px_130px_90px_68px_68px_76px_128px] xl:gap-2"
-    : "xl:grid-cols-[65px_80px_110px_1fr_100px_115px_130px_90px_68px_68px_76px_128px] xl:gap-2";
+    ? "xl:grid-cols-[52px_72px_84px_minmax(140px,1fr)_92px_84px_78px_64px_64px_72px_32px] min-[1440px]:grid-cols-[52px_72px_96px_minmax(140px,1fr)_92px_100px_96px_78px_64px_64px_72px_32px] 2xl:grid-cols-[52px_72px_96px_minmax(140px,1fr)_84px_92px_100px_96px_78px_64px_64px_72px_32px] xl:gap-1.5"
+    : "xl:grid-cols-[52px_72px_84px_minmax(140px,1fr)_92px_84px_78px_64px_64px_72px_32px] min-[1440px]:grid-cols-[52px_72px_96px_minmax(140px,1fr)_92px_100px_96px_78px_64px_64px_72px_32px] xl:gap-1.5";
 
   function canMarkDelivered(status: string) {
     return status === "pending";
@@ -611,22 +675,14 @@ export default function DealsClient({
           ))}
         </div>
 
-        {/* Store pills */}
-        <div className="flex flex-wrap gap-1.5">
-          <Pill
-            label="Both Stores"
-            active={storeFilter === "both"}
-            onClick={() => setStoreFilter("both")}
+        {/* Store picker: buttons for 3 or fewer stores, a dropdown for 4+ */}
+        {stores.length > 1 && (
+          <StoreFilter
+            stores={stores}
+            value={storeFilter === "both" ? "all" : storeFilter}
+            onChange={(id) => setStoreFilter(id === "all" ? "both" : id)}
           />
-          {stores.map((store) => (
-            <Pill
-              key={store.id}
-              label={store.name}
-              active={storeFilter === store.id}
-              onClick={() => setStoreFilter(store.id)}
-            />
-          ))}
-        </div>
+        )}
 
         {/* Date filters: Month / Day / Year / All time */}
         <div className="flex flex-wrap items-center gap-2">
@@ -715,7 +771,7 @@ export default function DealsClient({
           >
             <option value="">All Departments</option>
             {departmentOptions.map((dept) => {
-              const storeName = storeById.get(dept.store_id);
+              const storeName = storeById.get(dept.store_id) ? storeLabel(dept.store_id) : undefined;
               const label =
                 storeFilter === "both" && storeName
                   ? `${dept.name} (${storeName})`
@@ -778,38 +834,45 @@ export default function DealsClient({
       </section>
 
       {/* Table */}
-      <section className="w-full min-w-0 rounded-2xl border border-border bg-card shadow-[0_10px_30px_rgba(15,23,42,0.06)]">
+      <section
+        ref={tableTopRef}
+        className="w-full min-w-0 scroll-mt-4 rounded-2xl border border-border bg-card shadow-[0_10px_30px_rgba(15,23,42,0.06)]"
+      >
         {/* Count bar */}
-        <div className="flex items-center justify-between border-b border-border bg-muted px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-5 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             Deals
           </p>
           <p className="text-xs text-muted-foreground">
-            Showing {filteredDeals.length} of {deals.length}
+            {filteredDeals.length === 0
+              ? "Showing 0 deals"
+              : `Showing ${pageStart + 1}–${pageEnd} of ${filteredDeals.length}`}
           </p>
         </div>
 
         {/* Column headers — xl+ only */}
         <div
-          className={`hidden border-b border-border bg-muted px-5 py-2 xl:grid ${TGRID}`}
+          className={`hidden items-end border-b border-border bg-muted px-5 py-2 xl:grid xl:px-4 ${TGRID}`}
         >
           <SortHeader col="sale_date" label="Date" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
           <SortHeader col="stock_number" label="Stock #" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
           <SortHeader col="customer_last_name" label="Customer" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
           <SortHeader col="vehicle" label="Vehicle" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
           {showStore && (
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Store</span>
+            <span className="hidden text-xs font-semibold uppercase tracking-wide text-muted-foreground 2xl:block">
+              Store
+            </span>
           )}
-          <SortHeader col="department" label="Dept" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+          <span className="hidden min-[1440px]:block">
+            <SortHeader col="department" label="Dept" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+          </span>
           <SortHeader col="salesperson" label="Salesperson" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
-          <SortHeader col="acquisition_source" label="Acquisition Source" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+          <SortHeader col="acquisition_source" label="Source" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
           <SortHeader col="status" label="Status" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
           <SortHeader col="front_profit" label="Front" right sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
           <SortHeader col="back_profit" label="Back" right sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
           <SortHeader col="total_gross" label="Total" right sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Actions
-          </span>
+          <span className="sr-only">Actions</span>
         </div>
 
         {/* Rows */}
@@ -819,9 +882,10 @@ export default function DealsClient({
               No deals match these filters.
             </p>
           ) : (
-            filteredDeals.map((deal) => {
+            pageDeals.map((deal) => {
               const spNames = dealSpNameMap.get(deal.id) ?? [];
-              const storeName = storeById.get(deal.store_id) ?? "—";
+              const storeName = storeLabel(deal.store_id);
+              const customer = customerDisplayName(deal.customer_last_name);
               const deptName = deptById.get(deal.department_id) ?? "—";
               const hasGross =
                 deal.front_profit !== null || deal.back_profit !== null;
@@ -833,7 +897,7 @@ export default function DealsClient({
               return (
                 <div
                   key={deal.id}
-                  className={`group flex min-w-0 items-center gap-3 px-5 py-3 transition-colors hover:bg-muted xl:grid ${TGRID} xl:gap-2`}
+                  className={`group flex min-w-0 items-center gap-3 px-5 py-3 transition-colors hover:bg-muted xl:grid xl:px-4 ${TGRID}`}
                 >
                   <Link
                     href={dealEditHref(deal.id)}
@@ -841,22 +905,28 @@ export default function DealsClient({
                     className="flex min-w-0 flex-1 flex-col xl:contents"
                   >
                     {/* Date — always visible, grid cell 1 */}
-                    <span className="text-sm text-muted-foreground">
+                    <span className="whitespace-nowrap text-sm text-muted-foreground">
                       {formatDate(deal.sale_date)}
                     </span>
 
                     {/* Stock # — always visible, grid cell 2 */}
-                    <span className="font-mono text-sm font-semibold text-blue-700">
+                    <span className="min-w-0 truncate font-mono text-sm font-semibold text-blue-700">
                       {deal.stock_number || "—"}
                     </span>
 
                     {/* Customer — always visible, grid cell 3 */}
-                    <span className="min-w-0 truncate text-sm font-medium text-foreground">
-                      {deal.customer_last_name || "—"}
+                    <span
+                      className="min-w-0 truncate text-sm font-medium text-foreground"
+                      title={customer || undefined}
+                    >
+                      {customer || "—"}
                     </span>
 
                     {/* Vehicle — always visible, grid cell 4 (1fr) */}
-                    <span className="min-w-0 truncate text-sm text-muted-foreground">
+                    <span
+                      className="min-w-0 truncate text-sm text-muted-foreground"
+                      title={`${deal.vehicle_year} ${deal.vehicle_make} ${deal.vehicle_model}`}
+                    >
                       {deal.vehicle_year} {deal.vehicle_make} {deal.vehicle_model}
                     </span>
 
@@ -879,25 +949,34 @@ export default function DealsClient({
                       )}
                     </div>
 
-                    {/* Store — xl+, Both mode only */}
+                    {/* Store — 2xl+ (1536px), all-stores mode only */}
                     {showStore && (
-                      <span className="hidden text-sm text-muted-foreground xl:block">
+                      <span className="hidden min-w-0 truncate text-sm text-muted-foreground 2xl:block">
                         {storeName}
                       </span>
                     )}
 
-                    {/* Dept */}
-                    <span className="hidden text-sm text-muted-foreground xl:block">
+                    {/* Dept — 1440px+ */}
+                    <span
+                      className="hidden min-w-0 truncate text-sm text-muted-foreground min-[1440px]:block"
+                      title={deptName}
+                    >
                       {deptName}
                     </span>
 
                     {/* Salesperson(s) */}
-                    <span className="hidden text-sm text-muted-foreground xl:block">
+                    <span
+                      className="hidden min-w-0 truncate text-sm text-muted-foreground xl:block"
+                      title={spNames.join(", ") || undefined}
+                    >
                       {spNames.length > 0 ? spNames.join(", ") : "—"}
                     </span>
 
                     {/* Acquisition source */}
-                    <span className="hidden min-w-0 truncate text-sm text-muted-foreground xl:block">
+                    <span
+                      className="hidden min-w-0 truncate text-sm text-muted-foreground xl:block"
+                      title={deal.acquisition_source?.trim() || undefined}
+                    >
                       {deal.acquisition_source?.trim() || "—"}
                     </span>
 
@@ -912,17 +991,17 @@ export default function DealsClient({
                     </span>
 
                     {/* Front */}
-                    <span className="hidden text-right text-sm tabular-nums text-muted-foreground xl:block">
+                    <span className="hidden whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground xl:block">
                       {deal.front_profit !== null ? fmt$(deal.front_profit) : "—"}
                     </span>
 
                     {/* Back */}
-                    <span className="hidden text-right text-sm tabular-nums text-muted-foreground xl:block">
+                    <span className="hidden whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground xl:block">
                       {deal.back_profit !== null ? fmt$(deal.back_profit) : "—"}
                     </span>
 
                     {/* Total */}
-                    <span className="hidden text-right text-sm tabular-nums font-semibold text-foreground xl:block">
+                    <span className="hidden whitespace-nowrap text-right text-sm tabular-nums font-semibold text-foreground xl:block">
                       {totalGross !== null ? fmt$(totalGross) : "—"}
                     </span>
                   </Link>
@@ -939,9 +1018,12 @@ export default function DealsClient({
                           setDeliverError(null);
                           setDeliverConfirmDeal(deal);
                         }}
-                        className="h-7 whitespace-nowrap bg-blue-600 px-2 text-xs hover:bg-blue-700"
+                        className="h-7 whitespace-nowrap bg-blue-600 px-2 text-xs hover:bg-blue-700 xl:h-8 xl:w-8 xl:px-0"
+                        title="Mark Delivered"
+                        aria-label="Mark Delivered"
                       >
-                        Mark Delivered
+                        <span className="xl:hidden">Mark Delivered</span>
+                        <PackageCheck className="hidden h-4 w-4 xl:block" aria-hidden />
                       </Button>
                     ) : (
                       <Link
@@ -959,6 +1041,40 @@ export default function DealsClient({
             })
           )}
         </div>
+
+        {/* Paging */}
+        {pageCount > 1 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted px-5 py-3">
+            <p className="text-xs text-muted-foreground">
+              Showing {pageStart + 1}–{pageEnd} of {filteredDeals.length} · page {safePage + 1} of{" "}
+              {pageCount}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-10 min-w-[6.5rem] sm:h-9"
+                disabled={safePage === 0}
+                onClick={() => goToPage(safePage - 1)}
+              >
+                <ChevronLeft className="mr-1 h-4 w-4" aria-hidden />
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-10 min-w-[6.5rem] sm:h-9"
+                disabled={safePage >= pageCount - 1}
+                onClick={() => goToPage(safePage + 1)}
+              >
+                Next
+                <ChevronRight className="ml-1 h-4 w-4" aria-hidden />
+              </Button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Mark Delivered confirmation */}

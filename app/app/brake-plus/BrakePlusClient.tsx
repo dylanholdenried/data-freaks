@@ -29,6 +29,8 @@ import { fmtDate, fmtMoney, fmtRange, fmtUnits } from "@/lib/brake-plus/format";
 import { buildPayrollSheets } from "@/lib/brake-plus/payroll-export";
 import type { BrakePlusStore } from "@/lib/brake-plus/stores";
 import { cn } from "@/lib/utils";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { shortStoreName } from "@/lib/store-names";
 import DrillModal, { type Drill } from "./DrillModal";
 
 type Person = { id: string; name: string; active: boolean };
@@ -297,29 +299,23 @@ export default function BrakePlusClient({
   return (
     <div className="pc-command space-y-5">
       <header className="pc-head dash-tv-head">
-        <div>
-          <p className="pc-kicker">Brake Plus</p>
-          <h1 className="pc-title">{store.name}</h1>
+        <div className="min-w-0">
+          <p className="pc-kicker">Log</p>
+          <h1 className="pc-title">Brake Plus</h1>
           <p className="pc-meta">
-            Pay week{" "}
-            {fmtRange(range)} · by the date each deal closed
+            {shortStoreName(store.name, stores.map((s) => s.name))} · Pay week{" "}
+            {fmtRange(range)} · by the date each deal
+            closed
           </p>
         </div>
         <div className="dash-tv-controls">
           {stores.length > 1 && (
-            <div className="pc-pill-row" role="group" aria-label="Store">
-              {stores.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-pressed={s.id === store.id}
-                  className={cn("pc-pill", s.id === store.id && "is-active")}
-                  onClick={() => router.push(`/app/brake-plus?store=${s.id}`)}
-                >
-                  {s.name}
-                </button>
-              ))}
-            </div>
+            <StoreFilter
+              stores={stores}
+              value={store.id}
+              hideAll
+              onChange={(id) => router.push(`/app/brake-plus?store=${id}`)}
+            />
           )}
         </div>
       </header>

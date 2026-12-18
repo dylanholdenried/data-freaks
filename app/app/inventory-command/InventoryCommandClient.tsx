@@ -11,12 +11,8 @@ import {
 import { collectDhUnitsForStore } from "@/lib/inventory-command/dh-purchases";
 import type { DhPurchaseOverlay } from "@/lib/inventory-command/dh-purchases";
 import { fmtMoneyCompact, fmtNum } from "@/lib/inventory-command/format";
-import {
-  formatExportDate,
-  IC,
-  storeAccent,
-  storeShortLabel,
-} from "@/lib/inventory-command/midmo";
+import { formatExportDate, IC } from "@/lib/inventory-command/midmo";
+import { StoreFilter } from "@/components/ui/StoreFilter";
 import { manualTagMap, resolveAcqSource } from "@/lib/inventory-command/acq-source";
 import type { InventoryCommandTab } from "@/lib/inventory-command/types";
 import type { InvDailyMetrics, InvUnitDetailRow } from "@/lib/inventory-command/types";
@@ -58,10 +54,13 @@ export type InventoryCommandClientProps = {
   writeDownDeals?: WriteDownDeal[];
 };
 
+/** The purchases tab's name, whatever the store's source tag is called. */
+const DH_TAB_LABEL = "DealerACQ Purchases";
+
 const BASE_TABS: { id: InventoryCommandTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "inventory", label: "Inventory" },
-  { id: "dh", label: "DH Purchases" },
+  { id: "dh", label: DH_TAB_LABEL },
   { id: "trends", label: "Trends" },
   { id: "hot", label: "Hot List" },
   { id: "merchandising", label: "Photos" },
@@ -144,7 +143,7 @@ export default function InventoryCommandClient({
   return (
     <IcRoot>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <div
             style={{
               color: IC.yellow,
@@ -154,22 +153,14 @@ export default function InventoryCommandClient({
               textTransform: "uppercase",
             }}
           >
-            Inventory Command
+            Analyze
           </div>
-          <h1
-            style={{
-              fontSize: 28,
-              fontWeight: 800,
-              letterSpacing: 0.3,
-              textTransform: "uppercase",
-              lineHeight: 1.15,
-              marginTop: 2,
-              color: IC.text,
-            }}
-          >
-            {storeName}
+          <h1 className="pc-title">
+            Inventory Command
           </h1>
           <p className="mt-1 text-sm" style={{ color: IC.muted }}>
+            <span style={{ color: IC.text, fontWeight: 600 }}>{storeName}</span>
+            {" · "}
             {asOf
               ? `vAuto export ${formatExportDate(asOf)} · ${fmtNum(operatingUnits.length)} units · ${fmtMoneyCompact(totalCost)} at cost${
                   wholesaleOnly.length > 0
@@ -180,43 +171,20 @@ export default function InventoryCommandClient({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {stores.map((s) => {
-            const active = storeId === s.id;
-            const pillAccent = storeAccent(s.name);
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => onStoreChange(s.id)}
-                style={{
-                  borderRadius: 999,
-                  padding: "8px 16px",
-                  fontSize: 12,
-                  fontWeight: 700,
-                  letterSpacing: 0.8,
-                  textTransform: "uppercase",
-                  cursor: "pointer",
-                  border: active ? `1px solid ${pillAccent}` : `1px solid ${IC.border}`,
-                  background: active ? pillAccent : "transparent",
-                  color: active ? IC.darkText : IC.text,
-                }}
-              >
-                {storeShortLabel(s.name)}
-              </button>
-            );
-          })}
-        </div>
+        <StoreFilter hideAll stores={stores} value={storeId} onChange={onStoreChange} />
       </div>
 
-      <div className="mb-5 flex flex-wrap gap-1.5">
+      <div
+        aria-label="Inventory Command sections"
+        className="-mx-5 mb-5 flex flex-nowrap gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
+      >
         {tabs.map((t) => {
           const active = tab === t.id;
           const label =
             t.id === "hot"
               ? `Hot List (${hotCount})`
               : t.id === "dh"
-                ? `${purchase.sourceName}s (${dhCount})`
+                ? `${DH_TAB_LABEL} (${dhCount})`
                 : t.id === "inventory" && untaggedCount > 0
                   ? `Inventory (${untaggedCount} untagged)`
                   : t.id === "wholesale" && wholesaleOnly.length > 0
@@ -226,7 +194,9 @@ export default function InventoryCommandClient({
             <button
               key={t.id}
               type="button"
+              aria-pressed={active}
               onClick={() => setTab(t.id)}
+              className="shrink-0 whitespace-nowrap"
               style={{
                 borderRadius: 999,
                 padding: "8px 14px",

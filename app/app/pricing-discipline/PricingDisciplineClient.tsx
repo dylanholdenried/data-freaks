@@ -34,6 +34,8 @@ import {
   type PricingGroupStats,
 } from "@/lib/pricing-discipline/metrics";
 import { setDealListPriceOverride } from "@/app/app/deals/actions";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { storeShortNames } from "@/lib/store-names";
 
 type Store = { id: string; name: string };
 type Salesperson = { id: string; name: string; store_id: string };
@@ -124,7 +126,11 @@ export default function PricingDisciplineClient({
   const [visible, setVisible] = useState(PAGE);
   const [missing, setMissing] = useState(initialMissing);
 
-  const storeName = useMemo(() => new Map(stores.map((s) => [s.id, s.name])), [stores]);
+  /** Store id → short name ("Jim Butler Centralia" → "Centralia"). */
+  const storeName = useMemo(() => {
+    const short = storeShortNames(stores.map((s) => s.name));
+    return new Map(stores.map((s) => [s.id, short.get(s.name.trim()) ?? s.name]));
+  }, [stores]);
   const spName = useMemo(
     () => new Map(salespeople.map((s) => [s.id, s.name])),
     [salespeople]
@@ -300,16 +306,19 @@ export default function PricingDisciplineClient({
 
   const selectedStore =
     filters.storeId === "all" ? null : stores.find((s) => s.id === filters.storeId) ?? null;
-  const title =
-    selectedStore?.name ?? (stores.length > 1 ? "All Stores" : groupName || "Pricing Discipline");
+  const scopeLabel =
+    selectedStore?.name ?? (stores.length > 1 ? "All stores" : groupName || "");
 
   return (
     <div className="pc-command space-y-4">
-      <header className="pc-head">
-        <div>
-          <p className="pc-kicker">Pricing discipline</p>
-          <h1 className="pc-title">{title}</h1>
+      {/* Title block takes the full row when the store filter doesn't fit
+          beside it, instead of squeezing the subtitle into one word per line. */}
+      <header className="pc-head flex-wrap">
+        <div className="min-w-0 flex-[1_1_24rem]">
+          <p className="pc-kicker">Analyze</p>
+          <h1 className="pc-title">Pricing Discipline</h1>
           <p className="pc-meta">
+            {scopeLabel ? `${scopeLabel} · ` : ""}
             {range.from === "2000-01-01" ? "All time" : `${range.from} → ${range.to}`}
             {" · "}
             {filtered.length.toLocaleString()} closed pre-owned deal
@@ -319,29 +328,13 @@ export default function PricingDisciplineClient({
           </p>
         </div>
         {stores.length > 1 && (
-          <div className="pc-store-pills" role="group" aria-label="Store">
-            <button
-              type="button"
-              className={cn("pc-pill", filters.storeId === "all" && "is-active")}
-              onClick={() =>
-                setFilters((f) => ({ ...f, storeId: "all", departmentId: "all", salespersonId: "all" }))
-              }
-            >
-              All
-            </button>
-            {stores.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={cn("pc-pill", filters.storeId === s.id && "is-active")}
-                onClick={() =>
-                  setFilters((f) => ({ ...f, storeId: s.id, departmentId: "all", salespersonId: "all" }))
-                }
-              >
-                {s.name}
-              </button>
-            ))}
-          </div>
+          <StoreFilter
+            stores={stores}
+            value={filters.storeId}
+            onChange={(id) =>
+              setFilters((f) => ({ ...f, storeId: id, departmentId: "all", salespersonId: "all" }))
+            }
+          />
         )}
       </header>
 
@@ -821,46 +814,70 @@ function MissingListPriceQueue({
   canOverride: boolean;
   onResolved: (id: string) => void;
 }) {
+  // Collapsed by default: a long to-do table here pushed the insights
+  // thousands of pixels down the page.
+  const [open, setOpen] = useState(false);
+  const n = deals.length;
   return (
     <section className="pc-panel" style={{ padding: 0, overflow: "hidden" }}>
-      <div className="px-4 pt-4">
-        <h2 className="pc-section-title">Missing list price ({deals.length})</h2>
-        <p className="pc-muted">
-          Closed pre-owned deals sold on or after 10/1/26 whose stock number wasn’t found (or
-          had no price) on any inventory upload. These are excluded from discount totals until a
-          platform or owner admin enters the list price.
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <p className="m-0 min-w-0 flex-[1_1_18rem] text-[13.5px] text-[var(--da-text)]">
+          <strong className="text-[var(--da-amber)]">
+            {n.toLocaleString()} sold {n === 1 ? "deal is" : "deals are"}
+          </strong>{" "}
+          missing a list price — {n === 1 ? "it's" : "they're"} left out of the discount
+          totals.
         </p>
+        <button
+          type="button"
+          className="pc-pill is-soft"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? "Hide list" : "Show list"}
+        </button>
       </div>
-      <div className="pc-table-wrap">
-        <table className="pc-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Stock #</th>
-              <th style={{ textAlign: "left" }}>Vehicle</th>
-              <th style={{ textAlign: "left" }}>Store</th>
-              <th>Sale</th>
-              <th>Typed list</th>
-              <th>Planned</th>
-              {canOverride ? <th>Set list price</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {deals.slice(0, 100).map((d) => (
-              <MissingRow
-                key={d.id}
-                deal={d}
-                storeName={storeName.get(d.store_id) ?? ""}
-                canOverride={canOverride}
-                onResolved={onResolved}
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {deals.length > 100 && (
-        <p className="pc-footnote px-4 pb-4">Showing the 100 most recent of {deals.length}.</p>
-      )}
+      {open ? (
+        <>
+          <div className="px-4 pb-2">
+            <p className="pc-muted">
+              Closed pre-owned deals sold on or after 10/1/26 whose stock number wasn’t found (or
+              had no price) on any inventory upload. These are excluded from discount totals until a
+              platform or owner admin enters the list price.
+            </p>
+          </div>
+          <div className="pc-table-wrap">
+            <table className="pc-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Stock #</th>
+                  <th style={{ textAlign: "left" }}>Vehicle</th>
+                  <th style={{ textAlign: "left" }}>Store</th>
+                  <th>Sale</th>
+                  <th>Typed list</th>
+                  <th>Planned</th>
+                  {canOverride ? <th>Set list price</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {deals.slice(0, 100).map((d) => (
+                  <MissingRow
+                    key={d.id}
+                    deal={d}
+                    storeName={storeName.get(d.store_id) ?? ""}
+                    canOverride={canOverride}
+                    onResolved={onResolved}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {deals.length > 100 && (
+            <p className="pc-footnote px-4 pb-4">Showing the 100 most recent of {deals.length}.</p>
+          )}
+        </>
+      ) : null}
     </section>
   );
 }

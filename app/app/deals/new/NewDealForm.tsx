@@ -857,6 +857,73 @@ export default function NewDealForm({
         </CardHeader>
         <CardContent className="space-y-4">
 
+          {/* VIN first: decoding fills year / make / model below */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1 sm:col-span-2">
+              <label className={LBL}>VIN (optional)</label>
+              <div className="flex gap-2">
+                <Input
+                  value={vin}
+                  onChange={(e) => {
+                    setVin(e.target.value);
+                    setDecodeError(null);
+                    setDecoded(false);
+                  }}
+                  onBlur={() => {
+                    const current = vin.trim().toUpperCase();
+                    if (current.length === 17 && current !== inventoryVinRef.current) {
+                      handleDecodeVin();
+                    }
+                  }}
+                  disabled={decoding}
+                  className="font-mono"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleDecodeVin}
+                  disabled={vin.trim().length !== 17 || decoding}
+                  className="shrink-0"
+                >
+                  {decoding ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    "Decode VIN"
+                  )}
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* Decode success indicator */}
+          {decoded && (
+            <p className="text-sm text-green-700">
+              ✓ Decoded from VIN —{" "}
+              <button
+                type="button"
+                onClick={() => setDecoded(false)}
+                className="text-xs text-green-600 underline hover:text-green-900"
+              >
+                Edit manually
+              </button>
+            </p>
+          )}
+
+          {/* Decode error */}
+          {decodeError && (
+            <div className="flex items-start gap-2 rounded-lg border border-[color-mix(in_srgb,var(--da-amber)_35%,transparent)] bg-[color-mix(in_srgb,var(--da-amber)_12%,transparent)] p-3">
+              <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <p className="flex-1 text-sm text-amber-800">{decodeError}</p>
+              <button
+                type="button"
+                onClick={() => setDecodeError(null)}
+                className="shrink-0 text-xs text-amber-600 underline hover:text-amber-900"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* Sale Date | Customer Last Name | Stock # */}
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1">
@@ -951,73 +1018,6 @@ export default function NewDealForm({
               >
                 View previous deal
               </Link>
-            </div>
-          )}
-
-          {/* VIN */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1 sm:col-span-2">
-              <label className={LBL}>VIN (optional)</label>
-              <div className="flex gap-2">
-                <Input
-                  value={vin}
-                  onChange={(e) => {
-                    setVin(e.target.value);
-                    setDecodeError(null);
-                    setDecoded(false);
-                  }}
-                  onBlur={() => {
-                    const current = vin.trim().toUpperCase();
-                    if (current.length === 17 && current !== inventoryVinRef.current) {
-                      handleDecodeVin();
-                    }
-                  }}
-                  disabled={decoding}
-                  className="font-mono"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleDecodeVin}
-                  disabled={vin.trim().length !== 17 || decoding}
-                  className="shrink-0"
-                >
-                  {decoding ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    "Decode VIN"
-                  )}
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          {/* Decode success indicator */}
-          {decoded && (
-            <p className="text-sm text-green-700">
-              ✓ Decoded from VIN —{" "}
-              <button
-                type="button"
-                onClick={() => setDecoded(false)}
-                className="text-xs text-green-600 underline hover:text-green-900"
-              >
-                Edit manually
-              </button>
-            </p>
-          )}
-
-          {/* Decode error */}
-          {decodeError && (
-            <div className="flex items-start gap-2 rounded-lg border border-[color-mix(in_srgb,var(--da-amber)_35%,transparent)] bg-[color-mix(in_srgb,var(--da-amber)_12%,transparent)] p-3">
-              <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-              <p className="flex-1 text-sm text-amber-800">{decodeError}</p>
-              <button
-                type="button"
-                onClick={() => setDecodeError(null)}
-                className="shrink-0 text-xs text-amber-600 underline hover:text-amber-900"
-              >
-                Dismiss
-              </button>
             </div>
           )}
 

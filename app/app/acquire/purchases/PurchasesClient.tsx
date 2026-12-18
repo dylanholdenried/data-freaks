@@ -31,7 +31,8 @@ import { countAcquireActionItems, needsTransportScheduled } from "@/lib/acquire/
 import { storesQueryString } from "@/lib/acquire/store-labels";
 import { computeMonthlyPurchaseSalesVolume, type InboundTransferCredit } from "@/lib/acquire/monthly-volume";
 import { isMissingFromInventoryExport } from "@/lib/acquire/sync-inventory";
-import AcquireStorePills from "../AcquireStorePills";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { shortStoreName, storeShortNames } from "@/lib/store-names";
 import PurchaseCard, { type CardOriginRect } from "./PurchaseCard";
 import PurchaseFlipOverlay from "./PurchaseFlipOverlay";
 import AddPurchaseModal from "./AddPurchaseModal";
@@ -103,6 +104,13 @@ export default function PurchasesClient({
   const storeNameById = useMemo(() => {
     const m: Record<string, string> = {};
     for (const s of stores) m[s.id] = s.name;
+    return m;
+  }, [stores]);
+  // Short store names for cards ("Jim Butler Centralia" → "Centralia").
+  const storeLabelById = useMemo(() => {
+    const short = storeShortNames(stores.map((s) => s.name));
+    const m: Record<string, string> = {};
+    for (const s of stores) m[s.id] = short.get(s.name.trim()) ?? s.name;
     return m;
   }, [stores]);
 
@@ -297,6 +305,19 @@ export default function PurchasesClient({
 
   const defaultCreateStoreId = selectedStoreIds[0] ?? allIds[0] ?? "";
 
+  const allStoresSelected =
+    selectedStoreIds.length === allIds.length && allIds.length > 0;
+  const storeContext = allStoresSelected
+    ? stores.length > 1
+      ? "All stores"
+      : (stores[0]?.name ?? "")
+    : selectedStoreIds.length === 1
+      ? shortStoreName(
+          storeNameById[selectedStoreIds[0]!] ?? "",
+          stores.map((s) => s.name)
+        )
+      : `${selectedStoreIds.length} stores`;
+
   function changeView(next: "cards" | "sources") {
     setView(next);
     const params = new URLSearchParams(storesQueryString(selectedStoreIds, allIds));
@@ -364,10 +385,25 @@ export default function PurchasesClient({
           >
             Purchases
           </h1>
+          {storeContext ? (
+            <p className="mt-1 text-sm font-semibold" style={{ color: IC.text }}>
+              {storeContext}
+            </p>
+          ) : null}
           <p className="mt-1 text-sm" style={{ color: IC.muted }}>
-            External purchase cars — collection pipeline, separate from trades and DH Purchases.
+            External purchase cars — collection pipeline, separate from trades and DealerACQ Purchases.
           </p>
         </div>
+        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+        {stores.length > 0 ? (
+          <StoreFilter
+            mode="multi"
+            ariaLabel="Stores"
+            stores={stores}
+            selectedIds={allStoresSelected ? [] : selectedStoreIds}
+            onChangeIds={(ids) => onStoresChange(ids.length ? ids : allIds)}
+          />
+        ) : null}
         {canEdit ? (
           <div className="flex flex-col items-stretch gap-2 sm:items-end">
             <button
@@ -388,17 +424,7 @@ export default function PurchasesClient({
             </button>
           </div>
         ) : null}
-      </div>
-
-      <div className="mb-4">
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ color: IC.muted }}>
-          Stores
-        </p>
-        <AcquireStorePills
-          stores={stores}
-          selectedIds={selectedStoreIds}
-          onChange={onStoresChange}
-        />
+        </div>
       </div>
 
       <IcPanel
@@ -719,7 +745,7 @@ export default function PurchasesClient({
               <PurchaseCard
                 key={p.id}
                 purchase={p}
-                storeName={p.store_id ? storeNameById[p.store_id] ?? "Store" : "Unassigned"}
+                storeName={p.store_id ? storeLabelById[p.store_id] ?? "Store" : "Unassigned"}
                 canEdit={canEdit}
                 hidden={selectedId === p.id}
                 onOpen={(origin) => {
@@ -743,7 +769,7 @@ export default function PurchasesClient({
           purchase={selected}
           storeName={
             selected.store_id
-              ? storeNameById[selected.store_id] ?? "Store"
+              ? storeLabelById[selected.store_id] ?? "Store"
               : "Unassigned"
           }
           stores={stores}

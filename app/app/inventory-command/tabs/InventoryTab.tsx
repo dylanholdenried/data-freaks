@@ -519,7 +519,7 @@ export default function InventoryTab({
         <button
           type="button"
           onClick={() => setSourceFilter(untagged > 0 ? NO_SOURCE_KEY : null)}
-          style={{ flex: 1, minWidth: 130, textAlign: "left", padding: 0, background: "none", border: "none" }}
+          style={{ flex: "1 1 140px", minWidth: 0, display: "flex", textAlign: "left", padding: 0, background: "none", border: "none" }}
         >
           <IcKpi
             label="Needs source tag"

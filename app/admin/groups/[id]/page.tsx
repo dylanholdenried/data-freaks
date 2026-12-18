@@ -348,7 +348,7 @@ export default async function AdminGroupDetailPage({ params, searchParams }: Pag
           </ul>
           {acquireStores.length > 0 ? (
             <p className="text-xs text-muted-foreground">
-              Acquire on {acquireStores.map((s) => s.name).join(", ")} — $400/unit billed next month
+              Acquire on {acquireStores.map((s) => s.name).join(", ")} — $500/unit billed next month
               (manual until Stripe).
             </p>
           ) : null}

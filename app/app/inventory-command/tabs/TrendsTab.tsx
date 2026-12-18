@@ -327,7 +327,7 @@ export default function TrendsTab({
           cols={moveCols}
           rows={movements}
           defaultSort="movement_date"
-          defaultDir="asc"
+          defaultDir="desc"
           maxH={340}
           rowKey={(m, i) => `${m.stk}-${m.type}-${m.movement_date}-${i}`}
         />

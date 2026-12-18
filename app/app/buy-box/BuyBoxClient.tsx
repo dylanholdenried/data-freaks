@@ -3,11 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  DATE_PRESET_OPTIONS,
-  type DatePreset,
-  type DateRange,
-} from "@/lib/profit-center/dateRange";
+import type { DatePreset, DateRange } from "@/lib/profit-center/dateRange";
 import { hasMissingBooksFlag, type SaleBooksDeal } from "@/lib/buy-box/sale-books";
 import {
   computeSaleBooksKpis,
@@ -16,6 +12,9 @@ import {
 import { buyBoxHref, buyBoxModelDealsHref } from "@/lib/buy-box/hrefs";
 import { pcFmt$, pcFmtN, pcFmtPct } from "@/lib/profit-center/format";
 import { cn } from "@/lib/utils";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { shortStoreName } from "@/lib/store-names";
+import RangeFilters from "@/app/app/profit-center/RangeFilters";
 
 type Store = { id: string; name: string };
 
@@ -32,15 +31,6 @@ type ModelSortKey =
   | "unitsWithJd";
 
 type SortDir = "asc" | "desc";
-
-function storePillLabel(name: string) {
-  const n = name.trim();
-  const jb = /^jim\s+butler\s+(.+)$/i.exec(n);
-  if (jb) return jb[1].trim().toUpperCase();
-  const parts = n.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return parts[parts.length - 1]!.toUpperCase();
-  return n.toUpperCase();
-}
 
 function toneClass(v: number | null): string {
   if (v == null) return "";
@@ -167,8 +157,14 @@ export default function BuyBoxClient({
 
   const selectedStore =
     storeId === "all" ? null : stores.find((s) => s.id === storeId) ?? null;
-  const title =
-    selectedStore?.name ?? (stores.length > 1 ? "All Stores" : groupName || "Buy-Box");
+  const storeContext = selectedStore
+    ? shortStoreName(
+        selectedStore.name,
+        stores.map((s) => s.name)
+      )
+    : stores.length > 1
+      ? "All stores"
+      : (stores[0]?.name ?? groupName);
 
   const sortCols: { key: ModelSortKey; label: string }[] = [
     { key: "make", label: "Make" },
@@ -186,11 +182,12 @@ export default function BuyBoxClient({
   return (
     <div className={cn("pc-command space-y-4")}>
       <header className="pc-head">
-        <div>
-          <p className="pc-kicker">Acquisition intelligence</p>
-          <h1 className="pc-title">{title}</h1>
+        <div className="min-w-0">
+          <p className="pc-kicker">Acquire</p>
+          <h1 className="pc-title">Buy-Box</h1>
           <p className="pc-meta">
-            Buy-Box · Sale vs books ·{" "}
+            {storeContext ? `${storeContext} · ` : ""}
+            Sale vs books ·{" "}
             {range.from === "2000-01-01" ? "All time" : `${range.from} → ${range.to}`}
             {" · "}
             {scoped.length.toLocaleString()} pre-owned closed deal
@@ -201,43 +198,11 @@ export default function BuyBoxClient({
           </p>
         </div>
         {stores.length > 0 && (
-          <div className="pc-store-pills" role="group" aria-label="Store">
-            <button
-              type="button"
-              className={cn("pc-pill", storeId === "all" && "is-active")}
-              onClick={() => selectStore("all")}
-            >
-              All
-            </button>
-            {stores.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={cn("pc-pill", storeId === s.id && "is-active")}
-                onClick={() => selectStore(s.id)}
-              >
-                {storePillLabel(s.name)}
-              </button>
-            ))}
-          </div>
+          <StoreFilter stores={stores} value={storeId} onChange={selectStore} />
         )}
       </header>
 
-      <section className="pc-panel">
-        <p className="pc-panel-label">Date range</p>
-        <div className="pc-pill-row">
-          {DATE_PRESET_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => selectPreset(opt.value)}
-              className={cn("pc-pill is-soft", preset === opt.value && "is-active")}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </section>
+      <RangeFilters preset={preset} onPresetChange={selectPreset} />
 
       <div className="pc-kpi-grid">
         <div className="pc-kpi">
@@ -295,8 +260,8 @@ export default function BuyBoxClient({
               <thead>
                 <tr>
                   <th>Sale date</th>
-                  <th>Stock</th>
-                  <th>Vehicle</th>
+                  <th style={{ textAlign: "left" }}>Stock</th>
+                  <th style={{ textAlign: "left" }}>Vehicle</th>
                   <th>Sale</th>
                   <th>Missing</th>
                   <th />
@@ -310,8 +275,10 @@ export default function BuyBoxClient({
                   return (
                     <tr key={d.id}>
                       <td>{d.sale_date}</td>
-                      <td className="font-mono">{d.stock_number}</td>
-                      <td>
+                      <td className="font-mono" style={{ textAlign: "left" }}>
+                        {d.stock_number}
+                      </td>
+                      <td style={{ textAlign: "left" }}>
                         {[d.vehicle_year, d.vehicle_make, d.vehicle_model]
                           .filter(Boolean)
                           .join(" ")}
@@ -356,7 +323,14 @@ export default function BuyBoxClient({
               <thead>
                 <tr>
                   {sortCols.map((col) => (
-                    <th key={col.key}>
+                    <th
+                      key={col.key}
+                      style={
+                        col.key === "make" || col.key === "model"
+                          ? { textAlign: "left" }
+                          : undefined
+                      }
+                    >
                       <button
                         type="button"
                         className="pc-sort"
@@ -374,7 +348,7 @@ export default function BuyBoxClient({
                 {modelRows.map((r) => (
                   <tr key={r.key}>
                     <td>{r.make}</td>
-                    <td>{r.model}</td>
+                    <td style={{ textAlign: "left" }}>{r.model}</td>
                     <td>{pcFmtN(r.units)}</td>
                     <td>{pcFmt$(r.avgSalePrice)}</td>
                     <td>{pcFmt$(r.avgFront)}</td>

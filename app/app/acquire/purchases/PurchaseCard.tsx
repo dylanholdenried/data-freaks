@@ -162,7 +162,7 @@ export function PurchaseCardFace({
             <CopyableText
               value={stock === "—" ? "" : stock}
               label="Stock #"
-              className="flex min-h-9 max-w-full items-center justify-center break-all rounded-md px-1.5 py-1 text-center text-sm font-bold leading-tight tracking-wide"
+              className="flex min-h-9 max-w-full items-center justify-center whitespace-nowrap rounded-md px-1.5 py-1 text-center text-sm font-bold leading-tight tracking-wide"
               style={{
                 background: colors.badge,
                 color: IC.text,

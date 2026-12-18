@@ -3,7 +3,10 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "DealerACQ — Acquisition intelligence for used car departments",
+  title: {
+    default: "DealerACQ — Acquisition intelligence for used car departments",
+    template: "%s · DealerACQ",
+  },
   description: "DealerACQ turns dealership sales logs into acquisition intelligence and cleaner KPIs.",
   icons: {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],

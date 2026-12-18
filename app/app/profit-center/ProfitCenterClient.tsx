@@ -15,7 +15,6 @@ import {
   type RollupRow,
 } from "@/lib/profit-center/aggregate";
 import {
-  DATE_PRESET_OPTIONS,
   resolveDateRange,
   type DatePreset,
   type DateRange,
@@ -50,7 +49,10 @@ import {
 import Link from "next/link";
 import { storeCardLabel } from "@/lib/acquire/store-labels";
 import ScoreSettingsPanel from "../score-settings/ScoreSettingsPanel";
-import { fmt$, storePillLabel } from "./format";
+import { fmt$ } from "./format";
+import RangeFilters from "./RangeFilters";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { shortStoreName } from "@/lib/store-names";
 import OverviewTab from "./tabs/OverviewTab";
 import BuyBoxTab from "./tabs/BuyBoxTab";
 import AcquisitionTab from "./tabs/AcquisitionTab";
@@ -551,9 +553,14 @@ export default function ProfitCenterClient({
       ? null
       : stores.find((s) => s.id === filters.storeId) ?? null;
 
-  const title =
-    selectedStore?.name ??
-    (stores.length > 1 ? "All Stores" : groupName || "Profit Center");
+  const storeContext = selectedStore
+    ? shortStoreName(
+        selectedStore.name,
+        stores.map((s) => s.name)
+      )
+    : stores.length > 1
+      ? "All stores"
+      : (stores[0]?.name ?? groupName);
 
   const ages = filtered
     .map((d) => d.age)
@@ -569,10 +576,11 @@ export default function ProfitCenterClient({
   return (
     <div className={cn("pc-command space-y-4")}>
       <header className="pc-head">
-        <div>
-          <p className="pc-kicker">Acquisition intelligence</p>
-          <h1 className="pc-title">{title}</h1>
+        <div className="min-w-0">
+          <p className="pc-kicker">Analyze</p>
+          <h1 className="pc-title">Profit Center</h1>
           <p className="pc-meta">
+            {storeContext ? `${storeContext} · ` : ""}
             {range.from === "2000-01-01"
               ? "All time"
               : `${range.from} → ${range.to}`}
@@ -580,13 +588,15 @@ export default function ProfitCenterClient({
             {filtered.length.toLocaleString()} closed deal
             {filtered.length === 1 ? "" : "s"}
             {" · "}
-            {fmt$(total.total)} total gross
+            <span className="whitespace-nowrap">
+              {fmt$(total.total)} total gross
+            </span>
             {filtered.length !== deals.length
               ? ` · filtered from ${deals.length.toLocaleString()}`
               : ""}
           </p>
-          {stores.length > 1 && (
-            <p className="pc-meta">
+          <p className="pc-meta flex flex-wrap gap-x-4 gap-y-1">
+            {stores.length > 1 && (
               <Link
                 href={compareHref({
                   type: "store",
@@ -599,108 +609,39 @@ export default function ProfitCenterClient({
               >
                 Compare stores side-by-side
               </Link>
-            </p>
-          )}
+            )}
+            <Link href="/app/buy-box" className="pc-link">
+              Open Buy-Box →
+            </Link>
+          </p>
         </div>
         {stores.length > 0 && (
-          <div className="pc-store-pills" role="group" aria-label="Store">
-            <button
-              type="button"
-              className={cn("pc-pill", filters.storeId === "all" && "is-active")}
-              onClick={() =>
-                setFilters((f) => ({
-                  ...f,
-                  storeId: "all",
-                  departmentName: "all",
-                }))
-              }
-            >
-              All
-            </button>
-            {stores.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={cn(
-                  "pc-pill",
-                  filters.storeId === s.id && "is-active"
-                )}
-                onClick={() =>
-                  setFilters((f) => ({
-                    ...f,
-                    storeId: s.id,
-                    departmentName: "all",
-                  }))
-                }
-              >
-                {storePillLabel(s.name)}
-              </button>
-            ))}
-          </div>
+          <StoreFilter
+            stores={stores}
+            value={filters.storeId}
+            onChange={(id) =>
+              setFilters((f) => ({
+                ...f,
+                storeId: id,
+                departmentName: "all",
+              }))
+            }
+          />
         )}
       </header>
 
-      <section className="pc-panel">
-        <p className="pc-panel-label">
-          Date range
-          {dateLoading ? " · Loading…" : ""}
-        </p>
-        <div
-          className={cn("pc-pill-row", dateLoading && "is-loading")}
-          aria-busy={dateLoading}
-        >
-          {DATE_PRESET_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              disabled={dateLoading}
-              onClick={() => void navigateDate(opt.value)}
-              className={cn(
-                "pc-pill is-soft",
-                preset === opt.value && "is-active"
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-        {dateError ? <p className="pc-muted">{dateError}</p> : null}
-      </section>
-
-      {deptOptions.length > 0 && (
-        <section className="pc-panel">
-          <p className="pc-panel-label">Department</p>
-          <div className="pc-pill-row">
-            <button
-              type="button"
-              className={cn(
-                "pc-pill is-soft",
-                filters.departmentName === "all" && "is-active"
-              )}
-              onClick={() =>
-                setFilters((f) => ({ ...f, departmentName: "all" }))
-              }
-            >
-              All
-            </button>
-            {deptOptions.map((name) => (
-              <button
-                key={name}
-                type="button"
-                className={cn(
-                  "pc-pill is-soft",
-                  filters.departmentName === name && "is-active"
-                )}
-                onClick={() =>
-                  setFilters((f) => ({ ...f, departmentName: name }))
-                }
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      <RangeFilters
+        preset={preset}
+        onPresetChange={(p) => void navigateDate(p)}
+        loading={dateLoading}
+        error={dateError}
+        departments={{
+          options: deptOptions,
+          value: filters.departmentName,
+          onChange: (name) =>
+            setFilters((f) => ({ ...f, departmentName: name })),
+        }}
+      />
 
       <div className="pc-tabs" role="tablist" aria-label="Profit Center views">
         {PROFIT_CENTER_TABS.map((t) => (
@@ -727,8 +668,6 @@ export default function ProfitCenterClient({
             buyBox={overviewBuyBox}
             minVolume={buyBoxSettings.minVolume}
             makeRows={makeRows}
-            financeRows={financeDept.rows}
-            financeTypedVolume={financeDept.typedVolume}
             onOpenTab={setTab}
           />
         ) : null}

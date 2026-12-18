@@ -13,6 +13,7 @@ import {
 import type { DateRange } from "@/lib/profit-center/dateRange";
 import type { InvUnitRow } from "@/lib/inventory-command/types";
 import { cn } from "@/lib/utils";
+import { shortStoreName } from "@/lib/store-names";
 
 type Store = { id: string; name: string };
 
@@ -132,7 +133,15 @@ export default function OnLotClient({
   const storeLabel =
     storeId === "all"
       ? "All stores"
-      : stores.find((s) => s.id === storeId)?.name ?? "Store";
+      : (() => {
+          const name = stores.find((s) => s.id === storeId)?.name;
+          return name
+            ? shortStoreName(
+                name,
+                stores.map((s) => s.name)
+              )
+            : "Store";
+        })();
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {

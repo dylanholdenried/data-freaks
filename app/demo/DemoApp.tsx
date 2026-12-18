@@ -52,7 +52,7 @@ export default function DemoApp() {
 
       <nav className="da-nav">
         <div className="da-wrap da-nav-in">
-          <DealerAcqLogo href="/" />
+          <DealerAcqLogo href="/" responsive={false} />
           <div className="da-nav-actions">
             <a className="da-nav-text da-nav-current" href="/demo" aria-current="page">
               View Demo

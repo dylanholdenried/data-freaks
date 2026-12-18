@@ -23,6 +23,7 @@ import { dealMatchesMakeModel } from "@/lib/profit-center/vehicleIdentity";
 import { pcFmt$, pcFmtN, pcFmtPct } from "@/lib/profit-center/format";
 import type { DateRange } from "@/lib/profit-center/dateRange";
 import { cn } from "@/lib/utils";
+import { shortStoreName } from "@/lib/store-names";
 
 type Store = { id: string; name: string };
 type Department = { id: string; name: string; store_id: string };
@@ -192,11 +193,15 @@ export default function CompareClient({
 
   function labelFor(side: string) {
     if (type === "store") {
-      return (
+      const name =
         stores.find((s) => s.id === side)?.name ??
-        stores.find((s) => s.name === side)?.name ??
-        side
-      );
+        stores.find((s) => s.name === side)?.name;
+      return name
+        ? shortStoreName(
+            name,
+            stores.map((s) => s.name)
+          )
+        : side;
     }
     return side;
   }
@@ -302,7 +307,7 @@ export default function CompareClient({
             {optionsA.map((o) => (
               <option key={o} value={o}>
                 {type === "store"
-                  ? stores.find((s) => s.id === o)?.name ?? o
+                  ? labelFor(o)
                   : o}
               </option>
             ))}
@@ -314,7 +319,7 @@ export default function CompareClient({
             {optionsB.map((o) => (
               <option key={o} value={o}>
                 {type === "store"
-                  ? stores.find((s) => s.id === o)?.name ?? o
+                  ? labelFor(o)
                   : o}
               </option>
             ))}

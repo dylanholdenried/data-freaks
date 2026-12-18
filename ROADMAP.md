@@ -471,8 +471,33 @@ there is a record.
   - `PurchaseDetail.tsx`;
   - `SetupClient.tsx`.
 - [ ] 🚗 **One consistent styling system** (Inventory Command and Acquire use inline colors, the rest uses Tailwind).
-- [ ] 🚗 **Better phone and tablet layouts** for the big tables.
+- [ ] 🚗 **Better phone and tablet layouts** for the big tables. (12/17: every page now fits a phone with no sideways scrolling; wide tables scroll inside their own box.)
 - [ ] 🚗 **Empty states and help text** on every page.
+
+## Product: design audit fixes (12/17)
+
+Full design audit of every page at 1440, 1024, 768 and 390 wide, then fixes on branch `fix/design-audit`.
+- [ ] **Go live** (waiting on Dylan's OK), then smoke-test www.dealeracq.com at phone and desktop sizes.
+- [x] Inventory Command summary tiles wrap instead of squeezing into one letter per line; tab reads "DealerACQ Purchases"; Subprime heading is a flat 115%; Trends newest first.
+- [x] Dashboard store cards reflow (5 → 3 → 2 columns), no gap on tablet/phone, one-line rows for stores with no deals.
+- [x] Sales Registry: year/make/model always visible (Store hides first, then Department), 50 per page, display-only name capitalization.
+- [x] One store filter everywhere (`components/ui/StoreFilter.tsx`): 3 stores or fewer = buttons, 4+ = dropdown; short names ("Centralia").
+- [x] Dollar amounts never break across lines (KPI values shrink to fit).
+- [x] Calendar is a day list on phones; past days dimmed instead of struck through.
+- [x] Home page side margins fixed; "View the Demo" button; full logo on phones.
+- [x] New Deal: VIN first; required fields stay red.
+- [x] Acquire fee shows $500/car (Billing and admin group page).
+- [x] Page headings use page names (not all caps); every page has its own browser tab title.
+- [x] Left menu folds into the Menu button below 1280 wide.
+- [x] Profit Center filters in one compact panel; Pricing Discipline "missing list price" list folds into a banner; Sold vs Stock shows 25 at a time; Trades by week for short ranges; Billing "coming soon" buttons greyed out.
+- [x] Performance tabs no longer reload the whole page.
+- [x] Login: "Forgot password?" (new `/api/auth/forgot-password`, rate-limited, never reveals whether an account exists). Test end to end on the live site.
+- [ ] Jim Butler stores still tag cars "Dylan Purchase" (store setting `purchase_source_name`, stored on existing cars). Dylan to decide whether to rename.
+- [ ] Footer privacy / terms / contact pages (need Dylan's wording).
+- [ ] Demo screens for Buy Sheet, Acquire and Inventory Command.
+- [ ] Demo Profit Center ignores the month picker.
+- [ ] Purchases page loads slowly.
+- [ ] Remove the old `components/AcquireStorePills.tsx` and unused store-label helpers once nothing uses them.
 
 ## Business & growth
 

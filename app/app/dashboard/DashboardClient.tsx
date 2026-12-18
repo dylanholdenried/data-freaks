@@ -19,6 +19,8 @@ import {
   isRolledUpDepartment,
   rollupSegmentLabel,
 } from "@/lib/departments/rollup";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { shortStoreName } from "@/lib/store-names";
 
 type Store = { id: string; name: string };
 type Deal = {
@@ -200,22 +202,6 @@ function countBy(
     .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
 }
 
-/** Compact store pill labels (e.g. Jim Butler Centralia → JB CENTRALIA). */
-function shortStoreLabel(name: string): string {
-  const n = name.trim();
-  const jb = /^jim\s+butler\s+(.+)$/i.exec(n);
-  if (jb) return `JB ${jb[1].trim().toUpperCase()}`;
-  const parts = n.split(/\s+/).filter(Boolean);
-  if (parts.length >= 3) {
-    const initials = parts
-      .slice(0, -1)
-      .map((p) => p[0] ?? "")
-      .join("");
-    return `${initials} ${parts[parts.length - 1]}`.toUpperCase();
-  }
-  return n.toUpperCase();
-}
-
 function SignedMoney({ value }: { value: number | null }) {
   if (value === null) return <>—</>;
   return (
@@ -395,27 +381,21 @@ export default function DashboardClient({
   const allStoresSelected =
     stores.length > 0 && selectedStoreIds.length === stores.length;
 
-  function toggleStore(storeId: string) {
-    setSelectedStoreIds((prev) => {
-      const allIds = stores.map((s) => s.id);
-      const isAll = prev.length === allIds.length;
-      if (isAll) {
-        // Narrow from all → only this store
-        return [storeId];
-      }
-      if (prev.includes(storeId)) {
-        const next = prev.filter((id) => id !== storeId);
-        // Never allow empty selection — fall back to all
-        return next.length === 0 ? allIds : next;
-      }
-      const next = [...prev, storeId];
-      return next.length === allIds.length ? allIds : next;
-    });
+  /** StoreFilter reports [] for "all stores"; never keep an empty selection. */
+  function changeStores(ids: string[]) {
+    setSelectedStoreIds(ids.length === 0 ? stores.map((s) => s.id) : ids);
   }
 
-  function selectAllStores() {
-    setSelectedStoreIds(stores.map((s) => s.id));
-  }
+  const allStoreNames = useMemo(() => stores.map((s) => s.name), [stores]);
+  const scopeLabel = allStoresSelected
+    ? stores.length === 1
+      ? stores[0].name
+      : "All stores"
+    : selectedStoreIds
+        .map((id) => stores.find((s) => s.id === id)?.name)
+        .filter((n): n is string => Boolean(n))
+        .map((n) => shortStoreName(n, allStoreNames))
+        .join(", ");
 
   useEffect(() => {
     const tick = () => {
@@ -451,6 +431,7 @@ export default function DashboardClient({
         ? selectedStoreIds
         : stores.map((s) => s.id);
     const storeById = new Map(stores.map((s) => [s.id, s.name]));
+    const storeNames = stores.map((s) => s.name);
 
     const mtdDeals = deals.filter((d) => {
       if (!scopedStoreIds.includes(d.store_id)) return false;
@@ -553,7 +534,7 @@ export default function DashboardClient({
       const storeName = storeById.get(dept.store_id) ?? "";
       const title =
         scopedStoreIds.length > 1
-          ? `${shortStoreLabel(storeName)} · ${dept.name}`
+          ? `${shortStoreName(storeName, storeNames)} · ${dept.name}`
           : dept.name;
 
       const segments: DeptSegment[] =
@@ -648,7 +629,7 @@ export default function DashboardClient({
 
         return {
           id: storeId,
-          name: storeName,
+          name: shortStoreName(storeName, storeNames),
           sold,
           pendingCount,
           goal,
@@ -683,6 +664,16 @@ export default function DashboardClient({
     isFutureMonth,
   ]);
 
+  // Stores/departments with nothing this month collapse to one-line rows
+  // instead of full-size cards full of zeros.
+  const activeStores = storeSections.filter((s) => !isIdleStore(s));
+  const idleStores = storeSections.filter(isIdleStore);
+  const activeDepts = deptSections.filter((d) => !isIdleDept(d));
+  const idleDepts = deptSections.filter(isIdleDept);
+  const idleNote = isCurrentMonth || isFutureMonth
+    ? "No deals yet this month"
+    : "No deals this month";
+
   const updatedLabel = updatedAt.toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
@@ -691,18 +682,15 @@ export default function DashboardClient({
   return (
     <div className={cn("pc-command dash-tv dash-v2 space-y-5")}>
       <header className="pc-head dash-tv-head dash-v2-head">
-        <div className="dash-v2-head-main">
-          <p className="pc-kicker dash-v2-kicker">
-            <span className="dash-v2-kicker-muted">Dealer Command</span>
-            <span className="dash-v2-kicker-sep" aria-hidden>
-              ›
-            </span>
-            <span>Sales Command</span>
-          </p>
-          <h1 className="pc-title dash-v2-title">
-            {monthName} <span className="dash-v2-year">{year}</span>
-          </h1>
+        {/* Below 900px .pc-head stacks into a column, where the 280px flex
+            basis became a height and left a big empty gap above the filters. */}
+        <div className="dash-v2-head-main max-[901px]:!basis-auto">
+          <p className="pc-kicker dash-v2-kicker">Log</p>
+          <h1 className="pc-title dash-v2-title">Dashboard</h1>
           <p className="pc-meta">
+            {scopeLabel} · {monthName} {year}
+          </p>
+          <p className="pc-meta !mt-1">
             Day {workingMeta.completedWorkingDays} of{" "}
             {workingMeta.totalWorkingDays} working days
             {workingMeta.remainingWorkingDays > 0
@@ -716,31 +704,14 @@ export default function DashboardClient({
         </div>
 
         <div className="dash-tv-controls dash-v2-controls">
-          {stores.length > 0 && (
-            <div className="pc-store-pills" role="group" aria-label="Store">
-              <button
-                type="button"
-                className={cn("pc-pill", allStoresSelected && "is-active")}
-                onClick={selectAllStores}
-              >
-                All stores
-              </button>
-              {stores.map((store) => {
-                const isOn =
-                  selectedStoreIds.includes(store.id) && !allStoresSelected;
-                return (
-                  <button
-                    key={store.id}
-                    type="button"
-                    className={cn("pc-pill", isOn && "is-active")}
-                    aria-pressed={isOn || allStoresSelected}
-                    onClick={() => toggleStore(store.id)}
-                  >
-                    {shortStoreLabel(store.name)}
-                  </button>
-                );
-              })}
-            </div>
+          {stores.length > 1 && (
+            <StoreFilter
+              mode="multi"
+              stores={stores}
+              selectedIds={allStoresSelected ? [] : selectedStoreIds}
+              onChangeIds={changeStores}
+              allLabel="All stores"
+            />
           )}
 
           <div className="dash-tv-selects">
@@ -793,19 +764,30 @@ export default function DashboardClient({
         </div>
       ) : (
         <>
-          {storeSections.length > 0 ? (
+          {activeStores.length > 0 ? (
             <section
-              className="dash-store-grid"
+              className="dash-store-grid !grid-cols-[repeat(auto-fit,minmax(min(100%,520px),1fr))]"
               aria-label="Store totals"
             >
-              {storeSections.map((store) => (
+              {activeStores.map((store) => (
                 <StoreCard key={store.id} store={store} />
+              ))}
+            </section>
+          ) : null}
+          {idleStores.length > 0 ? (
+            <section className="flex flex-col gap-2" aria-label="Stores with no deals">
+              {idleStores.map((store) => (
+                <IdleRow
+                  key={store.id}
+                  name={store.name}
+                  note={idleNote}
+                />
               ))}
             </section>
           ) : null}
 
           <div className="dash-dept-stack">
-            {deptSections.map((dept) => (
+            {activeDepts.map((dept) => (
               <DepartmentRow
                 key={dept.id}
                 dept={dept}
@@ -814,12 +796,83 @@ export default function DashboardClient({
                 viewOnly={viewOnly}
               />
             ))}
+            {idleDepts.length > 0 ? (
+              <div className="flex flex-col gap-2" aria-label="Departments with no deals">
+                {idleDepts.map((dept) => (
+                  <IdleRow
+                    key={dept.id}
+                    name={dept.title}
+                    note={idleNote}
+                    setGoalHref={
+                      (dept.goal === null || dept.goal <= 0) && !viewOnly
+                        ? `/app/setup?year=${year}&month=${month}#goals`
+                        : null
+                    }
+                  />
+                ))}
+              </div>
+            ) : null}
           </div>
         </>
       )}
     </div>
   );
 }
+
+function isIdleStore(s: StoreSectionData): boolean {
+  return (
+    s.sold === 0 &&
+    s.pendingCount === 0 &&
+    s.totalGross === 0 &&
+    s.financeMix.length === 0
+  );
+}
+
+function isIdleDept(d: DeptSectionData): boolean {
+  return (
+    d.sold === 0 &&
+    d.pendingCount === 0 &&
+    d.closedCount === 0 &&
+    d.totalGross === 0
+  );
+}
+
+/** One-line row for a store or department with no deals this month. */
+function IdleRow({
+  name,
+  note,
+  setGoalHref = null,
+}: {
+  name: string;
+  note: string;
+  setGoalHref?: string | null;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[12px] border border-[var(--da-line)] bg-[var(--da-panel)] px-4 py-2.5">
+      <span className="min-w-0 font-[family-name:var(--da-display)] text-[15px] font-extrabold text-[var(--da-text)]">
+        {name}
+      </span>
+      <span className="text-[var(--da-muted)]" aria-hidden>
+        ·
+      </span>
+      <span className="text-[13px] text-[var(--da-muted)]">{note}</span>
+      {setGoalHref ? (
+        <Link
+          href={setGoalHref}
+          className="pc-pill is-active dash-set-goal ml-auto"
+        >
+          Set Goal
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+/** Stat grid that reflows 5 → 3 → 2 columns; numbers never break. */
+const STAT_GRID =
+  "!grid-cols-[repeat(auto-fill,minmax(96px,1fr))] !gap-x-3 !gap-y-3";
+/** Override the shared `overflow-wrap:anywhere` on metric values. */
+const NO_BREAK = "!whitespace-nowrap ![overflow-wrap:normal] ![word-break:normal]";
 
 function StoreCard({ store }: { store: StoreSectionData }) {
   const { pace, goal, sold } = store;
@@ -839,16 +892,17 @@ function StoreCard({ store }: { store: StoreSectionData }) {
       <div className="dash-store-card-body">
         <h2 className="dash-store-card-name">{store.name}</h2>
 
-        <div className="dash-metric-row dash-metric-row-store">
+        <div className={cn("dash-metric-row dash-metric-row-store", STAT_GRID)}>
           <div className="dash-metric">
             <span className="dash-metric-label">Sold MTD</span>
-            <span className="dash-metric-value">{sold}</span>
+            <span className={cn("dash-metric-value", NO_BREAK)}>{sold}</span>
           </div>
           <div className="dash-metric">
             <span className="dash-metric-label">Pace</span>
             <span
               className={cn(
                 "dash-metric-value",
+                NO_BREAK,
                 tone === "good" && "is-good",
                 tone === "warn" && "is-warn"
               )}
@@ -858,13 +912,13 @@ function StoreCard({ store }: { store: StoreSectionData }) {
           </div>
           <div className="dash-metric">
             <span className="dash-metric-label">Goal</span>
-            <span className="dash-metric-value">
+            <span className={cn("dash-metric-value", NO_BREAK)}>
               {hasGoal ? goal : "—"}
             </span>
           </div>
           <div className="dash-metric">
             <span className="dash-metric-label">Need / Day</span>
-            <span className="dash-metric-value is-blue">
+            <span className={cn("dash-metric-value is-blue", NO_BREAK)}>
               <NeededValue n={pace.needed} />
             </span>
           </div>
@@ -873,6 +927,7 @@ function StoreCard({ store }: { store: StoreSectionData }) {
             <span
               className={cn(
                 "dash-metric-value dash-metric-value-money",
+                NO_BREAK,
                 store.totalGross >= 0 ? "is-good" : "is-warn"
               )}
             >
@@ -986,16 +1041,17 @@ function DepartmentRow({
       </div>
 
       <div className="dash-dept-volume">
-        <div className="dash-metric-row dash-metric-row-2x2">
+        <div className={cn("dash-metric-row dash-metric-row-2x2", STAT_GRID)}>
           <div className="dash-metric">
             <span className="dash-metric-label">Sold MTD</span>
-            <span className="dash-metric-value">{sold}</span>
+            <span className={cn("dash-metric-value", NO_BREAK)}>{sold}</span>
           </div>
           <div className="dash-metric">
             <span className="dash-metric-label">Pace</span>
             <span
               className={cn(
                 "dash-metric-value",
+                NO_BREAK,
                 tone === "good" && "is-good",
                 tone === "warn" && "is-warn"
               )}
@@ -1007,13 +1063,13 @@ function DepartmentRow({
           </div>
           <div className="dash-metric">
             <span className="dash-metric-label">Goal</span>
-            <span className="dash-metric-value">
+            <span className={cn("dash-metric-value", NO_BREAK)}>
               {hasGoal ? goal : "—"}
             </span>
           </div>
           <div className="dash-metric">
             <span className="dash-metric-label">Need / Day</span>
-            <span className="dash-metric-value is-blue">
+            <span className={cn("dash-metric-value is-blue", NO_BREAK)}>
               <NeededValue n={pace.needed} />
             </span>
           </div>
@@ -1024,8 +1080,10 @@ function DepartmentRow({
         ) : null}
       </div>
 
-      <div className="dash-card-gross dash-dept-gross">
-        <div className="dash-gross-table-head">
+      {/* One grid for the whole table (rows use display:contents) so the
+          money columns size to the widest value and never wrap. */}
+      <div className="dash-card-gross dash-dept-gross !grid grid-cols-[minmax(0,1fr)_auto_auto] items-center !gap-x-3 !gap-y-1.5">
+        <div className="dash-gross-table-head !contents">
           <span className="dash-mini-label">Gross</span>
           <span className="dash-mini-label">MTD</span>
           <span className="dash-mini-label">Avg</span>
@@ -1056,7 +1114,7 @@ function DepartmentRow({
           const toneClass = row.mtd >= 0 ? "is-good" : "is-warn";
           const sideClass = row.mtd >= 0 ? "is-pos" : "is-neg";
           return (
-            <div key={row.key} className="dash-gross-row">
+            <div key={row.key} className="dash-gross-row !contents">
               <div className="dash-gross-row-label">
                 <span>{row.label}</span>
                 <div className="dash-gross-row-track is-diverging">
@@ -1067,12 +1125,13 @@ function DepartmentRow({
                   />
                 </div>
               </div>
-              <span className={cn("dash-gross-row-value", toneClass)}>
+              <span className={cn("dash-gross-row-value", NO_BREAK, toneClass)}>
                 <SignedMoney value={row.mtd} />
               </span>
               <span
                 className={cn(
                   "dash-gross-row-value",
+                  NO_BREAK,
                   row.avg !== null && row.avg >= 0
                     ? "is-good"
                     : row.avg !== null
@@ -1094,8 +1153,16 @@ function DepartmentRow({
         ) : (
           <div className="dash-acq-list">
             {dept.sourceMix.map((s) => (
-              <div key={s.name} className="dash-acq-row">
-                <span className="dash-acq-name">{s.name}</span>
+              <div
+                key={s.name}
+                className="dash-acq-row !grid-cols-[minmax(96px,1.2fr)_minmax(0,1fr)_auto] max-[640px]:!grid-cols-[minmax(0,1fr)_auto]"
+              >
+                <span
+                  className="dash-acq-name line-clamp-2 !whitespace-normal leading-tight"
+                  title={s.name}
+                >
+                  {s.name}
+                </span>
                 <div className="dash-acq-track">
                   <div style={{ width: `${s.width}%` }} />
                 </div>

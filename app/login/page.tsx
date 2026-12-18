@@ -22,6 +22,7 @@ const loginSchema = z.object({
 export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -73,8 +74,38 @@ export default function LoginPage() {
     }
   }
 
+  async function handleForgotPassword(form: HTMLFormElement | null) {
+    setError(null);
+    setNotice(null);
+    const email = String(new FormData(form ?? undefined).get("email") ?? "").trim();
+    if (!z.string().email().safeParse(email).success) {
+      setError("Type your email above, then click Forgot password.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error ?? "Could not send the reset email.");
+      }
+      setNotice(
+        "If that email has a DealerACQ account, a password reset link is on its way. Check your inbox."
+      );
+    } catch (err: any) {
+      setError(err.message ?? "Something went wrong.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleMagicLink(formData: FormData) {
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     try {
       const email = String(formData.get("magic_email") ?? "");
@@ -90,7 +121,7 @@ export default function LoginPage() {
         throw new Error("Failed to send magic link");
       }
 
-      alert("If that email has a DealerACQ account, a sign-in link is on its way. Check your inbox.");
+      setNotice("If that email has a DealerACQ account, a sign-in link is on its way. Check your inbox.");
     } catch (err: any) {
       console.error(err);
       setError(err.message ?? "Something went wrong.");
@@ -115,7 +146,7 @@ export default function LoginPage() {
 
       <nav className="da-nav">
         <div className="da-wrap da-nav-in">
-          <DealerAcqLogo href="/" />
+          <DealerAcqLogo href="/" responsive={false} />
           <div className="da-nav-actions">
             <a className="da-nav-text" href="/demo">
               View Demo
@@ -172,8 +203,14 @@ export default function LoginPage() {
                   {error}
                 </div>
               )}
+              {notice && (
+                <div className="da-login-notice" role="status">
+                  {notice}
+                </div>
+              )}
 
             <form
+              id="da-login-form"
               className="da-login-form"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -200,6 +237,18 @@ export default function LoginPage() {
                   placeholder="Enter your password"
                 />
               </label>
+              <button
+                type="button"
+                className="da-login-forgot"
+                disabled={submitting}
+                onClick={() =>
+                  handleForgotPassword(
+                    document.getElementById("da-login-form") as HTMLFormElement | null
+                  )
+                }
+              >
+                Forgot password?
+              </button>
               <button type="submit" className="da-btn da-btn-green da-login-submit" disabled={submitting}>
                 {submitting ? "Signing in..." : "Sign in"}
               </button>
@@ -226,7 +275,7 @@ export default function LoginPage() {
             </form>
 
               <p className="da-login-signup">
-                Need an account? <a href="/signup">Request access →</a>
+                Need an account? <a href="/signup">Sign up free →</a>
               </p>
             </div>
           </div>

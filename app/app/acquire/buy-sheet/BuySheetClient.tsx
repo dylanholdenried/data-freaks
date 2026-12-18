@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { storeCardLabel } from "@/lib/acquire/store-labels";
+import { storeShortNames } from "@/lib/store-names";
+import { StoreFilter } from "@/components/ui/StoreFilter";
 import {
   buildLists,
   canRecommend,
@@ -66,6 +67,12 @@ export default function BuySheetClient({
     [settings.group]
   );
   const store = stores.find((s) => s.storeId === storeId) ?? null;
+  // Short store names ("Jim Butler Centralia" → "Centralia").
+  const shortNames = useMemo(
+    () => storeShortNames(stores.map((s) => s.storeName)),
+    [stores]
+  );
+  const storeCardLabel = (name: string) => shortNames.get(name.trim()) ?? name;
   const current =
     (storeId && (drafts[storeId] ?? saved[storeId])) || groupDefault;
 
@@ -100,6 +107,7 @@ export default function BuySheetClient({
   if (!store || !storeId) {
     return (
       <div className="pc-command">
+        <p className="pc-kicker">Acquire</p>
         <h1 className="pc-title">Buy Sheet</h1>
         <p className="pc-meta">You don&apos;t have access to a store yet.</p>
       </div>
@@ -156,27 +164,29 @@ export default function BuySheetClient({
   return (
     <div className="pc-command bs">
       <header className="pc-head bs-head">
-        <div>
+        <div className="min-w-0">
+          <p className="pc-kicker">Acquire</p>
           <h1 className="pc-title">Buy Sheet</h1>
+          {stores.length > 1 ? (
+            <p className="pc-meta">
+              {label}
+              {pooled ? " · scored on all stores' sales" : ""}
+            </p>
+          ) : null}
           <p className="bs-sub">
             Cars that score well at this store and that you&apos;re short on, next to
             the cars you have too many of.
           </p>
         </div>
-        <div className="pc-store-pills">
-          {stores.length > 1
-            ? stores.map((s) => (
-                <button
-                  key={s.storeId}
-                  type="button"
-                  className={cn("pc-pill", s.storeId === storeId && "is-active")}
-                  aria-pressed={s.storeId === storeId}
-                  onClick={() => setStoreId(s.storeId)}
-                >
-                  {storeCardLabel(s.storeName)}
-                </button>
-              ))
-            : null}
+        <div className="flex min-w-0 flex-wrap items-end gap-2">
+          {stores.length > 1 ? (
+            <StoreFilter
+              hideAll
+              stores={stores.map((s) => ({ id: s.storeId, name: s.storeName }))}
+              value={storeId}
+              onChange={setStoreId}
+            />
+          ) : null}
           {stores.length > 1 ? (
             <Link
               className={cn("pc-pill", pooled && "is-active")}

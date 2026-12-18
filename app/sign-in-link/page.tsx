@@ -63,7 +63,7 @@ export default function SignInLinkPage() {
     >
       <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.03] p-8 shadow-xl">
         <div className="mb-6">
-          <DealerAcqLogo href="/" />
+          <DealerAcqLogo href="/" responsive={false} />
         </div>
         {state === "invalid" ? (
           <>

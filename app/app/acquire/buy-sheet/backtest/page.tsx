@@ -5,7 +5,8 @@ import { getEffectiveDealerGroupId } from "@/lib/dealer-group-context";
 import { getAccessibleStores } from "@/lib/store-access";
 import { isPlatformStaff } from "@/lib/roles";
 import { getCentralDateString } from "@/lib/dashboard/pace";
-import { storeCardLabel } from "@/lib/acquire/store-labels";
+import { storeShortNames } from "@/lib/store-names";
+import BacktestStoreFilter from "./BacktestStoreFilter";
 import { dayNumber, HISTORY_DAYS } from "@/lib/buy-sheet/compute";
 import { loadPreOwnedDeals } from "@/lib/buy-sheet/load";
 import {
@@ -187,6 +188,9 @@ export default async function BuySheetBacktestPage({
     })
     .filter((r) => r.rows.length > 0);
 
+  const shortNames = storeShortNames(stores.map((s) => s.name));
+  const storeCardLabel = (name: string) => shortNames.get(name.trim()) ?? name;
+
   const all = results.flatMap((r) => r.rows);
   const requested = typeof searchParams.store === "string" ? searchParams.store : "all";
   const picked = results.find((r) => r.store.id === requested) ?? null;
@@ -201,11 +205,15 @@ export default async function BuySheetBacktestPage({
   return (
     <div className="pc-command bs">
       <header className="pc-head bs-head">
-        <div>
-          <Link className="bs-link" href="/app/acquire/buy-sheet">
-            ← Buy Sheet
-          </Link>
+        <div className="min-w-0">
+          <p className="pc-kicker">Acquire</p>
           <h1 className="pc-title">Buy Sheet backtest</h1>
+          <p className="pc-meta">
+            {picked ? storeCardLabel(picked.store.name) : "All stores"} ·{" "}
+            <Link className="bs-link" href="/app/acquire/buy-sheet">
+              ← Buy Sheet
+            </Link>
+          </p>
           <p className="bs-sub">
             The Buy Sheet rebuilt on the 1st of {cutoffs.length} past months (
             {cutoffs[0]} to {cutoffs[cutoffs.length - 1]}) from only the sales before each
@@ -213,20 +221,12 @@ export default async function BuySheetBacktestPage({
             only. It checks scores and pay up to, not buy counts.
           </p>
         </div>
-        <div className="pc-store-pills">
-          <Link className={`pc-pill${picked ? "" : " is-active"}`} href="?store=all">
-            All stores
-          </Link>
-          {results.map((r) => (
-            <Link
-              key={r.store.id}
-              className={`pc-pill${picked?.store.id === r.store.id ? " is-active" : ""}`}
-              href={`?store=${r.store.id}`}
-            >
-              {storeCardLabel(r.store.name)}
-            </Link>
-          ))}
-        </div>
+        {results.length > 0 ? (
+          <BacktestStoreFilter
+            stores={results.map((r) => ({ id: r.store.id, name: r.store.name }))}
+            value={picked ? picked.store.id : "all"}
+          />
+        ) : null}
       </header>
 
       {results.length === 0 ? (

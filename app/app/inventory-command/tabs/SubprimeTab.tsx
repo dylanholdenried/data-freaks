@@ -144,7 +144,7 @@ export default function SubprimeTab({ units }: { units: InvUnitRow[] }) {
       </IcPanel>
 
       <IcPanel
-        title={`Subprime inventory — target = ${SUBPRIME.targetRetailJdMult * 100}% of JD Power trade-in`}
+        title={`Subprime inventory — target = ${Math.round(SUBPRIME.targetRetailJdMult * 100)}% of JD Power trade-in`}
         note={`${SUBPRIME.sellClockDays}-day sell clock · under $20K cost ideal, $25K typical max · sorted by book spread`}
       >
         <IcTable cols={invCols} rows={inventory} defaultSort="spread" defaultDir="desc" maxH={420} />

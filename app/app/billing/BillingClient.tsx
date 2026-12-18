@@ -1,7 +1,14 @@
 "use client";
 
+import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { storeShortNames } from "@/lib/store-names";
+
+/** Acquire unit fee, per car bought through Acquire. */
+const ACQUIRE_UNIT_FEE_LABEL = "$500/car";
+
+/** Payment actions that aren't built yet (Stripe self-serve). */
+const COMING_SOON_ACTIONS = ["Update payment method", "Switch to annual", "Download invoices"];
 
 type StoreRow = {
   id: string;
@@ -54,6 +61,7 @@ export default function BillingClient({
   stores: StoreRow[];
   isPlatformStaff?: boolean;
 }) {
+  const shortName = useMemo(() => storeShortNames(stores.map((s) => s.name)), [stores]);
   return (
     <div className="space-y-5">
       <section className="app-panel p-5">
@@ -116,7 +124,7 @@ export default function BillingClient({
           {summary.acquireCount > 0 ? (
             <p className="mt-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
               Acquire is enabled on {summary.acquireCount} store
-              {summary.acquireCount === 1 ? "" : "s"}. Unit fees ($400/car) are billed on the
+              {summary.acquireCount === 1 ? "" : "s"}. Unit fees ({ACQUIRE_UNIT_FEE_LABEL}) are billed on the
               next month&apos;s invoice for that store — currently tracked manually.
             </p>
           ) : null}
@@ -128,16 +136,24 @@ export default function BillingClient({
             Self-serve payment updates will connect to Stripe here. During beta, contact
             DealerACQ to change plans or payment method.
           </p>
-          <Button type="button" disabled className="justify-start">
-            Update payment method
-          </Button>
-          <Button type="button" disabled variant="outline" className="justify-start">
-            Switch to annual
-          </Button>
-          <Button type="button" disabled variant="outline" className="justify-start">
-            Download invoices
-          </Button>
-          <p className="text-[11px] text-muted-foreground">Coming soon</p>
+          <ul className="flex flex-col gap-2">
+            {COMING_SOON_ACTIONS.map((label) => (
+              <li key={label}>
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  title="Coming soon"
+                  className="flex min-h-10 w-full cursor-not-allowed items-center justify-between gap-2 rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-left text-sm text-muted-foreground opacity-70"
+                >
+                  <span className="min-w-0">{label}</span>
+                  <span className="shrink-0 rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Coming soon
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
           {isPlatformStaff ? (
             <p className="mt-auto text-[11px] text-muted-foreground">
               Platform view — edit store billing on the admin group page.
@@ -175,8 +191,8 @@ export default function BillingClient({
               <tbody>
                 {stores.map((s) => (
                   <tr key={s.id} className="border-b border-border/70 last:border-0">
-                    <td className="px-5 py-3 font-medium text-foreground">
-                      {s.name}
+                    <td className="px-5 py-3 font-medium text-foreground" title={s.name}>
+                      {shortName.get(s.name.trim()) ?? s.name}
                       {s.isDemo ? (
                         <Badge variant="outline" className="ml-2">
                           Demo

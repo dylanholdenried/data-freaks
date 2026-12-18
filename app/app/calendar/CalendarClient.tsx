@@ -16,6 +16,7 @@ import {
   type CalendarDay,
 } from "@/lib/dashboard/pace";
 import { cn } from "@/lib/utils";
+import { storeShortNames } from "@/lib/store-names";
 import {
   cardDepartmentId,
   isRolledUpDepartment,
@@ -167,6 +168,8 @@ export default function CalendarClient({
     return map;
   }, [deals, departments]);
 
+  const shortStore = useMemo(() => storeShortNames(stores.map((s) => s.name)), [stores]);
+
   const daysInMonth = new Date(year, month, 0).getDate();
   const firstDow = new Date(year, month - 1, 1).getDay();
 
@@ -288,6 +291,59 @@ export default function CalendarClient({
           effectiveCalendarDays
         );
 
+        const days = Array.from({ length: daysInMonth }, (_, i) => {
+          const day = i + 1;
+          const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const dow = new Date(year, month - 1, day).getDay();
+          const key = overrideKey(store.id, dateStr);
+          return {
+            day,
+            dateStr,
+            dow,
+            open: isWorkingDayForStore(dow, dateStr, overrides),
+            isToday: dateStr === todayStr,
+            completed: isDayCompleted(dateStr, ct),
+            busy: pendingKey === key && isPending,
+            counts: storeDepts.map((dept) => ({
+              dept,
+              count:
+                countsByStoreDateDept.get(`${store.id}|${dateStr}|${dept.id}`) ?? 0,
+            })),
+          };
+        });
+
+        const togglePill = (d: (typeof days)[number], size: "sm" | "lg") => (
+          <button
+            type="button"
+            onClick={() => handleToggle(store.id, d.dateStr, d.open)}
+            disabled={d.busy || readOnly}
+            aria-pressed={d.open}
+            aria-label={
+              readOnly
+                ? `${d.open ? "Open" : "Closed"}`
+                : `Mark ${d.dateStr} ${d.open ? "closed" : "open"}`
+            }
+            className={cn(
+              "shrink-0 rounded-full font-semibold uppercase tracking-wide transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--da-blue)] disabled:opacity-70",
+              size === "sm"
+                ? "px-1.5 py-0.5 text-[9px]"
+                : "inline-flex min-h-10 min-w-[4.75rem] items-center justify-center px-3 text-[11px]",
+              d.open
+                ? "bg-[color-mix(in_srgb,var(--da-green)_35%,transparent)] text-[var(--da-green)]"
+                : "bg-[color-mix(in_srgb,var(--da-red)_35%,transparent)] text-[var(--da-red)]",
+              !readOnly && "hover:brightness-110",
+              readOnly && "cursor-default"
+            )}
+          >
+            {d.open ? "Open" : "Closed"}
+          </button>
+        );
+
+        const dayTone = (open: boolean) =>
+          open
+            ? "border-[color-mix(in_srgb,var(--da-green)_35%,var(--da-line))] bg-[color-mix(in_srgb,var(--da-green)_18%,transparent)]"
+            : "border-[color-mix(in_srgb,var(--da-red)_35%,var(--da-line))] bg-[color-mix(in_srgb,var(--da-red)_18%,transparent)]";
+
         const cells: ReactNode[] = [];
         for (let i = 0; i < firstDow; i++) {
           cells.push(
@@ -298,112 +354,61 @@ export default function CalendarClient({
           );
         }
 
-        for (let day = 1; day <= daysInMonth; day++) {
-          const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-          const dow = new Date(year, month - 1, day).getDay();
-          const open = isWorkingDayForStore(dow, dateStr, overrides);
-          const isToday = dateStr === todayStr;
-          const completed = isDayCompleted(dateStr, ct);
-          const key = overrideKey(store.id, dateStr);
-          const busy = pendingKey === key && isPending;
-
+        for (const d of days) {
           cells.push(
             <div
-              key={`${store.id}-${dateStr}`}
-              aria-label={`${dateStr}, ${open ? "open" : "closed"}`}
+              key={`${store.id}-${d.dateStr}`}
+              aria-label={`${d.dateStr}, ${d.open ? "open" : "closed"}${d.completed ? ", past" : ""}`}
               className={cn(
-                "relative flex min-h-[6.25rem] w-full flex-col overflow-hidden rounded-md border p-1.5 text-left",
-                open
-                  ? "border-[color-mix(in_srgb,var(--da-green)_35%,var(--da-line))] bg-[color-mix(in_srgb,var(--da-green)_18%,transparent)]"
-                  : "border-[color-mix(in_srgb,var(--da-red)_35%,var(--da-line))] bg-[color-mix(in_srgb,var(--da-red)_18%,transparent)]",
-                isToday &&
-                  "outline outline-2 outline-offset-1 outline-[var(--da-amber)]"
+                "flex min-h-[6.25rem] w-full min-w-0 flex-col overflow-hidden rounded-md border p-1.5 text-left transition-opacity",
+                dayTone(d.open),
+                d.completed && !d.isToday && "opacity-60 hover:opacity-100 focus-within:opacity-100",
+                d.isToday && "outline outline-2 outline-offset-1 outline-[var(--da-amber)]"
               )}
             >
-              <div className="relative z-[1] flex items-start justify-between gap-1">
-                <span className="text-xs font-semibold text-foreground">
-                  {day}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleToggle(store.id, dateStr, open)}
-                  disabled={busy || readOnly}
-                  aria-pressed={open}
-                  aria-label={
-                    readOnly
-                      ? `${open ? "Open" : "Closed"}`
-                      : `Mark ${dateStr} ${open ? "closed" : "open"}`
-                  }
-                  className={cn(
-                    "rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--da-blue)] disabled:opacity-70",
-                    open
-                      ? "bg-[color-mix(in_srgb,var(--da-green)_35%,transparent)] text-[var(--da-green)]"
-                      : "bg-[color-mix(in_srgb,var(--da-red)_35%,transparent)] text-[var(--da-red)]",
-                    !readOnly && "hover:brightness-110",
-                    readOnly && "cursor-default"
-                  )}
-                >
-                  {open ? "Open" : "Closed"}
-                </button>
+              <div className="flex items-start justify-between gap-1">
+                <span className="text-xs font-semibold text-foreground">{d.day}</span>
+                {togglePill(d, "sm")}
               </div>
-              <div className="relative z-[1] mt-1 min-h-0 flex-1 space-y-0.5">
+              <div className="mt-1 min-h-0 flex-1 space-y-0.5">
                 {storeDepts.length === 0 ? (
                   <p className="text-[10px] text-muted-foreground">No depts</p>
                 ) : (
-                  storeDepts.map((dept) => {
-                    const count =
-                      countsByStoreDateDept.get(
-                        `${store.id}|${dateStr}|${dept.id}`
-                      ) ?? 0;
-                    return (
-                      <div
-                        key={dept.id}
-                        className="flex items-center justify-between gap-1 text-[10px] leading-tight text-foreground"
-                      >
-                        <span className="truncate text-muted-foreground">
-                          {dept.name}
-                        </span>
-                        <span className="tabular-nums font-medium">{count}</span>
-                      </div>
-                    );
-                  })
+                  d.counts.map(({ dept, count }) => (
+                    <div
+                      key={dept.id}
+                      className="flex items-center justify-between gap-1 text-[10px] leading-tight text-foreground"
+                    >
+                      <span className="min-w-0 truncate text-muted-foreground">{dept.name}</span>
+                      <span className="tabular-nums font-medium">{count}</span>
+                    </div>
+                  ))
                 )}
               </div>
-              <div className="relative z-[3] mt-1">
-                <Link
-                  href={dealsHrefForDay(store.id, dateStr)}
-                  className="inline-flex w-full items-center justify-center rounded-md border border-border/80 bg-background/80 px-1.5 py-0.5 text-[10px] font-semibold text-foreground transition hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--da-blue)]"
-                >
-                  View deals
-                </Link>
-              </div>
-              {completed && (
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute inset-0 z-[2]"
-                  style={{
-                    background:
-                      "linear-gradient(to top left, transparent calc(50% - 1px), color-mix(in srgb, var(--da-text) 55%, transparent) 50%, transparent calc(50% + 1px))",
-                  }}
-                />
-              )}
+              <Link
+                href={dealsHrefForDay(store.id, d.dateStr)}
+                className="mt-1 self-end rounded px-1 text-[10px] font-semibold text-[var(--da-blue)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--da-blue)]"
+                aria-label={`View deals for ${d.dateStr}`}
+              >
+                Deals →
+              </Link>
             </div>
           );
         }
 
         return (
-          <section key={store.id} className="app-panel space-y-4 p-5">
+          <section key={store.id} className="app-panel space-y-4 p-4 sm:p-5">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <h2 className="text-lg font-semibold text-foreground">
-                  {store.name}
+                <h2 className="text-lg font-semibold text-foreground" title={store.name}>
+                  {shortStore.get(store.name.trim()) ?? store.name}
                 </h2>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                   This month has {workingCount} working day
                   {workingCount === 1 ? "" : "s"}
                 </p>
               </div>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-sm bg-[color-mix(in_srgb,var(--da-green)_55%,transparent)]" />
                   Open
@@ -412,10 +417,15 @@ export default function CalendarClient({
                   <span className="h-2.5 w-2.5 rounded-sm bg-[color-mix(in_srgb,var(--da-red)_55%,transparent)]" />
                   Closed
                 </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[color-mix(in_srgb,var(--da-muted)_55%,transparent)] opacity-60" />
+                  Past (dimmed)
+                </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-7 gap-1.5">
+            {/* Tablet and up: month grid */}
+            <div className="hidden grid-cols-7 gap-1.5 sm:grid">
               {WEEKDAYS.map((label) => (
                 <div
                   key={`${store.id}-${label}`}
@@ -426,6 +436,54 @@ export default function CalendarClient({
               ))}
               {cells}
             </div>
+
+            {/* Phone: one row per day */}
+            <ol className="space-y-1.5 sm:hidden" aria-label={`${store.name} days`}>
+              {days.map((d) => {
+                const total = d.counts.reduce((s, c) => s + c.count, 0);
+                const summary =
+                  storeDepts.length === 0
+                    ? "No depts"
+                    : d.counts.map(({ dept, count }) => `${dept.name} ${count}`).join(" · ");
+                return (
+                  <li
+                    key={`${store.id}-${d.dateStr}-row`}
+                    className={cn(
+                      "flex items-center gap-2 rounded-md border px-2.5 py-1.5 transition-opacity",
+                      dayTone(d.open),
+                      d.completed && !d.isToday && "opacity-60",
+                      d.isToday && "outline outline-2 outline-offset-1 outline-[var(--da-amber)]"
+                    )}
+                  >
+                    <div className="w-10 shrink-0 text-center leading-tight">
+                      <div className="text-base font-semibold tabular-nums text-foreground">
+                        {d.day}
+                      </div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {WEEKDAYS[d.dow]}
+                      </div>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs text-muted-foreground" title={summary}>
+                        {summary}
+                      </p>
+                      <p className="text-[11px] font-medium text-foreground">
+                        {total} deal{total === 1 ? "" : "s"}
+                        {d.isToday ? " · today" : ""}
+                      </p>
+                    </div>
+                    {togglePill(d, "lg")}
+                    <Link
+                      href={dealsHrefForDay(store.id, d.dateStr)}
+                      className="inline-flex min-h-10 shrink-0 items-center rounded-md px-2 text-xs font-semibold text-[var(--da-blue)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--da-blue)]"
+                      aria-label={`View deals for ${d.dateStr}`}
+                    >
+                      Deals →
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
           </section>
         );
       })}

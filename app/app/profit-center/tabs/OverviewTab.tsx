@@ -12,8 +12,6 @@ type Props = {
   buyBox: BuyBoxResult;
   minVolume: number;
   makeRows: RollupRow[];
-  financeRows: RollupRow[];
-  financeTypedVolume: number;
   onOpenTab: (tab: ProfitCenterTabId) => void;
 };
 
@@ -25,8 +23,6 @@ export default function OverviewTab({
   buyBox,
   minVolume,
   makeRows,
-  financeRows,
-  financeTypedVolume,
   onOpenTab,
 }: Props) {
   const maxMakeVol = Math.max(1, ...makeRows.map((r) => r.volume));
@@ -79,65 +75,16 @@ export default function OverviewTab({
         </div>
       </div>
 
-      <section className="pc-stocking">
-        <div className="pc-buybox-head">
-          <h2>Finance mix</h2>
-          <p>
-            Sold-deal performance by finance type — open Department Performance
-            for the full scoreboard.
-          </p>
-        </div>
-        {financeTypedVolume === 0 ? (
-          <p className="pc-muted">No Prime / Subprime / Cash deals in this cut.</p>
-        ) : (
-          <div className="pc-finance-teaser">
-            {financeRows.map((row) => {
-              const mix =
-                financeTypedVolume === 0
-                  ? null
-                  : (row.volume / financeTypedVolume) * 100;
-              return (
-                <button
-                  key={row.key}
-                  type="button"
-                  className="pc-finance-teaser-card"
-                  onClick={() => onOpenTab("department")}
-                >
-                  <div className="pc-finance-teaser-label">{row.label}</div>
-                  <dl className="pc-finance-teaser-list">
-                    <div>
-                      <dt>Total deals</dt>
-                      <dd>{fmtN(row.volume)}</dd>
-                    </div>
-                    <div>
-                      <dt>Deal %</dt>
-                      <dd>{fmtPct(mix)}</dd>
-                    </div>
-                    <div>
-                      <dt>Avg front</dt>
-                      <dd>{fmt$(row.avgFront)}</dd>
-                    </div>
-                    <div>
-                      <dt>Avg back</dt>
-                      <dd>{fmt$(row.avgBack)}</dd>
-                    </div>
-                    <div>
-                      <dt>Avg total</dt>
-                      <dd>{fmt$(row.avgTotal)}</dd>
-                    </div>
-                    <div>
-                      <dt>Avg turn</dt>
-                      <dd>
-                        {row.avgAge == null ? "—" : `${fmtN(row.avgAge, 0)}d`}
-                      </dd>
-                    </div>
-                  </dl>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      <p className="pc-meta" style={{ marginTop: 0 }}>
+        Prime, Subprime and Cash results are on{" "}
+        <button
+          type="button"
+          className="pc-link"
+          onClick={() => onOpenTab("department")}
+        >
+          Department Performance →
+        </button>
+      </p>
 
       <section className="pc-chart">
         <div className="pc-chart-head">

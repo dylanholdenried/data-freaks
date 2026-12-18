@@ -26,7 +26,8 @@ import {
   type AcqPurchase,
 } from "@/lib/acquire/types";
 import { exitOf, sellerKey } from "@/lib/acquire/performance-analytics";
-import { storePillLabel, fmt$, fmtN, fmtPct } from "@/app/app/profit-center/format";
+import { fmt$, fmtN, fmtPct } from "@/app/app/profit-center/format";
+import { storeShortNames } from "@/lib/store-names";
 
 type ColKey =
   | "stock_number"
@@ -73,6 +74,8 @@ type ColKey =
 
 type Ctx = {
   storeName: (id: string | null) => string;
+  /** Short store name for cells ("Jim Butler Centralia" → "Centralia"). */
+  storeLabel: (id: string | null) => string;
   buyerName: (id: string | null) => string;
 };
 
@@ -177,7 +180,7 @@ const COLUMNS: ColDef[] = [
   {
     key: "store",
     label: "Store",
-    display: (p, ctx) => storePillLabel(ctx.storeName(p.store_id)),
+    display: (p, ctx) => ctx.storeLabel(p.store_id),
     sort: (p, ctx) => ctx.storeName(p.store_id).toLowerCase(),
   },
   {
@@ -685,14 +688,22 @@ export default function PurchasesTab({
     return (id: string | null) => (id ? m.get(id) ?? "—" : "Unassigned");
   }, [stores]);
 
+  const storeLabel = useMemo(() => {
+    const short = storeShortNames(stores.map((s) => s.name));
+    const m = new Map(
+      stores.map((s) => [s.id, short.get(s.name.trim()) ?? s.name])
+    );
+    return (id: string | null) => (id ? m.get(id) ?? "—" : "Unassigned");
+  }, [stores]);
+
   const buyerName = useMemo(() => {
     const m = new Map(buyers.map((b) => [b.id, b.name]));
     return (id: string | null) => (id ? m.get(id) ?? "—" : "—");
   }, [buyers]);
 
   const ctx: Ctx = useMemo(
-    () => ({ storeName, buyerName }),
-    [storeName, buyerName]
+    () => ({ storeName, storeLabel, buyerName }),
+    [storeName, storeLabel, buyerName]
   );
 
   const [q, setQ] = useState("");

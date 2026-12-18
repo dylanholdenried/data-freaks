@@ -75,7 +75,7 @@ export default function MfaClient() {
     <div className={`da-landing da-login-page ${archivo.variable} ${inter.variable} ${ibmPlexMono.variable}`}>
       <nav className="da-nav">
         <div className="da-wrap da-nav-in">
-          <DealerAcqLogo href="/" />
+          <DealerAcqLogo href="/" responsive={false} />
         </div>
       </nav>
 

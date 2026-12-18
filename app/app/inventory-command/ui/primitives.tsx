@@ -95,10 +95,14 @@ export function IcKpi({
         background: IC.panel,
         border: `1px solid ${IC.border}`,
         borderRadius: 10,
-        padding: "12px 16px",
-        flex: 1,
+        padding: "12px 14px",
+        // Wrap instead of squeezing: 7 fit one row on a wide desktop, 3–4 on a
+        // tablet, 2 on a phone. The tile is a size container so the value can
+        // shrink to fit its own width.
+        flex: "1 1 140px",
         minWidth: 0,
         overflow: "hidden",
+        containerType: "inline-size",
       }}
     >
       <div
@@ -107,7 +111,7 @@ export function IcKpi({
           fontSize: 11,
           textTransform: "uppercase",
           letterSpacing: 1,
-          overflowWrap: "anywhere",
+          lineHeight: 1.3,
         }}
       >
         {label}
@@ -115,15 +119,16 @@ export function IcKpi({
       <div
         style={{
           fontFamily: "var(--ic-font-display), 'Barlow Condensed', sans-serif",
-          fontSize: "clamp(18px, 3.2vw, 34px)",
+          fontSize: "clamp(16px, 16cqi, 32px)",
           fontWeight: 700,
           lineHeight: 1.15,
           color,
           fontVariantNumeric: "tabular-nums",
           minWidth: 0,
           maxWidth: "100%",
-          overflowWrap: "anywhere",
-          wordBreak: "break-word",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
         }}
       >
         {value}
@@ -134,8 +139,7 @@ export function IcKpi({
             color: IC.muted,
             fontSize: 12,
             marginTop: 2,
-            overflowWrap: "anywhere",
-            wordBreak: "break-word",
+            overflowWrap: "break-word",
           }}
         >
           {sub}

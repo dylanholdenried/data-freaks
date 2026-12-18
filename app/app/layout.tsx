@@ -80,7 +80,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <DaAppThemeProvider>
       <div className="app-canvas flex min-h-screen">
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] overflow-y-auto border-r border-[var(--da-line)] bg-[var(--da-panel)] text-[var(--da-text)] lg:flex lg:flex-col">
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] overflow-y-auto border-r border-[var(--da-line)] bg-[var(--da-panel)] text-[var(--da-text)] xl:flex xl:flex-col">
           <div className="border-b border-[var(--da-line)] px-5 py-5">
             <div className="mb-1">
               <DealerAcqLogo href="/app" desktopVariant="lockup" />
@@ -132,7 +132,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             </div>
           </div>
         </aside>
-        <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-[248px]">
+        <div className="flex min-h-screen min-w-0 flex-1 flex-col xl:pl-[248px]">
           <header className="border-b border-[var(--da-line)] bg-[var(--da-panel)]">
             <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 px-5 py-2 lg:h-14 lg:px-8 lg:py-0">
               <div className="flex min-w-0 flex-wrap items-center gap-3">

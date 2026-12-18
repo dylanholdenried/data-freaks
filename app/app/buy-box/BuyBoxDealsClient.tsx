@@ -21,6 +21,7 @@ import { buyBoxHref } from "@/lib/buy-box/hrefs";
 import { computeSaleBooksKpis } from "@/lib/buy-box/scorecard";
 import { pcFmt$, pcFmtN, pcFmtMiles } from "@/lib/profit-center/format";
 import { cn } from "@/lib/utils";
+import { storeShortNames } from "@/lib/store-names";
 
 type Store = { id: string; name: string };
 
@@ -44,9 +45,13 @@ type DealSortKey =
 
 type SortDir = "asc" | "desc";
 
-function storePillLabel(name: string) {
-  return storeDisplayName(name).toUpperCase();
-}
+/** Text columns read left-aligned; numbers stay right-aligned. */
+const TEXT_COLS = new Set<DealSortKey>([
+  "store",
+  "stock_number",
+  "vehicle",
+  "finance_type",
+]);
 
 function compareNullableNumber(
   a: number | null | undefined,
@@ -93,7 +98,10 @@ export default function BuyBoxDealsClient({
 
   const storeNameById = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const s of stores) map[s.id] = storeDisplayName(s.name);
+    const short = storeShortNames(stores.map((s) => s.name));
+    for (const s of stores) {
+      map[s.id] = short.get(s.name.trim()) ?? storeDisplayName(s.name);
+    }
     return map;
   }, [stores]);
 
@@ -175,8 +183,11 @@ export default function BuyBoxDealsClient({
 
   const selectedStore =
     storeId === "all" ? null : stores.find((s) => s.id === storeId) ?? null;
-  const storeLabel =
-    selectedStore?.name ?? (stores.length > 1 ? "All Stores" : groupName || "Buy-Box");
+  const storeLabel = selectedStore
+    ? storeNameById[selectedStore.id] ?? storeDisplayName(selectedStore.name)
+    : stores.length > 1
+      ? "All stores"
+      : (stores[0] ? storeDisplayName(stores[0].name) : groupName || "Buy-Box");
 
   const sortCols: { key: DealSortKey; label: string }[] = [
     { key: "sale_date", label: "Sale date" },
@@ -200,13 +211,13 @@ export default function BuyBoxDealsClient({
   return (
     <div className={cn("pc-command space-y-4")}>
       <header className="pc-head">
-        <div>
-          <p className="pc-kicker">Acquisition intelligence</p>
+        <div className="min-w-0">
+          <p className="pc-kicker">Acquire</p>
           <h1 className="pc-title">
             {make} {model}
           </h1>
           <p className="pc-meta">
-            Buy-Box deals · {storeDisplayName(storeLabel)} ·{" "}
+            Buy-Box deals · {storeLabel} ·{" "}
             {range.from === "2000-01-01" ? "All time" : `${range.from} → ${range.to}`}
             {" · "}
             {deals.length.toLocaleString()} deal{deals.length === 1 ? "" : "s"}
@@ -217,13 +228,6 @@ export default function BuyBoxDealsClient({
             </Link>
           </p>
         </div>
-        {stores.length > 0 && (
-          <div className="pc-store-pills" role="group" aria-label="Store context">
-            <span className={cn("pc-pill is-active")}>
-              {storeId === "all" ? "All" : storePillLabel(storeLabel)}
-            </span>
-          </div>
-        )}
       </header>
 
       <div className="pc-kpi-grid">
@@ -267,7 +271,12 @@ export default function BuyBoxDealsClient({
               <thead>
                 <tr>
                   {sortCols.map((col) => (
-                    <th key={col.key}>
+                    <th
+                      key={col.key}
+                      style={
+                        TEXT_COLS.has(col.key) ? { textAlign: "left" } : undefined
+                      }
+                    >
                       <button
                         type="button"
                         className="pc-sort"
@@ -288,8 +297,10 @@ export default function BuyBoxDealsClient({
                   return (
                     <tr key={d.id}>
                       <td>{d.sale_date}</td>
-                      <td>{storeNameById[d.store_id] ?? "—"}</td>
-                      <td>
+                      <td style={{ textAlign: "left" }}>
+                        {storeNameById[d.store_id] ?? "—"}
+                      </td>
+                      <td style={{ textAlign: "left" }}>
                         <Link href={`/app/deals/${d.id}/edit`} className="pc-link font-mono">
                           {d.stock_number}
                         </Link>
@@ -302,7 +313,7 @@ export default function BuyBoxDealsClient({
                           </span>
                         ) : null}
                       </td>
-                      <td>
+                      <td style={{ textAlign: "left" }}>
                         {[d.vehicle_year, d.vehicle_make, d.vehicle_model, d.trim]
                           .filter(Boolean)
                           .join(" ")}
@@ -313,7 +324,9 @@ export default function BuyBoxDealsClient({
                       <td>{pcFmtMiles(d.odometer)}</td>
                       <td>{d.age == null ? "—" : `${pcFmtN(d.age)}d`}</td>
                       <td>{formatAdjPctMkt(d.sale_pom)}</td>
-                      <td>{formatFinanceType(d.finance_type)}</td>
+                      <td style={{ textAlign: "left" }}>
+                        {formatFinanceType(d.finance_type)}
+                      </td>
                       <td>{d.list_price_na ? "NA" : pcFmt$(d.list_price)}</td>
                       <td>{pcFmt$(d.sale_price)}</td>
                       <td>{pcFmt$(d.front_profit)}</td>

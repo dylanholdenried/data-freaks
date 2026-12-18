@@ -11,7 +11,9 @@ import {
   ACQ_STAGE_LABELS,
   isCompletedStage,
 } from "@/lib/acquire/types";
-import { shortStoreLabel } from "@/lib/acquire/store-labels";
+import { storeShortNames } from "@/lib/store-names";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import RangeFilters from "@/app/app/profit-center/RangeFilters";
 import {
   effectiveGross,
   headerAgeDays,
@@ -29,7 +31,6 @@ import {
   turnDays,
 } from "@/lib/acquire/performance-analytics";
 import {
-  DATE_PRESET_OPTIONS,
   resolveDateRange,
   type DatePreset,
 } from "@/lib/profit-center/dateRange";
@@ -100,8 +101,12 @@ export default function AcquireCohortClient({
       ? [make, model].filter(Boolean).join(" ")
       : "Select a model";
 
+  // Short store names ("Jim Butler Centralia" → "Centralia").
   const storeName = useMemo(() => {
-    const m = new Map(stores.map((s) => [s.id, s.name]));
+    const short = storeShortNames(stores.map((s) => s.name));
+    const m = new Map(
+      stores.map((s) => [s.id, short.get(s.name.trim()) ?? s.name])
+    );
     return (id: string | null) => (id ? m.get(id) ?? "—" : "Unassigned");
   }, [stores]);
 
@@ -163,7 +168,7 @@ export default function AcquireCohortClient({
         name:
           id === "__unassigned"
             ? "Unassigned"
-            : shortStoreLabel(storeName(id)),
+            : storeName(id),
         count,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -307,17 +312,6 @@ export default function AcquireCohortClient({
     navigate({ storeIds: next });
   }
 
-  function toggleStore(id: string) {
-    const set = new Set(selectedStoreIds);
-    if (set.has(id)) {
-      if (set.size <= 1) return;
-      set.delete(id);
-    } else {
-      set.add(id);
-    }
-    onStoresChange(Array.from(set));
-  }
-
   function toggleSort(k: SortKey) {
     if (sortKey === k) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     else {
@@ -385,8 +379,8 @@ export default function AcquireCohortClient({
   return (
     <div className={cn("pc-command space-y-4")}>
       <header className="pc-head">
-        <div>
-          <p className="pc-kicker">Acquire · Model cohort</p>
+        <div className="min-w-0">
+          <p className="pc-kicker">Acquire</p>
           <h1 className="pc-title">{title}</h1>
           <p className="pc-meta">
             {range.from === "2000-01-01"
@@ -396,7 +390,9 @@ export default function AcquireCohortClient({
             {soldInRange.length.toLocaleString()} sold purchase
             {soldInRange.length === 1 ? "" : "s"}
             {" · "}
-            {fmt$(retailKpi.total)} retail total gross
+            <span className="whitespace-nowrap">
+              {fmt$(retailKpi.total)} retail total gross
+            </span>
           </p>
           <p className="pc-meta">
             Purchase-card economics only — same universe as Acquire Performance.
@@ -408,53 +404,23 @@ export default function AcquireCohortClient({
           </p>
         </div>
         {stores.length > 0 ? (
-          <div className="pc-store-pills" role="group" aria-label="Stores">
-            <button
-              type="button"
-              className={cn("pc-pill", allStoresSelected && "is-active")}
-              onClick={() => onStoresChange(allIds)}
-            >
-              All
-            </button>
-            {stores.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={cn(
-                  "pc-pill",
-                  selectedStoreIds.includes(s.id) && "is-active"
-                )}
-                onClick={() => toggleStore(s.id)}
-                title={s.name}
-              >
-                {shortStoreLabel(s.name)}
-              </button>
-            ))}
-          </div>
+          <StoreFilter
+            mode="multi"
+            ariaLabel="Stores"
+            stores={stores}
+            selectedIds={allStoresSelected ? [] : selectedStoreIds}
+            onChangeIds={(ids) => onStoresChange(ids.length ? ids : allIds)}
+          />
         ) : null}
       </header>
 
-      <section className="pc-panel">
-        <p className="pc-panel-label">Date range</p>
-        <div className="pc-pill-row">
-          {DATE_PRESET_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => {
-                setPreset(opt.value);
-                navigate({ preset: opt.value });
-              }}
-              className={cn(
-                "pc-pill is-soft",
-                preset === opt.value && "is-active"
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </section>
+      <RangeFilters
+        preset={preset}
+        onPresetChange={(next) => {
+          setPreset(next);
+          navigate({ preset: next });
+        }}
+      />
 
       {!make && !model ? (
         <p className="pc-muted">
@@ -575,7 +541,7 @@ export default function AcquireCohortClient({
                       return (
                         <tr key={p.id}>
                           <td>{p.stock_number ?? "—"}</td>
-                          <td>{shortStoreLabel(storeName(p.store_id))}</td>
+                          <td>{storeName(p.store_id)}</td>
                           <td>{buyerName(p.buyer_id)}</td>
                           <td>
                             {ACQ_SOURCE_LABELS[p.source_type] ?? p.source_type}
@@ -628,35 +594,17 @@ export default function AcquireCohortClient({
               </p>
             ) : (
               <>
-                <p className="pc-panel-label">Store</p>
-                <div className="pc-pill-row" style={{ marginBottom: 12 }}>
-                  <button
-                    type="button"
-                    className={cn(
-                      "pc-pill is-soft pc-pill-with-count",
-                      invStoreId === "all" && "is-active"
-                    )}
-                    onClick={() => setInvStoreId("all")}
-                  >
-                    <span className="pc-pill-label">All</span>
-                    <span className="pc-filter-count">
-                      {inventoryForStorePills.length}
-                    </span>
-                  </button>
-                  {invStoreOptions.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={cn(
-                        "pc-pill is-soft pc-pill-with-count",
-                        invStoreId === opt.id && "is-active"
-                      )}
-                      onClick={() => setInvStoreId(opt.id)}
-                    >
-                      <span className="pc-pill-label">{opt.name}</span>
-                      <span className="pc-filter-count">{opt.count}</span>
-                    </button>
-                  ))}
+                <div style={{ marginBottom: 12 }}>
+                  <StoreFilter
+                    ariaLabel="Store"
+                    stores={invStoreOptions.map((opt) => ({
+                      id: opt.id,
+                      name: `${opt.name} (${opt.count})`,
+                    }))}
+                    value={invStoreId}
+                    onChange={setInvStoreId}
+                    allLabel={`All (${inventoryForStorePills.length})`}
+                  />
                 </div>
 
                 <p className="pc-panel-label">Year</p>
@@ -719,7 +667,7 @@ export default function AcquireCohortClient({
                               <td>{p.stock_number ?? "—"}</td>
                               <td>{p.vehicle_year ?? "—"}</td>
                               <td>
-                                {shortStoreLabel(storeName(p.store_id))}
+                                {storeName(p.store_id)}
                               </td>
                               <td>
                                 {ACQ_STAGE_LABELS[p.stage] ?? p.stage}

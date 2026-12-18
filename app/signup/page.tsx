@@ -86,7 +86,7 @@ export default function SignupPage() {
 
       <nav className="da-nav">
         <div className="da-wrap da-nav-in">
-          <DealerAcqLogo href="/" />
+          <DealerAcqLogo href="/" responsive={false} />
           <div className="da-nav-actions">
             <a className="da-nav-text" href="/demo">
               View Demo
@@ -140,7 +140,7 @@ export default function SignupPage() {
             </div>
             <div className="da-login-card-body da-signup-card-body">
               <div className="da-login-card-heading">
-                <span className="da-sec-eyebrow">Request access</span>
+                <span className="da-sec-eyebrow">New account · free</span>
                 <h2>Create your DealerACQ login</h2>
               </div>
 
@@ -266,8 +266,8 @@ export default function SignupPage() {
 
                   <div className="da-signup-submit-row">
                     <p>
-                      Your account will be created immediately and marked as{" "}
-                      <strong>pending</strong> until a DealerACQ admin approves access.
+                      Free to start. After you confirm your email, the DealerACQ team{" "}
+                      <strong>approves your dealership</strong> and turns on access.
                     </p>
                     <button
                       type="submit"

@@ -19,6 +19,8 @@ import {
   fmtUnits,
   type CalendarDay,
 } from "@/lib/dashboard/pace";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { storeShortNames } from "@/lib/store-names";
 
 type Store = { id: string; name: string };
 type Department = LeaderboardDepartment;
@@ -194,7 +196,10 @@ export default function LeaderboardClient({
     const selectedStoreIds =
       selectedStore === "all" ? stores.map((s) => s.id) : [selectedStore];
     const showStoreCol = selectedStore === "all" && stores.length > 1;
-    const storeById = new Map(stores.map((s) => [s.id, s.name]));
+    const shortNames = storeShortNames(stores.map((s) => s.name));
+    const storeById = new Map(
+      stores.map((s) => [s.id, shortNames.get(s.name.trim()) ?? s.name])
+    );
     const workingDaysByStore = new Map<string, string[]>();
 
     function workingDaysForStore(storeId: string): string[] {
@@ -390,6 +395,13 @@ export default function LeaderboardClient({
     setSortDir(defaultSortDir(key));
   }
 
+  const scopeLabel =
+    selectedStore === "all"
+      ? stores.length === 1
+        ? stores[0].name
+        : "All stores"
+      : (stores.find((s) => s.id === selectedStore)?.name ?? "All stores");
+
   const top3 = leaderboard.filter((r) => r.mtdUnits > 0).slice(0, 3);
   const updatedLabel = updatedAt.toLocaleTimeString("en-US", {
     hour: "numeric",
@@ -399,10 +411,13 @@ export default function LeaderboardClient({
   return (
     <div className={cn("pc-command dash-tv space-y-5")}>
       <header className="pc-head dash-tv-head">
-        <div>
-          <p className="pc-kicker">Sales leaderboard</p>
-          <h1 className="pc-title">{monthLabel}</h1>
+        <div className="min-w-0">
+          <p className="pc-kicker">Log</p>
+          <h1 className="pc-title">Salesperson Leaderboard</h1>
           <p className="pc-meta">
+            {scopeLabel} · {monthLabel}
+          </p>
+          <p className="pc-meta !mt-1">
             Combined volume across all departments · Live · refreshed{" "}
             {updatedLabel}
           </p>
@@ -450,28 +465,11 @@ export default function LeaderboardClient({
           </div>
 
           {stores.length > 0 && (
-            <div className="pc-store-pills" role="group" aria-label="Store">
-              <button
-                type="button"
-                className={cn("pc-pill", selectedStore === "all" && "is-active")}
-                onClick={() => setSelectedStore("all")}
-              >
-                ALL
-              </button>
-              {stores.map((store) => (
-                <button
-                  key={store.id}
-                  type="button"
-                  className={cn(
-                    "pc-pill",
-                    selectedStore === store.id && "is-active"
-                  )}
-                  onClick={() => setSelectedStore(store.id)}
-                >
-                  {store.name}
-                </button>
-              ))}
-            </div>
+            <StoreFilter
+              stores={stores}
+              value={selectedStore}
+              onChange={setSelectedStore}
+            />
           )}
         </div>
       </header>

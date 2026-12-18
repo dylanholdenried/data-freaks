@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BarChart3, Shield } from "lucide-react";
@@ -15,6 +16,8 @@ import DealerAcqLogo from "@/components/brand/DealerAcqLogo";
 import { signOut } from "@/app/app/actions";
 import AdminMobileMenu from "./AdminMobileMenu";
 import AdminSidebarNav from "./AdminSidebarNav";
+
+export const metadata: Metadata = { title: "Platform Admin" };
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const supabase = createSupabaseServerClient();

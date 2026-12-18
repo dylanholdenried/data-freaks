@@ -11,7 +11,8 @@ import {
   Minus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { shortStoreLabel } from "@/lib/acquire/store-labels";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { shortStoreName } from "@/lib/store-names";
 import { modelCohortHref } from "@/lib/profit-center/cohort";
 import { pcFmt$, pcFmtN } from "@/lib/profit-center/format";
 import {
@@ -32,6 +33,9 @@ import type {
 } from "@/lib/sold-vs-stock/types";
 
 type Store = { id: string; name: string };
+
+/** Model rows per page of the table. */
+const PAGE_SIZE = 25;
 
 type Props = {
   stores: Store[];
@@ -375,6 +379,8 @@ export default function SoldVsStockClient({
   );
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  /** Models shown; "Show more" adds PAGE_SIZE. Search and chips filter all rows. */
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
   const allSelected =
     selectedStoreIds.length === stores.length && stores.length > 0;
@@ -455,22 +461,22 @@ export default function SoldVsStockClient({
     );
   }
 
-  function toggleStore(id: string) {
-    setSelectedStoreIds((prev) => {
-      const set = new Set(prev);
-      if (set.has(id)) {
-        if (set.size <= 1) return prev;
-        set.delete(id);
-      } else {
-        set.add(id);
-      }
-      return Array.from(set);
-    });
+  /** StoreFilter reports [] for "all stores"; never keep an empty selection. */
+  function changeStores(ids: string[]) {
+    setSelectedStoreIds(ids.length === 0 ? allIds : ids);
+    setLimit(PAGE_SIZE);
   }
 
-  function selectAllStores() {
-    setSelectedStoreIds(allIds);
-  }
+  const storeNames = stores.map((s) => s.name);
+  const scopeLabel = allSelected
+    ? stores.length === 1
+      ? stores[0].name
+      : groupName || "All stores"
+    : selectedStoreIds
+        .map((id) => stores.find((s) => s.id === id)?.name)
+        .filter((n): n is string => Boolean(n))
+        .map((n) => shortStoreName(n, storeNames))
+        .join(", ");
 
   function toggleModel(key: string) {
     setExpandedModels((prev) => {
@@ -492,42 +498,26 @@ export default function SoldVsStockClient({
 
   return (
     <div className="pc-command svs-page">
-      <header className="pc-header">
-        <div>
-          <p className="pc-kicker">Analyze · {groupName || "Dealer group"}</p>
+      <header className="pc-head flex-wrap">
+        <div className="min-w-0 flex-[1_1_24rem]">
+          <p className="pc-kicker">Analyze</p>
           <h1 className="pc-title">Sold vs Stock</h1>
           <p className="pc-meta">
-            Pre-owned retail closed deals · {range.from} → {range.to}
+            {scopeLabel} · Pre-owned retail closed deals · {range.from} →{" "}
+            {range.to}
             {snapshotDate ? ` · Inventory as of ${snapshotDate}` : ""}
             {" · "}Prior {priorRange.from} → {priorRange.to}
           </p>
         </div>
 
-        {stores.length > 0 && (
-          <div className="pc-store-pills" role="group" aria-label="Stores">
-            <button
-              type="button"
-              className={cn("pc-pill", allSelected && "is-active")}
-              onClick={selectAllStores}
-            >
-              All
-            </button>
-            {stores.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={cn(
-                  "pc-pill",
-                  selectedStoreIds.includes(s.id) && "is-active"
-                )}
-                aria-pressed={selectedStoreIds.includes(s.id)}
-                title={s.name}
-                onClick={() => toggleStore(s.id)}
-              >
-                {shortStoreLabel(s.name)}
-              </button>
-            ))}
-          </div>
+        {stores.length > 1 && (
+          <StoreFilter
+            mode="multi"
+            stores={stores}
+            selectedIds={allSelected ? [] : selectedStoreIds}
+            onChangeIds={changeStores}
+            ariaLabel="Stores"
+          />
         )}
       </header>
 
@@ -553,27 +543,27 @@ export default function SoldVsStockClient({
       <section className="svs-summary-grid">
         <div className="svs-stat">
           <p className="svs-stat-label">Models</p>
-          <p className="svs-stat-value">{pcFmtN(summary.models, 0)}</p>
+          <p className="svs-stat-value !whitespace-nowrap ![overflow-wrap:normal] ![word-break:normal]">{pcFmtN(summary.models, 0)}</p>
         </div>
         <div className="svs-stat">
           <p className="svs-stat-label">Sold</p>
-          <p className="svs-stat-value">{pcFmtN(summary.sold, 0)}</p>
+          <p className="svs-stat-value !whitespace-nowrap ![overflow-wrap:normal] ![word-break:normal]">{pcFmtN(summary.sold, 0)}</p>
         </div>
         <div className="svs-stat">
           <p className="svs-stat-label">On lot</p>
-          <p className="svs-stat-value">{pcFmtN(summary.onLot, 0)}</p>
+          <p className="svs-stat-value !whitespace-nowrap ![overflow-wrap:normal] ![word-break:normal]">{pcFmtN(summary.onLot, 0)}</p>
         </div>
         <div className="svs-stat need-more">
           <p className="svs-stat-label">Need more</p>
-          <p className="svs-stat-value">{pcFmtN(summary.needMore, 0)}</p>
+          <p className="svs-stat-value !whitespace-nowrap ![overflow-wrap:normal] ![word-break:normal]">{pcFmtN(summary.needMore, 0)}</p>
         </div>
         <div className="svs-stat too-much">
           <p className="svs-stat-label">Too much</p>
-          <p className="svs-stat-value">{pcFmtN(summary.tooMuch, 0)}</p>
+          <p className="svs-stat-value !whitespace-nowrap ![overflow-wrap:normal] ![word-break:normal]">{pcFmtN(summary.tooMuch, 0)}</p>
         </div>
         <div className="svs-stat balanced">
           <p className="svs-stat-label">Balanced</p>
-          <p className="svs-stat-value">{pcFmtN(summary.balanced, 0)}</p>
+          <p className="svs-stat-value !whitespace-nowrap ![overflow-wrap:normal] ![word-break:normal]">{pcFmtN(summary.balanced, 0)}</p>
         </div>
       </section>
 
@@ -609,7 +599,10 @@ export default function SoldVsStockClient({
                   "pc-pill is-soft",
                   actionFilter === value && "is-active"
                 )}
-                onClick={() => setActionFilter(value)}
+                onClick={() => {
+                  setActionFilter(value);
+                  setLimit(PAGE_SIZE);
+                }}
               >
                 {label}
               </button>
@@ -618,7 +611,10 @@ export default function SoldVsStockClient({
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(PAGE_SIZE);
+            }}
             placeholder="Search make / model…"
             className="svs-search"
             aria-label="Search make or model"
@@ -668,7 +664,7 @@ export default function SoldVsStockClient({
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((row) => {
+                {filtered.slice(0, limit).map((row) => {
                   const open = expandedModels.has(row.key);
                   const profitHref = modelCohortHref(row.make, row.model, {
                     preset: profitPresetFor(preset),
@@ -758,6 +754,40 @@ export default function SoldVsStockClient({
             </table>
           </div>
         )}
+        {filtered.length > PAGE_SIZE ? (
+          <div className="flex flex-wrap items-center gap-3 px-1 pt-3">
+            <p className="pc-meta !m-0">
+              Showing {pcFmtN(Math.min(limit, filtered.length), 0)} of{" "}
+              {pcFmtN(filtered.length, 0)} models
+            </p>
+            {limit < filtered.length ? (
+              <>
+                <button
+                  type="button"
+                  className="pc-pill is-soft"
+                  onClick={() => setLimit((n) => n + PAGE_SIZE)}
+                >
+                  Show {Math.min(PAGE_SIZE, filtered.length - limit)} more
+                </button>
+                <button
+                  type="button"
+                  className="pc-pill is-soft"
+                  onClick={() => setLimit(filtered.length)}
+                >
+                  Show all
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="pc-pill is-soft"
+                onClick={() => setLimit(PAGE_SIZE)}
+              >
+                Show fewer
+              </button>
+            )}
+          </div>
+        ) : null}
       </section>
 
       <p className="pc-meta svs-footnote">

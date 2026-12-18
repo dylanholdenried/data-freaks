@@ -90,7 +90,7 @@ export default function LandingPage() {
       {/* nav */}
       <nav className="da-nav">
         <div className="da-wrap da-nav-in">
-          <DealerAcqLogo href="/" />
+          <DealerAcqLogo href="/" responsive={false} />
           <div className="da-nav-actions">
             <a className="da-nav-text" href="/demo">
               View Demo
@@ -121,8 +121,8 @@ export default function LandingPage() {
             <a className="da-btn da-btn-green da-btn-lg" href="/signup">
               Start for Free
             </a>
-            <a className="da-btn da-btn-ghost da-btn-lg" href="#how">
-              See how it works
+            <a className="da-btn da-btn-ghost da-btn-lg" href="/demo">
+              View the Demo
             </a>
           </div>
           <div className="da-micro">
@@ -211,7 +211,7 @@ export default function LandingPage() {
       {/* ladder */}
       <section id="how" className="da-wrap da-ladder">
         <div className="da-sec-eyebrow">How it works</div>
-        <h2>Four levels. Each one makes the next one smarter.</h2>
+        <h2>Three levels. Each one makes the next one smarter.</h2>
         <p className="da-sec-sub">
           Start free with the log. Every deal you enter makes the analysis sharper, the buy-box
           tighter, and the buying easier to hand off.

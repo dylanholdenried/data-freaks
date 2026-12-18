@@ -37,6 +37,8 @@ import type {
   TradeDealSalesperson,
   TradeRow,
 } from "@/lib/trades/types";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { storeShortNames } from "@/lib/store-names";
 import { loadTradesRange } from "./actions";
 
 type Store = { id: string; name: string };
@@ -108,13 +110,79 @@ const fmtPct = (v: number | null) => {
   return `${v.toFixed(0)}%`;
 };
 
-function storePillLabel(name: string) {
-  const n = name.trim();
-  const jb = /^jim\s+butler\s+(.+)$/i.exec(n);
-  if (jb) return jb[1]!.trim().toUpperCase();
-  const parts = n.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return parts[parts.length - 1]!.toUpperCase();
-  return n.toUpperCase();
+/** Salesperson rows shown before "Show all". */
+const SALESPERSON_PREVIEW = 10;
+
+/** Ranges shorter than this many days chart by week instead of by month. */
+const WEEKLY_MAX_DAYS = 62;
+
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+function utcDay(iso: string): number {
+  return Date.UTC(
+    Number(iso.slice(0, 4)),
+    Number(iso.slice(5, 7)) - 1,
+    Number(iso.slice(8, 10))
+  );
+}
+
+const DAY_MS = 86_400_000;
+
+function rangeDays(range: DateRange): number {
+  return Math.round((utcDay(range.to) - utcDay(range.from)) / DAY_MS) + 1;
+}
+
+/** Monday on or before the given UTC day. */
+function weekStart(ms: number): number {
+  const dow = new Date(ms).getUTCDay(); // 0 = Sunday
+  return ms - ((dow + 6) % 7) * DAY_MS;
+}
+
+/** Trade counts per week (Mon–Sun) for short ranges, e.g. one month. */
+function weeklySeries(
+  deals: TradeDeal[],
+  trades: TradeRow[],
+  range: DateRange
+): { key: string; label: string; tradeCount: number }[] {
+  const from = utcDay(range.from);
+  const to = utcDay(range.to);
+  const buckets = new Map<number, number>();
+  for (let w = weekStart(from); w <= to; w += 7 * DAY_MS) buckets.set(w, 0);
+
+  const dealById = new Map(deals.map((d) => [d.id, d]));
+  for (const t of trades) {
+    const deal = dealById.get(t.deal_id);
+    if (!deal?.sale_date) continue;
+    const day = utcDay(deal.sale_date.slice(0, 10));
+    if (!Number.isFinite(day)) continue;
+    const w = weekStart(day);
+    buckets.set(w, (buckets.get(w) ?? 0) + 1);
+  }
+
+  return [...buckets.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([w, count]) => {
+      // Label by the first day of the week that falls inside the range.
+      const d = new Date(Math.max(w, from));
+      return {
+        key: String(w),
+        label: `${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`,
+        tradeCount: count,
+      };
+    });
 }
 
 type DeptSortKey =
@@ -234,6 +302,16 @@ export default function TradesClient({
   const [tradeSortDir, setTradeSortDir] = useState<"asc" | "desc">("desc");
 
   const multiStoreView = stores.length > 1 && storeId === "all";
+  const [showAllSalespeople, setShowAllSalespeople] = useState(false);
+
+  /** Same stores with short names ("Jim Butler Centralia" → "Centralia"). */
+  const displayStores = useMemo(() => {
+    const short = storeShortNames(stores.map((s) => s.name));
+    return stores.map((s) => ({
+      ...s,
+      name: short.get(s.name.trim()) ?? s.name,
+    }));
+  }, [stores]);
 
   const cacheRef = useRef<Map<string, CachedEntry>>(
     new Map([
@@ -372,8 +450,8 @@ export default function TradesClient({
   );
 
   const deptRows = useMemo(
-    () => byDepartment(scopedDeals, scopedTrades, departments, stores),
-    [scopedDeals, scopedTrades, departments, stores]
+    () => byDepartment(scopedDeals, scopedTrades, departments, displayStores),
+    [scopedDeals, scopedTrades, departments, displayStores]
   );
 
   const sortedDeptRows = useMemo(() => {
@@ -410,21 +488,33 @@ export default function TradesClient({
         scopedTrades,
         scopedDealSalespeople,
         salespeople,
-        stores
+        displayStores
       ),
-    [scopedTrades, scopedDealSalespeople, salespeople, stores]
+    [scopedTrades, scopedDealSalespeople, salespeople, displayStores]
   );
 
-  const monthly = useMemo(
-    () => monthlySeries(scopedDeals, scopedTrades, range),
-    [scopedDeals, scopedTrades, range]
+  // One month as a single bar says nothing: short ranges chart by week.
+  const weekly = rangeDays(range) < WEEKLY_MAX_DAYS;
+  const overTime = useMemo(
+    () =>
+      weekly
+        ? weeklySeries(scopedDeals, scopedTrades, range)
+        : monthlySeries(scopedDeals, scopedTrades, range),
+    [weekly, scopedDeals, scopedTrades, range]
   );
 
   const exitMix = useMemo(() => exitMixSeries(scopedTrades), [scopedTrades]);
+  const exitTotal = exitMix.reduce((s, e) => s + e.count, 0);
+  const exitLegend = (label: string) => {
+    const e = exitMix.find((x) => x.label === label);
+    if (!e) return label;
+    const pct = exitTotal > 0 ? Math.round((e.count / exitTotal) * 100) : 0;
+    return `${label} · ${fmtN(e.count)} (${pct}%)`;
+  };
 
   const enriched = useMemo(
-    () => enrichTrades(scopedDeals, scopedTrades, departments, stores),
-    [scopedDeals, scopedTrades, departments, stores]
+    () => enrichTrades(scopedDeals, scopedTrades, departments, displayStores),
+    [scopedDeals, scopedTrades, departments, displayStores]
   );
 
   const sortedTrades = useMemo(() => {
@@ -517,35 +607,23 @@ export default function TradesClient({
   return (
     <div className={cn("pc-command space-y-4")}>
       <header className="pc-head">
-        <div>
+        <div className="min-w-0">
           <p className="pc-kicker">Analyze</p>
           <h1 className="pc-title">Trades</h1>
           <p className="pc-meta">
-            {groupName ? `${groupName} · ` : ""}
+            {storeId !== "all"
+              ? `${stores.find((s) => s.id === storeId)?.name ?? ""} · `
+              : groupName
+                ? `${groupName} · `
+                : stores.length > 1
+                  ? "All stores · "
+                  : ""}
             {rangeLabel}
             {dateLoading ? " · Loading…" : ""}
           </p>
         </div>
         {stores.length > 0 && (
-          <div className="pc-store-pills" role="group" aria-label="Store">
-            <button
-              type="button"
-              className={cn("pc-pill", storeId === "all" && "is-active")}
-              onClick={() => setStoreId("all")}
-            >
-              All
-            </button>
-            {stores.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={cn("pc-pill", storeId === s.id && "is-active")}
-                onClick={() => setStoreId(s.id)}
-              >
-                {storePillLabel(s.name)}
-              </button>
-            ))}
-          </div>
+          <StoreFilter stores={stores} value={storeId} onChange={setStoreId} />
         )}
       </header>
 
@@ -697,12 +775,12 @@ export default function TradesClient({
         <section className="pc-chart">
           <div className="pc-chart-head">
             <h3>Trades over time</h3>
-            <p>By sale month</p>
+            <p>{weekly ? "By sale week" : "By sale month"}</p>
           </div>
           <div style={{ width: "100%", height: 220 }}>
             <ResponsiveContainer>
               <BarChart
-                data={monthly}
+                data={overTime}
                 margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
               >
                 <CartesianGrid
@@ -769,7 +847,7 @@ export default function TradesClient({
                       borderRadius: 8,
                     }}
                   />
-                  <Legend />
+                  <Legend formatter={(value) => exitLegend(String(value))} />
                 </PieChart>
               </ResponsiveContainer>
             )}
@@ -784,8 +862,13 @@ export default function TradesClient({
           {salespersonRows.length === 0 ? (
             <p className="pc-meta">No trade holds attributed to salespeople.</p>
           ) : (
-            <div className="trades-hold-bars">
-              {salespersonRows.map((row) => {
+            // No inner scroll box (it trapped the mouse wheel): show the top
+            // rows and let "Show all" grow the card instead.
+            <div className="trades-hold-bars !max-h-none !overflow-visible !pr-0">
+              {(showAllSalespeople
+                ? salespersonRows
+                : salespersonRows.slice(0, SALESPERSON_PREVIEW)
+              ).map((row) => {
                 const hold = row.avgHold;
                 const isNeg = hold != null && hold < 0;
                 const isPos = hold != null && hold >= 0;
@@ -793,14 +876,23 @@ export default function TradesClient({
                   hold == null || salespersonHoldMax <= 0
                     ? 0
                     : (Math.abs(hold) / salespersonHoldMax) * 50;
-                const name =
-                  multiStoreView && row.storeName
-                    ? `${row.label} (${row.storeName})`
-                    : row.label;
+                const storeTag =
+                  multiStoreView && row.storeName ? row.storeName : null;
                 return (
-                  <div key={row.salespersonId} className="trades-hold-row">
-                    <div className="trades-hold-label" title={name}>
-                      {name}
+                  <div
+                    key={row.salespersonId}
+                    className="trades-hold-row !grid-cols-[minmax(96px,150px)_minmax(0,1fr)_auto]"
+                  >
+                    <div
+                      className="trades-hold-label"
+                      title={storeTag ? `${row.label} (${storeTag})` : row.label}
+                    >
+                      {row.label}
+                      {storeTag ? (
+                        <span className="block truncate text-[10.5px] font-normal text-[var(--da-muted)]">
+                          {storeTag}
+                        </span>
+                      ) : null}
                     </div>
                     <div className="trades-hold-track" aria-hidden>
                       <div className="trades-hold-mid" />
@@ -826,6 +918,18 @@ export default function TradesClient({
                   </div>
                 );
               })}
+              {salespersonRows.length > SALESPERSON_PREVIEW ? (
+                <button
+                  type="button"
+                  className="pc-pill is-soft mt-3"
+                  aria-expanded={showAllSalespeople}
+                  onClick={() => setShowAllSalespeople((v) => !v)}
+                >
+                  {showAllSalespeople
+                    ? "Show top 10"
+                    : `Show all (${salespersonRows.length})`}
+                </button>
+              ) : null}
             </div>
           )}
         </section>

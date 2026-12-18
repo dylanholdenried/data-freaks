@@ -4,7 +4,11 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import type { AcqPurchase } from "@/lib/acquire/types";
-import { storesQueryString, shortStoreLabel } from "@/lib/acquire/store-labels";
+import Link from "next/link";
+import { storesQueryString } from "@/lib/acquire/store-labels";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import { shortStoreName } from "@/lib/store-names";
+import RangeFilters from "@/app/app/profit-center/RangeFilters";
 import {
   ACQUIRE_PERF_TABS,
   acquireModelCohortHref,
@@ -18,7 +22,6 @@ import {
   type AcquirePerfTabId,
 } from "@/lib/acquire/performance-analytics";
 import {
-  DATE_PRESET_OPTIONS,
   resolveDateRange,
   type DatePreset,
   type DateRange,
@@ -137,7 +140,15 @@ export default function PerformanceClient({
       preset: next.preset ?? preset,
       tab: next.tab ?? tab,
     });
-    router.replace(href);
+    const nextTab = next.tab ?? tab;
+    if (nextTab === "impact" && impact == null) {
+      // Impact data is loaded on the server only when that tab is asked for.
+      router.replace(href);
+      return;
+    }
+    // Everything else is already on the page: update the shareable URL without
+    // a server round trip (which flashes the loading screen and hides the tabs).
+    window.history.replaceState(window.history.state, "", href);
   }
 
   function onStoresChange(next: string[]) {
@@ -145,20 +156,6 @@ export default function PerformanceClient({
     navigate({ storeIds: next });
   }
 
-  function toggleStore(id: string) {
-    const set = new Set(selectedStoreIds);
-    if (set.has(id)) {
-      if (set.size <= 1) return;
-      set.delete(id);
-    } else {
-      set.add(id);
-    }
-    onStoresChange(Array.from(set));
-  }
-
-  function selectAllStores() {
-    onStoresChange(allIds);
-  }
 
   function onPresetChange(next: DatePreset) {
     setPreset(next);
@@ -172,14 +169,25 @@ export default function PerformanceClient({
 
   const allStoresSelected =
     selectedStoreIds.length === allIds.length && allIds.length > 0;
+  const storeContext = allStoresSelected
+    ? stores.length > 1
+      ? "All stores"
+      : (stores[0]?.name ?? "")
+    : selectedStoreIds.length === 1
+      ? shortStoreName(
+          stores.find((s) => s.id === selectedStoreIds[0])?.name ?? "",
+          stores.map((s) => s.name)
+        )
+      : `${selectedStoreIds.length} stores`;
 
   return (
     <div className={cn("pc-command space-y-4")}>
       <header className="pc-head">
-        <div>
+        <div className="min-w-0">
           <p className="pc-kicker">Acquire</p>
           <h1 className="pc-title">Performance</h1>
           <p className="pc-meta">
+            {storeContext ? `${storeContext} · ` : ""}
             {tab === "impact"
               ? "Pre-Owned department, before vs since the first DealerACQ purchase · date preset ignored"
               : tab === "purchases"
@@ -192,7 +200,9 @@ export default function PerformanceClient({
                 {" · "}
                 {soldInRange.length.toLocaleString()} sold
                 {" · "}
-                {fmt$(retailTotal)} retail total gross
+                <span className="whitespace-nowrap">
+                  {fmt$(retailTotal)} retail total gross
+                </span>
               </>
             ) : (
               <>
@@ -206,52 +216,31 @@ export default function PerformanceClient({
             Purchase-card economics only. Retail averages exclude wholesale;
             wholesale is broken out separately.
           </p>
+          <p className="pc-meta flex flex-wrap gap-x-4 gap-y-1">
+            <Link href="/app/buy-box" className="pc-link">
+              Open Buy-Box →
+            </Link>
+            <Link href="/app/acquire/purchases" className="pc-link">
+              Open Purchases →
+            </Link>
+          </p>
         </div>
         {stores.length > 0 ? (
-          <div className="pc-store-pills" role="group" aria-label="Stores">
-            <button
-              type="button"
-              className={cn("pc-pill", allStoresSelected && "is-active")}
-              onClick={selectAllStores}
-            >
-              All
-            </button>
-            {stores.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={cn(
-                  "pc-pill",
-                  selectedStoreIds.includes(s.id) && "is-active"
-                )}
-                onClick={() => toggleStore(s.id)}
-                title={s.name}
-              >
-                {shortStoreLabel(s.name)}
-              </button>
-            ))}
-          </div>
+          <StoreFilter
+            mode="multi"
+            ariaLabel="Stores"
+            stores={stores}
+            selectedIds={allStoresSelected ? [] : selectedStoreIds}
+            onChangeIds={(ids) => onStoresChange(ids.length ? ids : allIds)}
+          />
         ) : null}
       </header>
 
-      <section className="pc-panel" hidden={tab === "impact"}>
-        <p className="pc-panel-label">Date range</p>
-        <div className="pc-pill-row">
-          {DATE_PRESET_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onPresetChange(opt.value)}
-              className={cn(
-                "pc-pill is-soft",
-                preset === opt.value && "is-active"
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </section>
+      <RangeFilters
+        preset={preset}
+        onPresetChange={onPresetChange}
+        hideDate={tab === "impact"}
+      />
 
       <div className="pc-tabs" role="tablist">
         {ACQUIRE_PERF_TABS.map((t) => (

@@ -106,7 +106,7 @@ export default function AppMobileMenu({
   }
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button
         type="button"
         aria-expanded={open}
@@ -120,7 +120,7 @@ export default function AppMobileMenu({
       </button>
 
       {open ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="presentation">
+        <div className="fixed inset-0 z-50 xl:hidden" role="presentation">
           <button
             type="button"
             aria-label="Close menu"

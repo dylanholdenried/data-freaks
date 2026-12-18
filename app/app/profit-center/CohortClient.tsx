@@ -62,11 +62,10 @@ import {
   type UnitRating,
 } from "@/lib/profit-center/inventoryBridge";
 import type { BuyBoxSettings, ScoredModel } from "@/lib/profit-center/buyBox";
-import {
-  DATE_PRESET_OPTIONS,
-  type DatePreset,
-  type DateRange,
-} from "@/lib/profit-center/dateRange";
+import type { DatePreset, DateRange } from "@/lib/profit-center/dateRange";
+import { storeShortNames } from "@/lib/store-names";
+import { StoreFilter } from "@/components/ui/StoreFilter";
+import RangeFilters from "./RangeFilters";
 import type { InvUnitWithStore } from "@/lib/profit-center/loadInventory";
 import { financeLabel } from "@/lib/dashboard/pace";
 import { loadProfitCenterRange } from "@/app/app/profit-center/actions";
@@ -513,10 +512,13 @@ export default function CohortClient({
   ]);
 
   const tradesByDeal = useMemo(() => buildTradesByDeal(trades), [trades]);
-  const storeNames = useMemo(
-    () => new Map(stores.map((s) => [s.id, s.name] as const)),
-    [stores]
-  );
+  // Short store names ("Jim Butler Centralia" → "Centralia") for labels and cells.
+  const storeNames = useMemo(() => {
+    const short = storeShortNames(stores.map((s) => s.name));
+    return new Map(
+      stores.map((s) => [s.id, short.get(s.name.trim()) ?? s.name] as const)
+    );
+  }, [stores]);
 
   const filtersActive = hasActiveDialIn(dialIn);
 
@@ -870,9 +872,7 @@ export default function CohortClient({
     tab: focus === "finance" ? "department" : undefined,
   });
   const storeLabel =
-    storeId === "all"
-      ? "All stores"
-      : stores.find((s) => s.id === storeId)?.name ?? "Store";
+    storeId === "all" ? "All stores" : storeNames.get(storeId) ?? "Store";
 
   const compareType =
     focus === "model" ? "model" : focus === "acquisition" ? "acquisition" : null;
@@ -930,27 +930,12 @@ export default function CohortClient({
         </div>
       </header>
 
-      <div
-        className={cn("pc-pill-row", dateLoading && "is-loading")}
-        role="group"
-        aria-label="Date range"
-      >
-        {DATE_PRESET_OPTIONS.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            disabled={dateLoading}
-            className={cn(
-              "pc-pill is-soft",
-              preset === opt.value && "is-active"
-            )}
-            onClick={() => void onPresetChange(opt.value)}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
-      {dateError && <p className="pc-muted pc-date-error">{dateError}</p>}
+      <RangeFilters
+        preset={preset}
+        onPresetChange={(p) => void onPresetChange(p)}
+        loading={dateLoading}
+        error={dateError}
+      />
 
       {signal && (
         <div className="pc-panel pc-signal-banner">
@@ -1475,36 +1460,16 @@ export default function CohortClient({
               {invCue && <p className="pc-inv-cue">{invCue}</p>}
 
               <div className="pc-filter-group" style={{ marginBottom: 12 }}>
-                <span className="pc-filter-group-label">Store</span>
-                <div className="pc-pill-row">
-                  <button
-                    type="button"
-                    className={cn(
-                      "pc-pill is-soft pc-pill-with-count",
-                      onLotStoreId === "all" && "is-active"
-                    )}
-                    onClick={() => setOnLotStoreId("all")}
-                  >
-                    <span className="pc-pill-label">All stores</span>
-                    <span className="pc-filter-count">
-                      {cohortInventoryUnits.length}
-                    </span>
-                  </button>
-                  {onLotStoreOptions.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className={cn(
-                        "pc-pill is-soft pc-pill-with-count",
-                        onLotStoreId === s.id && "is-active"
-                      )}
-                      onClick={() => setOnLotStoreId(s.id)}
-                    >
-                      <span className="pc-pill-label">{s.name}</span>
-                      <span className="pc-filter-count">{s.count}</span>
-                    </button>
-                  ))}
-                </div>
+                <StoreFilter
+                  ariaLabel="Store on lot"
+                  stores={onLotStoreOptions.map((s) => ({
+                    id: s.id,
+                    name: `${s.name} (${s.count})`,
+                  }))}
+                  value={onLotStoreId}
+                  onChange={setOnLotStoreId}
+                  allLabel={`All stores (${cohortInventoryUnits.length})`}
+                />
               </div>
 
               <div className="pc-kpi-grid pc-kpi-grid-compact">

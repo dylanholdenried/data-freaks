@@ -125,7 +125,7 @@ export default function DhPurchasesTab({
   if (purchase.stockPrefixes.length === 0) {
     return (
       <IcEmpty>
-        This store has no purchase stock prefix yet, so {purchase.sourceName} cars can&apos;t
+        This store has no purchase stock prefix yet, so DealerACQ purchases can&apos;t
         be picked out. Add one in Setup → Inventory Command (for example DHL, for stock numbers
         like DHL1042).
       </IcEmpty>
@@ -135,7 +135,7 @@ export default function DhPurchasesTab({
   if (rows.length === 0) {
     return (
       <IcEmpty>
-        No {prefix} purchases in this store&apos;s latest snapshot. {purchase.sourceName} cars
+        No {prefix} purchases in this store&apos;s latest snapshot. DealerACQ purchases
         here are stock numbers that start with {prefix} followed by digits.
       </IcEmpty>
     );
@@ -299,7 +299,7 @@ export default function DhPurchasesTab({
       </IcPanel>
 
       <p className="mt-2 text-xs" style={{ color: IC.muted }}>
-        {prefix} = {purchase.sourceName} · SRP/VDP = AutoTrader + Cars.com · JD Trade = vAuto JD
+        {prefix} = DealerACQ purchase · SRP/VDP = AutoTrader + Cars.com · JD Trade = vAuto JD
         Power trade-in · MMR − Cost = wholesale water
       </p>
     </div>
