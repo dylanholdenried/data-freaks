@@ -25,34 +25,32 @@ import {
   parseAmount,
   readForm,
   simulate,
+  softwareFeePerStore,
   type FieldKey,
   type ScenarioKey,
   type SimForm,
   type SimInputs,
+  type SimMode,
   type SimResult,
+  type VolumeScope,
 } from "@/lib/profit-simulator/math";
 
 /**
- * One page, two pitches (Dylan, 12/18):
- * - acquire: the Profit Simulator. DealerACQ buys the cars ($500 each) and the store pays the software.
- * - software: Software Value, for dealers who buy with their own team. The software lets that team buy
- *   more cars a month; only the software is paid for (no per-car fee).
- * The math and layout are the same; only the wording and the per-car fee change.
+ * Profit Simulator (demo site only), as a step-by-step flow (Dylan, 12/18):
+ * 1 Get started → 2 Pre-Owned today → 3 More profit per car → 4 How you'll use DealerACQ →
+ * 5 Extra cars a month → results. The results can switch between the two ways of using DealerACQ
+ * without going back through the steps:
+ * - acquire: DealerACQ buys the cars ($500 each) and the store pays for the software.
+ * - software: the store's own team buys more cars with the software; only the software is paid for.
+ * The old Software Value page now redirects here.
  */
-export type SimVariant = "acquire" | "software";
 
 type Copy = {
-  title: string;
-  intro: string;
+  modeName: string;
   printTitle: string;
-  packHint: string;
-  buySection: string;
   buyLabel: string;
   buyHint?: string;
   buyGross: string;
-  tradeLabel: string;
-  retailShare: string;
-  /** "With DealerACQ" / "With the software". */
   withLabel: string;
   /** Who the cost is: "DealerACQ" / "the software". */
   cost: string;
@@ -66,17 +64,13 @@ type Copy = {
   chartAdded: string;
 };
 
-const COPY: Record<SimVariant, Copy> = {
+const COPY: Record<SimMode, Copy> = {
   acquire: {
-    title: "Profit Simulator",
-    intro: "Type in your store's numbers to see what DealerACQ purchases could add each month.",
+    modeName: "We buy for you (DealerACQ Acquire)",
     printTitle: "what DealerACQ could add",
-    packHint: "Optional. Added back to gross on every car, DealerACQ cars too.",
-    buySection: "DealerACQ purchases (per store)",
-    buyLabel: "Cars DealerACQ buys a month",
+    buyLabel: "Cars DealerACQ buys for you a month",
+    buyHint: "Every car we buy is an extra sale on top of what you sell today.",
     buyGross: "Gross per DealerACQ car",
-    tradeLabel: "DealerACQ cars that bring a trade",
-    retailShare: "DealerACQ cars that add a retail trade",
     withLabel: "With DealerACQ",
     cost: "DealerACQ",
     costPossessive: "DealerACQ's",
@@ -85,21 +79,15 @@ const COPY: Record<SimVariant, Copy> = {
     disclaimer: "Every DealerACQ purchase is counted as an extra sale.",
     rangeTitle: "If DealerACQ cars gross less or more than yours",
     summaryBuy: "Cars DealerACQ buys a month",
-    summaryTrade: "DealerACQ cars with a trade",
+    summaryTrade: "Cars bought that bring a trade",
     chartAdded: "Added by DealerACQ",
   },
   software: {
-    title: "Software Value",
-    intro:
-      "For stores that buy with their own team. Type in how many more cars a month the DealerACQ software lets your buyers find and buy, and see what they add against the software's cost.",
+    modeName: "You buy with our software",
     printTitle: "what the DealerACQ software could add",
-    packHint: "Optional. Added back to gross on every car, the extra cars too.",
-    buySection: "Extra cars your team buys (per store)",
-    buyLabel: "Extra cars a month with the software",
+    buyLabel: "Extra cars your team can buy a month",
     buyHint: "On top of what your buyers buy today, with the same team.",
     buyGross: "Gross per extra car",
-    tradeLabel: "Extra cars that bring a trade",
-    retailShare: "Extra cars that add a retail trade",
     withLabel: "With the software",
     cost: "the software",
     costPossessive: "the software's",
@@ -108,12 +96,31 @@ const COPY: Record<SimVariant, Copy> = {
     disclaimer: "Every extra car your team buys is counted as an extra sale.",
     rangeTitle: "If the extra cars gross less or more than yours",
     summaryBuy: "Extra cars your team buys a month",
-    summaryTrade: "Extra cars with a trade",
+    summaryTrade: "Cars bought that bring a trade",
     chartAdded: "Added by the extra cars",
   },
 };
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+const STEPS = [
+  "Get started",
+  "Your Pre-Owned today",
+  "More profit per car",
+  "How you'll use DealerACQ",
+  "Extra cars a month",
+  "Results",
+] as const;
+const RESULTS = STEPS.length - 1;
+
+/** The boxes on each step, so Next only checks (and shows errors for) the step on screen. */
+const STEP_FIELDS: FieldKey[][] = [
+  ["stores"],
+  ["currentUnits", "currentFront", "currentBack", "pack"],
+  ["reconPerCar", "reconMarginPct", "tradePct", "tradeRetailPct"],
+  [],
+  ["acqUnits"],
+];
 
 /** Gross per car from the typed boxes (pack optional); null until front and back are numbers. */
 function typedGrossPerCar(form: SimForm): number | null {
@@ -124,15 +131,20 @@ function typedGrossPerCar(form: SimForm): number | null {
   return f + b + Math.max(0, p);
 }
 
-/** Live helper: 50% with a trade × 50% retailed = 25% of DealerACQ cars add a retail trade. */
-function RetailTradeShare({ form, t: copy }: { form: SimForm; t: Copy }) {
+function typedStores(form: SimForm): number {
+  const n = parseAmount(form.stores);
+  return n != null && Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/** Live helper: 30% with a trade × 55% retailed = 16.5% of the cars bought add a retail trade. */
+function RetailTradeShare({ form }: { form: SimForm }) {
   const t = parseAmount(form.tradePct);
   const r = parseAmount(form.tradeRetailPct);
   const ok = t != null && r != null && Number.isFinite(t) && Number.isFinite(r);
   const share = ok ? (t * r) / 100 : null;
   return (
     <div className="ps-field">
-      <p className="ps-label">{copy.retailShare}</p>
+      <p className="ps-label">Cars bought that add a retail trade</p>
       <div className="ps-total" aria-live="polite">
         {share == null ? "—" : `${share % 1 === 0 ? share.toFixed(0) : share.toFixed(1)}%`}
       </div>
@@ -146,169 +158,292 @@ function perThousand(roi: number | null): string {
   return roi == null || !Number.isFinite(roi) ? "—" : fmt$(roi * 1000);
 }
 
-export default function ProfitSimulatorClient({ variant = "acquire" }: { variant?: SimVariant }) {
-  const t = COPY[variant];
-  const fee = variant === "software" ? 0 : ACQUIRE_FEE_PER_CAR;
-  const [form, setForm] = useState<SimForm>(EMPTY_FORM);
-  const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
-  const [calc, setCalc] = useState<{ form: SimForm; inputs: SimInputs; date: string } | null>(null);
+/** Per store / whole group, for a volume box; hidden for a one-store dealer. */
+function ScopeToggle({
+  value,
+  onChange,
+  stores,
+}: {
+  value: VolumeScope;
+  onChange: (v: VolumeScope) => void;
+  stores: number;
+}) {
+  if (stores <= 1) return null;
+  const opts: [VolumeScope, string][] = [
+    ["store", "Per store"],
+    ["group", `Whole group (${stores} stores)`],
+  ];
+  return (
+    <div className="ps-scope" role="radiogroup" aria-label="Typed per store or for the whole group">
+      {opts.map(([v, label]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          className={cn("pc-pill", value === v && "is-active")}
+          onClick={() => onChange(v)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
-  const set = (key: keyof SimForm) => (v: string | boolean) => {
+/** The two ways to use DealerACQ, as big buttons (step 4) or a compact switch (results). */
+const MODE_CARDS: { mode: SimMode; title: string; kicker: string; body: string; price: string }[] = [
+  {
+    mode: "acquire",
+    title: "We buy for you",
+    kicker: "DealerACQ Acquire",
+    body: "Our buyers find and buy the cars your store sells best, and get them to your lot.",
+    price: `${fmt$(ACQUIRE_FEE_PER_CAR)} a car bought, plus the software`,
+  },
+  {
+    mode: "software",
+    title: "You buy with our software",
+    kicker: "DealerACQ software",
+    body: "Your own team buys more cars, with the software showing what to buy and what it's worth.",
+    price: "The software only, no per-car fee",
+  },
+];
+
+function softwarePriceLine(stores: number): string {
+  const per = softwareFeePerStore(stores);
+  return stores > 1
+    ? `Software for your ${stores} stores: ${fmt$(per)} a store, ${fmt$(per * stores)} a month.`
+    : `Software for one store: ${fmt$(per)} a month.`;
+}
+
+export default function ProfitSimulatorClient() {
+  const [form, setForm] = useState<SimForm>(EMPTY_FORM);
+  const [step, setStep] = useState(0);
+  // The furthest step reached, so the step bar can jump back to any of them.
+  const [reached, setReached] = useState(0);
+  const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
+  const [modeError, setModeError] = useState(false);
+  const [calc, setCalc] = useState<{ inputs: SimInputs; date: string } | null>(null);
+  const [view, setView] = useState<SimMode>("acquire");
+
+  const set = (key: keyof SimForm) => (v: string) => {
     setForm((f) => ({ ...f, [key]: v }));
     if (key in errors) setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  function calculate() {
-    const { inputs, errors: errs } = readForm(form);
-    setErrors(errs);
-    setCalc(inputs ? { form, inputs: { ...inputs, acquireFeePerCar: fee }, date: todayLabel() } : null);
-  }
-
-  function clearAll() {
-    setForm(EMPTY_FORM);
-    setErrors({});
-    setCalc(null);
-  }
-
-  const stale = calc != null && JSON.stringify(calc.form) !== JSON.stringify(form);
-  const errorCount = Object.values(errors).filter(Boolean).length;
+  const stores = typedStores(form);
   const grossPerCar = typedGrossPerCar(form);
-  const name = calc?.form.dealership.trim();
+  const mode = form.mode || "acquire";
+  const t = COPY[mode];
+
+  function go(to: number) {
+    setErrors({});
+    setModeError(false);
+    setStep(to);
+    setReached((r) => Math.max(r, to));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }
+
+  function errorsFor(i: number): Partial<Record<FieldKey, string>> {
+    const all = readForm(form).errors;
+    const e: Partial<Record<FieldKey, string>> = {};
+    for (const k of STEP_FIELDS[i] ?? []) if (all[k]) e[k] = all[k];
+    return e;
+  }
+
+  function calculate() {
+    const { inputs } = readForm(form);
+    if (!inputs || !form.mode) {
+      // Send them to the first step that still needs something.
+      const bad = STEP_FIELDS.findIndex((_, i) => (i === 3 ? !form.mode : Object.keys(errorsFor(i)).length > 0));
+      const to = bad < 0 ? 0 : bad;
+      go(to);
+      setErrors(errorsFor(to));
+      setModeError(to === 3);
+      return;
+    }
+    setCalc({ inputs, date: todayLabel() });
+    setView(form.mode);
+    go(RESULTS);
+  }
+
+  function next() {
+    if (step === 3) {
+      if (!form.mode) {
+        setModeError(true);
+        return;
+      }
+      go(4);
+      return;
+    }
+    const e = errorsFor(step);
+    if (Object.keys(e).length) {
+      setErrors(e);
+      return;
+    }
+    if (step === 4) calculate();
+    else go(step + 1);
+  }
+
+  function startOver() {
+    setForm(EMPTY_FORM);
+    setCalc(null);
+    setReached(0);
+    go(0);
+  }
+
+  const errorCount = Object.values(errors).filter(Boolean).length;
+  const name = form.dealership.trim();
+  const viewInputs: SimInputs | null = calc
+    ? { ...calc.inputs, acquireFeePerCar: view === "software" ? 0 : ACQUIRE_FEE_PER_CAR }
+    : null;
 
   return (
     <div className="pc-command ps-root space-y-4">
-      <header className="pc-head">
+      <header className="pc-head ps-no-print">
         <div>
           <p className="pc-kicker">Demo</p>
-          <h1 className="pc-title">{t.title}</h1>
-          <p className="pc-meta">{t.intro} Nothing you type is saved.</p>
+          <h1 className="pc-title">Profit Simulator</h1>
+          <p className="pc-meta">
+            A few quick steps about your store, then see what DealerACQ could add. Nothing you type is saved.
+          </p>
         </div>
       </header>
 
-      <PrintHeader
-        title={`${name ? `${name}: ` : ""}${t.printTitle}`}
-        date={calc?.date ?? todayLabel()}
-      />
-
-      <form
-        className="space-y-4 ps-no-print"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          calculate();
-        }}
-      >
-        <section className="pc-panel">
-          <p className="pc-panel-label">Your dealership</p>
-          <div className="ps-grid">
-            <Field
-              label="Dealership or group name"
-              hint="Optional. Shown at the top of the PDF."
-              value={form.dealership}
-              onChange={set("dealership")}
-              inputMode="text"
-            />
-            <Field
-              label="Number of stores"
-              hint="Every number below is per store; results are for the whole group."
-              value={form.stores}
-              onChange={set("stores")}
-              error={errors.stores}
-              inputMode="numeric"
-            />
-          </div>
-        </section>
-
-        <section className="pc-panel">
-          <p className="pc-panel-label">Your Pre-Owned department today (per store)</p>
-          <div className="ps-grid">
-            <Field
-              label="Cars sold a month"
-              value={form.currentUnits}
-              onChange={set("currentUnits")}
-              error={errors.currentUnits}
-            />
-            <Field
-              label="Average front gross"
-              prefix="$"
-              value={form.currentFront}
-              onChange={set("currentFront")}
-              error={errors.currentFront}
-            />
-            <Field
-              label="Average back gross"
-              prefix="$"
-              value={form.currentBack}
-              onChange={set("currentBack")}
-              error={errors.currentBack}
-            />
-            <Field
-              label="Dealer pack per car"
-              hint={t.packHint}
-              prefix="$"
-              value={form.pack}
-              onChange={set("pack")}
-              error={errors.pack}
-            />
-            <TotalBox label="Total gross per car" value={grossPerCar} hint="Front + back + pack" />
-          </div>
-        </section>
-
-        <section className="pc-panel">
-          <p className="pc-panel-label">{t.buySection}</p>
-          <div className="ps-grid">
-            <Field
-              label={t.buyLabel}
-              hint={t.buyHint}
-              value={form.acqUnits}
-              onChange={set("acqUnits")}
-              error={errors.acqUnits}
-            />
-            <TotalBox
-              label={t.buyGross}
-              value={grossPerCar}
-              hint={`Assumed the same as your own cars. The results show ${RANGE_PCT}% lower and higher too.`}
-            />
-          </div>
-        </section>
-
-        <section className="pc-panel">
-          <p className="pc-panel-label">More profit from each car (optional)</p>
-          <div className="ps-grid">
-            <Field
-              label="Recon per car"
-              hint="What your shop bills to recondition a car."
-              prefix="$"
-              value={form.reconPerCar}
-              onChange={set("reconPerCar")}
-              error={errors.reconPerCar}
-            />
-            <Field
-              label="Profit margin on recon"
-              hint="Your service department's margin on that work."
-              suffix="%"
-              value={form.reconMarginPct}
-              onChange={set("reconMarginPct")}
-              error={errors.reconMarginPct}
-            />
-            <div className="ps-field">
-              <p className="ps-label">Trade-ins</p>
+      <ol className="ps-steps ps-no-print" aria-label="Steps">
+        {STEPS.map((label, i) => {
+          const canJump = i !== step && i <= reached && (i !== RESULTS || calc != null);
+          return (
+            <li key={label} className={cn(i === step && "is-current", i < step && "is-done")}>
               <button
                 type="button"
-                role="switch"
-                aria-checked={form.includeTrades}
-                className={cn("ps-switch", form.includeTrades && "is-on")}
-                onClick={() => set("includeTrades")(!form.includeTrades)}
+                disabled={!canJump}
+                aria-current={i === step ? "step" : undefined}
+                onClick={() => (i === RESULTS ? calculate() : go(i))}
               >
-                <span className="ps-switch-knob" aria-hidden />
-                <span>{form.includeTrades ? "Include trade-ins" : "Trade-ins not included"}</span>
+                <span className="ps-step-num">{i === RESULTS ? "✓" : i + 1}</span>
+                <span className="ps-step-label">{label}</span>
               </button>
-              <p className="ps-hint">Each retailed trade is another car sold at your gross per car.</p>
-            </div>
-            {form.includeTrades ? (
-              <>
+            </li>
+          );
+        })}
+      </ol>
+
+      {step < RESULTS ? (
+        <form
+          className="space-y-4 ps-no-print"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            next();
+          }}
+        >
+          {step === 0 ? (
+            <section className="pc-panel ps-step">
+              <p className="pc-panel-label">Get started on your Profit Simulator</p>
+              <p className="ps-body">
+                Tell us a little about your Pre-Owned department, pick how you&apos;d use DealerACQ, and see the
+                profit it could add, with a PDF you can keep.
+              </p>
+              <div className="ps-grid">
                 <Field
-                  label={t.tradeLabel}
+                  label="Dealership or group name"
+                  hint="Optional. Shown at the top of the PDF."
+                  value={form.dealership}
+                  onChange={set("dealership")}
+                  inputMode="text"
+                />
+                <Field
+                  label="Number of stores"
+                  value={form.stores}
+                  onChange={set("stores")}
+                  error={errors.stores}
+                  inputMode="numeric"
+                />
+              </div>
+            </section>
+          ) : null}
+
+          {step === 1 ? (
+            <section className="pc-panel ps-step">
+              <p className="pc-panel-label">Your Pre-Owned department today</p>
+              <ScopeToggle
+                value={form.unitsScope}
+                onChange={(v) => setForm((f) => ({ ...f, unitsScope: v }))}
+                stores={stores}
+              />
+              <div className="ps-grid">
+                <Field
+                  label={
+                    stores > 1
+                      ? form.unitsScope === "group"
+                        ? "Used cars sold a month, whole group"
+                        : "Used cars sold a month, per store"
+                      : "Used cars sold a month"
+                  }
+                  hint={
+                    stores > 1 && form.unitsScope === "group"
+                      ? "Split evenly across your stores."
+                      : undefined
+                  }
+                  value={form.currentUnits}
+                  onChange={set("currentUnits")}
+                  error={errors.currentUnits}
+                />
+                <Field
+                  label="Average front gross"
+                  prefix="$"
+                  value={form.currentFront}
+                  onChange={set("currentFront")}
+                  error={errors.currentFront}
+                />
+                <Field
+                  label="Average back gross"
+                  prefix="$"
+                  value={form.currentBack}
+                  onChange={set("currentBack")}
+                  error={errors.currentBack}
+                />
+                <Field
+                  label="Dealer pack per car"
+                  hint="Optional. Added back to gross on every car."
+                  prefix="$"
+                  value={form.pack}
+                  onChange={set("pack")}
+                  error={errors.pack}
+                />
+                <TotalBox label="Total gross per car" value={grossPerCar} hint="Front + back + pack" />
+              </div>
+            </section>
+          ) : null}
+
+          {step === 2 ? (
+            <section className="pc-panel ps-step">
+              <p className="pc-panel-label">More profit from each car</p>
+              <p className="ps-body">
+                Optional. Recon is profit for your service department, and trade-ins are more cars to sell. Leave
+                recon blank or set trade-ins to 0 to leave them out.
+              </p>
+              <div className="ps-grid">
+                <Field
+                  label="Recon per car"
+                  hint="What your shop bills to recondition a car."
+                  prefix="$"
+                  value={form.reconPerCar}
+                  onChange={set("reconPerCar")}
+                  error={errors.reconPerCar}
+                />
+                <Field
+                  label="Profit margin on recon"
+                  hint="Your service department's margin on that work."
+                  suffix="%"
+                  value={form.reconMarginPct}
+                  onChange={set("reconMarginPct")}
+                  error={errors.reconMarginPct}
+                />
+                <Field
+                  label="Cars bought that bring a trade"
+                  hint="Starts at 30%, a real DealerACQ group's history."
                   suffix="%"
                   value={form.tradePct}
                   onChange={set("tradePct")}
@@ -316,69 +451,179 @@ export default function ProfitSimulatorClient({ variant = "acquire" }: { variant
                 />
                 <Field
                   label="Trades you retail"
-                  hint="The rest are wholesaled and count as $0."
+                  hint="Starts at 55%. The rest are wholesaled and count as $0."
                   suffix="%"
                   value={form.tradeRetailPct}
                   onChange={set("tradeRetailPct")}
                   error={errors.tradeRetailPct}
                 />
-                <RetailTradeShare form={form} t={t} />
-              </>
-            ) : null}
-          </div>
-        </section>
-
-        <div className="ps-actions">
-          <button type="submit" className="pc-pill is-active ps-calc">
-            Calculate impact
-          </button>
-          <button type="button" className="pc-pill" onClick={clearAll}>
-            Clear
-          </button>
-          {errorCount > 0 ? (
-            <p className="ps-error" role="alert">
-              Fill in the {errorCount === 1 ? "box" : `${errorCount} boxes`} marked in red.
-            </p>
+                <RetailTradeShare form={form} />
+              </div>
+            </section>
           ) : null}
-        </div>
-        <p className="ps-hint">
-          {variant === "software" ? (
-            <>
-              DealerACQ software: $3,000 a month for one store, $2,500 a store for two stores, or $2,000 a store
-              for three or more. No per-car fee: your own team buys the cars.
-            </>
-          ) : (
-            <>
-              DealerACQ pricing: {fmt$(ACQUIRE_FEE_PER_CAR)} per car bought, plus software at $3,000 a month for
-              one store, $2,500 a store for two stores, or $2,000 a store for three or more.
-            </>
-          )}
-        </p>
-      </form>
 
-      {calc ? <Results inputs={calc.inputs} stale={stale} onRecalculate={calculate} t={t} /> : null}
+          {step === 3 ? (
+            <section className="pc-panel ps-step">
+              <p className="pc-panel-label">How would you like to use DealerACQ?</p>
+              <div className="ps-choices" role="radiogroup" aria-label="How you'd use DealerACQ">
+                {MODE_CARDS.map((c) => (
+                  <button
+                    key={c.mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.mode === c.mode}
+                    className={cn("ps-choice", form.mode === c.mode && "is-on")}
+                    onClick={() => {
+                      setForm((f) => ({ ...f, mode: c.mode }));
+                      setModeError(false);
+                    }}
+                  >
+                    <span className="ps-choice-kicker">{c.kicker}</span>
+                    <span className="ps-choice-title">{c.title}</span>
+                    <span className="ps-choice-body">{c.body}</span>
+                    <span className="ps-choice-price">{c.price}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="ps-hint">{softwarePriceLine(stores)}</p>
+              {modeError ? (
+                <p className="ps-error" role="alert">
+                  Pick one to continue.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
 
-      <section className="pc-panel ps-no-print">
-        <p className="pc-panel-label">See it in a real example</p>
-        {variant === "software" ? (
-          <p className="ps-body">
-            Buy-Box scores every model your store sells on front, back, turn and trades, so your buyers know
-            which cars to go after.{" "}
-            <Link href="/app/buy-box" className="ps-link">
-              Open Buy-Box
-            </Link>
-          </p>
-        ) : (
-          <p className="ps-body">
-            The Impact tab shows a dealer group&apos;s Pre-Owned results before and since DealerACQ started
-            buying for it.{" "}
-            <Link href="/app/acquire/performance?tab=impact" className="ps-link">
-              Open Acquire Performance → Impact
-            </Link>
-          </p>
-        )}
-      </section>
+          {step === 4 ? (
+            <section className="pc-panel ps-step">
+              <p className="pc-panel-label">{t.buyLabel}</p>
+              <ScopeToggle
+                value={form.acqScope}
+                onChange={(v) => setForm((f) => ({ ...f, acqScope: v }))}
+                stores={stores}
+              />
+              <div className="ps-grid">
+                <Field
+                  label={
+                    stores > 1 ? `${t.buyLabel}, ${form.acqScope === "group" ? "whole group" : "per store"}` : t.buyLabel
+                  }
+                  hint={t.buyHint}
+                  value={form.acqUnits}
+                  onChange={set("acqUnits")}
+                  error={errors.acqUnits}
+                />
+                <TotalBox
+                  label={t.buyGross}
+                  value={grossPerCar}
+                  hint={`Assumed the same as your own cars. The results show ${RANGE_PCT}% lower and higher too.`}
+                />
+              </div>
+              <BreakEvenHint form={form} />
+            </section>
+          ) : null}
+
+          <div className="ps-actions">
+            {step > 0 ? (
+              <button type="button" className="pc-pill" onClick={() => go(step - 1)}>
+                ← Back
+              </button>
+            ) : null}
+            <button type="submit" className="pc-pill is-active ps-calc">
+              {step === 4 ? "Calculate impact" : "Next →"}
+            </button>
+            {errorCount > 0 ? (
+              <p className="ps-error" role="alert">
+                Fill in the {errorCount === 1 ? "box" : `${errorCount} boxes`} marked in red.
+              </p>
+            ) : null}
+            <span className="ps-step-count">
+              Step {step + 1} of {RESULTS}
+            </span>
+          </div>
+        </form>
+      ) : null}
+
+      {step === RESULTS && calc && viewInputs ? (
+        <>
+          <PrintHeader title={`${name ? `${name}: ` : ""}${COPY[view].printTitle}`} date={calc.date} />
+          <div className="ps-results-bar ps-no-print">
+            <div className="ps-scope" role="radiogroup" aria-label="How you'd use DealerACQ">
+              {MODE_CARDS.map((c) => (
+                <button
+                  key={c.mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={view === c.mode}
+                  className={cn("pc-pill", view === c.mode && "is-active")}
+                  onClick={() => {
+                    // Keep the steps in step with the results, so Change numbers shows the same choice.
+                    setView(c.mode);
+                    setForm((f) => ({ ...f, mode: c.mode }));
+                  }}
+                >
+                  {c.title}
+                </button>
+              ))}
+            </div>
+            <div className="ps-results-actions">
+              <button type="button" className="pc-pill" onClick={() => go(4)}>
+                ← Change numbers
+              </button>
+              <button type="button" className="pc-pill" onClick={startOver}>
+                Start over
+              </button>
+            </div>
+          </div>
+          <Results inputs={viewInputs} stale={false} onRecalculate={calculate} t={COPY[view]} />
+          <section className="pc-panel ps-no-print">
+            <p className="pc-panel-label">See it in a real example</p>
+            {view === "software" ? (
+              <p className="ps-body">
+                Buy-Box scores every model your store sells on front, back, turn and trades, so your buyers know
+                which cars to go after.{" "}
+                <Link href="/app/buy-box" className="ps-link">
+                  Open Buy-Box
+                </Link>
+              </p>
+            ) : (
+              <p className="ps-body">
+                The Impact tab shows a dealer group&apos;s Pre-Owned results before and since DealerACQ started
+                buying for it.{" "}
+                <Link href="/app/acquire/performance?tab=impact" className="ps-link">
+                  Open Acquire Performance → Impact
+                </Link>
+              </p>
+            )}
+          </section>
+        </>
+      ) : null}
     </div>
+  );
+}
+
+/** Step 5: how many cars a month cover the cost, before the dealer even calculates. */
+function BreakEvenHint({ form }: { form: SimForm }) {
+  const { inputs } = readForm({ ...form, acqUnits: form.acqUnits.trim() ? form.acqUnits : "0" });
+  if (!inputs) return null;
+  const n = breakEvenUnitsPerStore(inputs);
+  const t = COPY[form.mode || "acquire"];
+  if (n == null) {
+    return (
+      <p className="ps-breakeven is-bad">
+        <strong>No break-even:</strong> at this gross, the cars don&apos;t earn enough to cover {t.costPossessive}{" "}
+        cost.
+      </p>
+    );
+  }
+  const group = inputs.stores > 1 ? ` (${fmtN(n * inputs.stores)} for the group)` : "";
+  return (
+    <p className="ps-breakeven">
+      <strong>
+        Break-even: {n} {n === 1 ? "car" : "cars"} a month{inputs.stores > 1 ? " per store" : ""}
+        {group}.
+      </strong>{" "}
+      Every car past that is profit after {t.costPossessive} cost.
+    </p>
   );
 }
 
@@ -708,6 +953,7 @@ function RangePanel({ inputs, t }: { inputs: SimInputs; t: Copy }) {
 
 function InputsSummary({ inputs, t }: { inputs: SimInputs; t: Copy }) {
   const items: [string, string][] = [
+    ["How you'd use DealerACQ", t.modeName],
     ["Stores", fmtN(inputs.stores)],
     ["Cars sold a month", cars(inputs.currentUnits)],
     ["Average front / back gross", `${fmt$(inputs.currentFront)} / ${fmt$(inputs.currentBack)}`],

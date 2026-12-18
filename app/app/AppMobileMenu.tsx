@@ -54,7 +54,6 @@ const SECTIONS: { title: string; links: NavItem[] }[] = [
           title: "Demo",
           links: [
             { href: "/app/profit-simulator", label: "Profit Simulator" },
-            { href: "/app/software-value", label: "Software Value" },
           ],
         },
       ]

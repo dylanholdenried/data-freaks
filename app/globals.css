@@ -6431,6 +6431,148 @@ html {
 .ps-breakeven.is-bad {
   border-left-color: var(--da-red);
 }
+
+/* Profit Simulator step-by-step flow (12/18) */
+.ps-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ps-steps li {
+  flex: 1 1 0;
+  min-width: 120px;
+}
+.ps-steps button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--da-line);
+  border-radius: 8px;
+  background: var(--da-panel);
+  color: var(--da-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.ps-steps button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.ps-steps li.is-done button {
+  color: var(--da-text);
+}
+.ps-steps li.is-current button {
+  border-color: var(--da-amber);
+  background: var(--da-amber-dim);
+  color: var(--da-text);
+  opacity: 1;
+}
+.ps-step-num {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--da-panel-2);
+  font-size: 11px;
+  font-weight: 700;
+}
+.ps-steps li.is-done .ps-step-num {
+  background: var(--da-green);
+  color: #fff;
+}
+.ps-steps li.is-current .ps-step-num {
+  background: var(--da-amber);
+  color: #111;
+}
+.ps-step {
+  max-width: 880px;
+}
+.ps-step .ps-body {
+  margin: 0 0 16px;
+}
+.ps-step-count {
+  margin-left: auto;
+  color: var(--da-muted);
+  font-size: 12px;
+}
+.ps-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.ps-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.ps-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border: 2px solid var(--da-line);
+  border-radius: 12px;
+  background: var(--da-panel-2);
+  color: var(--da-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.ps-choice:hover {
+  border-color: var(--da-muted);
+}
+.ps-choice.is-on {
+  border-color: var(--da-amber);
+  background: var(--da-amber-dim);
+}
+.ps-choice-kicker {
+  color: var(--da-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ps-choice-title {
+  font-family: var(--da-display);
+  font-size: 20px;
+  font-weight: 700;
+}
+.ps-choice-body {
+  color: var(--da-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.ps-choice-price {
+  margin-top: auto;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ps-results-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ps-results-bar .ps-scope {
+  margin-bottom: 0;
+}
+.ps-results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .ps-range th.is-expected,
 .ps-range td.is-expected {
   background: var(--da-amber-dim);

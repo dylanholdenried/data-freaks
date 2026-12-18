@@ -226,6 +226,8 @@ describe("parseAmount", () => {
 describe("readForm", () => {
   const filled = {
     ...EMPTY_FORM,
+    // Trades start filled in (30% / 55%); most tests here leave them out.
+    tradePct: "",
     stores: "2",
     currentUnits: "100",
     currentFront: "$1,400",
@@ -250,17 +252,31 @@ describe("readForm", () => {
   });
 
   it("starts trades at Jim Butler's 30% with a trade and 55% retailed", () => {
-    const on = readForm({ ...filled, includeTrades: true }).inputs;
-    expect(on).toMatchObject({ tradePct: 30, tradeRetailPct: 55 });
+    const on = readForm({ ...filled, tradePct: EMPTY_FORM.tradePct }).inputs;
+    expect(on).toMatchObject({ includeTrades: true, tradePct: 30, tradeRetailPct: 55 });
   });
 
-  it("needs the trade share once the switch is on", () => {
-    expect(readForm({ ...filled, includeTrades: true, tradePct: "" }).errors.tradePct).toBeDefined();
-    expect(readForm({ ...filled, includeTrades: true, tradePct: "120" }).errors.tradePct).toBeDefined();
-    expect(readForm({ ...filled, includeTrades: true, tradeRetailPct: "" }).errors.tradeRetailPct).toBeDefined();
-    expect(readForm({ ...filled, includeTrades: true, tradePct: "50", tradeRetailPct: "150" }).errors.tradeRetailPct).toBeDefined();
-    const ok = readForm({ ...filled, includeTrades: true, tradePct: "50", tradeRetailPct: "50" }).inputs;
-    expect(ok).toMatchObject({ tradePct: 50, tradeRetailPct: 50 });
+  it("counts trades when the share is above 0, and then needs the retailed share", () => {
+    expect(readForm({ ...filled, tradePct: "0" }).inputs?.includeTrades).toBe(false);
+    expect(readForm({ ...filled, tradePct: "120" }).errors.tradePct).toBeDefined();
+    expect(readForm({ ...filled, tradePct: "50", tradeRetailPct: "" }).errors.tradeRetailPct).toBeDefined();
+    expect(readForm({ ...filled, tradePct: "50", tradeRetailPct: "150" }).errors.tradeRetailPct).toBeDefined();
+    // No trades: the retailed box doesn't matter.
+    expect(readForm({ ...filled, tradePct: "0", tradeRetailPct: "" }).errors).toEqual({});
+    const ok = readForm({ ...filled, tradePct: "50", tradeRetailPct: "50" }).inputs;
+    expect(ok).toMatchObject({ includeTrades: true, tradePct: 50, tradeRetailPct: 50 });
+  });
+
+  it("splits group totals evenly across the stores", () => {
+    const g = readForm({ ...filled, currentUnits: "300", unitsScope: "group", acqUnits: "40", acqScope: "group" }).inputs;
+    expect(g).toMatchObject({ stores: 2, currentUnits: 150, acqUnits: 20 });
+    // Per store (the default) is used as typed.
+    expect(readForm(filled).inputs).toMatchObject({ currentUnits: 100, acqUnits: 20 });
+  });
+
+  it("charges the $500 fee only when DealerACQ buys the cars", () => {
+    expect(readForm({ ...filled, mode: "acquire" }).inputs?.acquireFeePerCar).toBe(500);
+    expect(readForm({ ...filled, mode: "software" }).inputs?.acquireFeePerCar).toBe(0);
   });
 
   it("needs both recon boxes or neither", () => {

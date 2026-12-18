@@ -230,10 +230,24 @@ export type SimForm = {
   acqUnits: string;
   reconPerCar: string;
   reconMarginPct: string;
-  includeTrades: boolean;
   tradePct: string;
   tradeRetailPct: string;
+  /** Whether cars sold today was typed per store or for the whole group. */
+  unitsScope: VolumeScope;
+  /** Whether the extra cars a month were typed per store or for the whole group. */
+  acqScope: VolumeScope;
+  /** How the dealer would use DealerACQ; "" until picked. */
+  mode: SimMode | "";
 };
+
+/** Volume typed per store, or as a group total that is split evenly across the stores. */
+export type VolumeScope = "store" | "group";
+
+/**
+ * acquire: DealerACQ buys the cars ($500 each) and the store pays for the software.
+ * software: the dealer's own team buys more cars with the software; only the software is paid for.
+ */
+export type SimMode = "acquire" | "software";
 
 /**
  * Starting trade numbers (Dylan, 12/18), from Jim Butler's history: DealerACQ cars brought a trade
@@ -253,9 +267,11 @@ export const EMPTY_FORM: SimForm = {
   acqUnits: "",
   reconPerCar: "",
   reconMarginPct: "",
-  includeTrades: false,
   tradePct: DEFAULT_TRADE_PCT,
   tradeRetailPct: DEFAULT_TRADE_RETAIL_PCT,
+  unitsScope: "store",
+  acqScope: "store",
+  mode: "",
 };
 
 /** "$1,450", "1450.50", " 1,450 " → 1450.5; blank → null; anything else → NaN. */
@@ -266,7 +282,7 @@ export function parseAmount(raw: string): number | null {
   return Number(s);
 }
 
-export type FieldKey = Exclude<keyof SimForm, "dealership" | "includeTrades">;
+export type FieldKey = Exclude<keyof SimForm, "dealership" | "unitsScope" | "acqScope" | "mode">;
 
 /**
  * Turns the typed boxes into inputs, or lists what still needs fixing (box → message).
@@ -302,22 +318,34 @@ export function readForm(f: SimForm): { inputs: SimInputs | null; errors: Partia
     return v;
   };
 
+  const stores = get("stores", { required: true, min: 1, max: 500, whole: true, label: "the number of stores" });
+  // A group total is split evenly across the stores; everything below is per store.
+  const perStore = (v: number, scope: VolumeScope) => (scope === "group" && stores >= 1 ? v / stores : v);
+  const tradePct = get("tradePct", { required: false, min: 0, max: 100, label: "the share of cars with a trade" });
+  // Trades count when the share is above 0 (0 or blank leaves them out).
+  const includeTrades = tradePct > 0;
   const inputs: SimInputs = {
-    stores: get("stores", { required: true, min: 1, max: 500, whole: true, label: "the number of stores" }),
-    currentUnits: get("currentUnits", { required: true, min: 0, max: 10000, label: "cars sold a month" }),
+    stores,
+    currentUnits: perStore(
+      get("currentUnits", { required: true, min: 0, max: 100000, label: "cars sold a month" }),
+      f.unitsScope
+    ),
     currentFront: get("currentFront", { required: true, min: -100000, max: 100000, label: "average front gross" }),
     currentBack: get("currentBack", { required: true, min: -100000, max: 100000, label: "average back gross" }),
     pack: get("pack", { required: false, min: 0, max: 100000, label: "pack per car" }),
-    acqUnits: get("acqUnits", { required: true, min: 0, max: 10000, label: "cars DealerACQ buys a month" }),
+    acqUnits: perStore(
+      get("acqUnits", { required: true, min: 0, max: 100000, label: "the extra cars a month" }),
+      f.acqScope
+    ),
     reconPerCar: get("reconPerCar", { required: false, min: 0, max: 100000, label: "recon per car" }),
     reconMarginPct: get("reconMarginPct", { required: false, min: 0, max: 100, label: "recon margin" }),
-    includeTrades: f.includeTrades,
-    tradePct: f.includeTrades
-      ? get("tradePct", { required: true, min: 0, max: 100, label: "the share of cars with a trade" })
-      : 0,
-    tradeRetailPct: f.includeTrades
+    includeTrades,
+    tradePct,
+    tradeRetailPct: includeTrades
       ? get("tradeRetailPct", { required: true, min: 0, max: 100, label: "the share of trades you retail" })
       : 0,
+    // Buying with their own team: no DealerACQ purchase fee, only the software.
+    acquireFeePerCar: f.mode === "software" ? 0 : ACQUIRE_FEE_PER_CAR,
   };
   // Recon only counts with both boxes filled in.
   if (parseAmount(f.reconPerCar) != null && parseAmount(f.reconMarginPct) == null && !errors.reconPerCar) {
