@@ -1,13 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { fmt$, fmtN } from "@/app/app/profit-center/format";
 import {
   Field,
   PrintHeader,
-  SavePdfButton,
   TotalBox,
   cars,
   delta$,
@@ -19,37 +18,48 @@ import {
 import {
   ACQUIRE_FEE_PER_CAR,
   EMPTY_FORM,
+  EMPTY_STORE,
   RANGE_PCT,
   SCENARIO_FACTORS,
-  breakEvenUnitsPerStore,
+  activeCards,
+  extraCarBreakdown,
+  groupBreakdown,
+  isByStore,
   parseAmount,
+  readCard,
   readForm,
-  simulate,
+  simulateGroup,
   softwareFeePerStore,
-  type FieldKey,
+  typedStoreCount,
+  type CarBreakdown,
+  type CardErrors,
+  type FormErrors,
+  type GroupInputs,
+  type GroupResult,
   type ScenarioKey,
   type SimForm,
-  type SimInputs,
   type SimMode,
-  type SimResult,
+  type StoreFieldKey,
+  type StoreForm,
+  type StoreInputs,
   type VolumeScope,
 } from "@/lib/profit-simulator/math";
 
 /**
- * Profit Simulator (demo site only), as a step-by-step flow (Dylan, 12/18):
- * 1 Get started → 2 Pre-Owned today → 3 More profit per car → 4 How you'll use DealerACQ →
- * 5 Extra cars a month → results. The results can switch between the two ways of using DealerACQ
- * without going back through the steps:
+ * Profit Simulator (demo site only), as a step-by-step pop-up (Dylan, 12/18):
+ * 1 Get started → 2 Your stores (each store's cars, gross, pack, recon and trades, or one set for
+ * the whole group) → 3 How you'll use DealerACQ → 4 Extra cars a month (with what one extra car is
+ * worth, line by line) → Results, all inside the pop-up. The results can switch between the two
+ * ways of using DealerACQ without going back through the steps:
  * - acquire: DealerACQ buys the cars ($500 each) and the store pays for the software.
  * - software: the store's own team buys more cars with the software; only the software is paid for.
- * The old Software Value page now redirects here.
  */
 
 type Copy = {
   modeName: string;
   printTitle: string;
   buyLabel: string;
-  buyHint?: string;
+  buyHint: string;
   buyGross: string;
   withLabel: string;
   /** Who the cost is: "DealerACQ" / "the software". */
@@ -60,7 +70,6 @@ type Copy = {
   disclaimer: string;
   rangeTitle: string;
   summaryBuy: string;
-  summaryTrade: string;
   chartAdded: string;
 };
 
@@ -79,7 +88,6 @@ const COPY: Record<SimMode, Copy> = {
     disclaimer: "Every DealerACQ purchase is counted as an extra sale.",
     rangeTitle: "If DealerACQ cars gross less or more than yours",
     summaryBuy: "Cars DealerACQ buys a month",
-    summaryTrade: "Cars bought that bring a trade",
     chartAdded: "Added by DealerACQ",
   },
   software: {
@@ -96,61 +104,56 @@ const COPY: Record<SimMode, Copy> = {
     disclaimer: "Every extra car your team buys is counted as an extra sale.",
     rangeTitle: "If the extra cars gross less or more than yours",
     summaryBuy: "Extra cars your team buys a month",
-    summaryTrade: "Cars bought that bring a trade",
     chartAdded: "Added by the extra cars",
   },
 };
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-const STEPS = [
-  "Get started",
-  "Your Pre-Owned today",
-  "More profit per car",
-  "How you'll use DealerACQ",
-  "Extra cars a month",
-  "Results",
-] as const;
+const STEPS = ["Get started", "Your stores", "How you'll use it", "Extra cars", "Results"] as const;
 const RESULTS = STEPS.length - 1;
 
-/** The boxes on each step, so Next only checks (and shows errors for) the step on screen. */
-const STEP_FIELDS: FieldKey[][] = [
-  ["stores"],
-  ["currentUnits", "currentFront", "currentBack", "pack"],
-  ["reconPerCar", "reconMarginPct", "tradePct", "tradeRetailPct"],
-  [],
-  ["acqUnits"],
+/** The boxes each step checks before Next; the extra cars are checked on their own step. */
+const STORE_STEP_FIELDS: StoreFieldKey[] = [
+  "currentUnits",
+  "currentFront",
+  "currentBack",
+  "pack",
+  "reconPerCar",
+  "reconMarginPct",
+  "tradePct",
+  "tradeRetailPct",
 ];
+const EXTRA_STEP_FIELDS: StoreFieldKey[] = ["acqUnits"];
 
-/** Gross per car from the typed boxes (pack optional); null until front and back are numbers. */
-function typedGrossPerCar(form: SimForm): number | null {
-  const f = parseAmount(form.currentFront);
-  const b = parseAmount(form.currentBack);
-  const p = parseAmount(form.pack) ?? 0;
+function pickErrors(e: CardErrors, keys: StoreFieldKey[]): CardErrors {
+  const out: CardErrors = {};
+  for (const k of keys) if (e[k]) out[k] = e[k];
+  return out;
+}
+
+const NO_ERRORS: FormErrors = { cards: [] };
+
+function countErrors(e: FormErrors): number {
+  return (e.stores ? 1 : 0) + e.cards.reduce((a, c) => a + Object.values(c).filter(Boolean).length, 0);
+}
+
+/** Gross per car from one card as typed (pack optional); null until front and back are numbers. */
+function typedGrossPerCar(card: StoreForm): number | null {
+  const f = parseAmount(card.currentFront);
+  const b = parseAmount(card.currentBack);
+  const p = parseAmount(card.pack) ?? 0;
   if (f == null || b == null || ![f, b, p].every(Number.isFinite)) return null;
   return f + b + Math.max(0, p);
 }
 
-function typedStores(form: SimForm): number {
-  const n = parseAmount(form.stores);
-  return n != null && Number.isInteger(n) && n >= 1 ? n : 1;
-}
-
-/** Live helper: 30% with a trade × 55% retailed = 16.5% of the cars bought add a retail trade. */
-function RetailTradeShare({ form }: { form: SimForm }) {
-  const t = parseAmount(form.tradePct);
-  const r = parseAmount(form.tradeRetailPct);
-  const ok = t != null && r != null && Number.isFinite(t) && Number.isFinite(r);
-  const share = ok ? (t * r) / 100 : null;
-  return (
-    <div className="ps-field">
-      <p className="ps-label">Cars bought that add a retail trade</p>
-      <div className="ps-total" aria-live="polite">
-        {share == null ? "—" : `${share % 1 === 0 ? share.toFixed(0) : share.toFixed(1)}%`}
-      </div>
-      <p className="ps-hint">Cars with a trade × trades you retail.</p>
-    </div>
-  );
+/** 30% × 55% → "16.5%" of cars bought add a retail trade. */
+function retailTradeLine(card: StoreForm): string {
+  const t = parseAmount(card.tradePct);
+  const r = parseAmount(card.tradeRetailPct);
+  if (t == null || r == null || !Number.isFinite(t) || !Number.isFinite(r)) return "—";
+  const share = (t * r) / 100;
+  return `${share % 1 === 0 ? share.toFixed(0) : share.toFixed(1)}%`;
 }
 
 /** "$7,130 back for every $1,000 spent". */
@@ -158,40 +161,7 @@ function perThousand(roi: number | null): string {
   return roi == null || !Number.isFinite(roi) ? "—" : fmt$(roi * 1000);
 }
 
-/** Per store / whole group, for a volume box; hidden for a one-store dealer. */
-function ScopeToggle({
-  value,
-  onChange,
-  stores,
-}: {
-  value: VolumeScope;
-  onChange: (v: VolumeScope) => void;
-  stores: number;
-}) {
-  if (stores <= 1) return null;
-  const opts: [VolumeScope, string][] = [
-    ["store", "Per store"],
-    ["group", `Whole group (${stores} stores)`],
-  ];
-  return (
-    <div className="ps-scope" role="radiogroup" aria-label="Typed per store or for the whole group">
-      {opts.map(([v, label]) => (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          className={cn("pc-pill", value === v && "is-active")}
-          onClick={() => onChange(v)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The two ways to use DealerACQ, as big buttons (step 4) or a compact switch (results). */
+/** The two ways to use DealerACQ. */
 const MODE_CARDS: { mode: SimMode; title: string; kicker: string; body: string; price: string }[] = [
   {
     mode: "acquire",
@@ -216,50 +186,115 @@ function softwarePriceLine(stores: number): string {
     : `Software for one store: ${fmt$(per)} a month.`;
 }
 
+/** Store name for headings: typed name, or "Store 2". */
+function cardName(card: StoreForm, i: number): string {
+  return card.name.trim() || `Store ${i + 1}`;
+}
+
 export default function ProfitSimulatorClient() {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const [form, setForm] = useState<SimForm>(EMPTY_FORM);
   const [step, setStep] = useState(0);
   // The furthest step reached, so the step bar can jump back to any of them.
   const [reached, setReached] = useState(0);
-  const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
+  const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [modeError, setModeError] = useState(false);
-  const [calc, setCalc] = useState<{ inputs: SimInputs; date: string } | null>(null);
+  const [calc, setCalc] = useState<{ inputs: GroupInputs; date: string } | null>(null);
   const [view, setView] = useState<SimMode>("acquire");
 
-  const set = (key: keyof SimForm) => (v: string) => {
-    setForm((f) => ({ ...f, [key]: v }));
-    if (key in errors) setErrors((e) => ({ ...e, [key]: undefined }));
-  };
+  function openPopup() {
+    const d = dialogRef.current;
+    if (d && !d.open) d.showModal();
+    setOpen(true);
+  }
 
-  const stores = typedStores(form);
-  const grossPerCar = typedGrossPerCar(form);
+  function closePopup() {
+    dialogRef.current?.close();
+  }
+
+  // The pop-up opens as soon as the page loads.
+  useEffect(() => {
+    openPopup();
+  }, []);
+
+  const stores = typedStoreCount(form);
+  const byStore = isByStore(form);
+  const cards = activeCards(form);
   const mode = form.mode || "acquire";
   const t = COPY[mode];
 
+  function setTop(key: "dealership" | "stores") {
+    return (v: string) => {
+      setForm((f) => ({ ...f, [key]: v }));
+      if (key === "stores" && errors.stores) setErrors((e) => ({ ...e, stores: undefined }));
+    };
+  }
+
+  function setCard(i: number, key: keyof StoreForm) {
+    return (v: string) => {
+      setForm((f) => {
+        const next = [...f.cards];
+        while (next.length <= i) next.push(EMPTY_STORE);
+        next[i] = { ...next[i], [key]: v };
+        return { ...f, cards: next };
+      });
+      if (errors.cards[i]?.[key as StoreFieldKey]) {
+        setErrors((e) => {
+          const c = [...e.cards];
+          c[i] = { ...c[i], [key]: undefined };
+          return { ...e, cards: c };
+        });
+      }
+    };
+  }
+
+  /** Fills a store with the store above's numbers (everything but its name and extra cars). */
+  function copyFromAbove(i: number) {
+    setForm((f) => {
+      const next = [...f.cards];
+      while (next.length <= i) next.push(EMPTY_STORE);
+      const { name: _n, acqUnits: _a, ...rest } = next[i - 1];
+      next[i] = { ...next[i], ...rest };
+      return { ...f, cards: next };
+    });
+    setErrors((e) => {
+      const c = [...e.cards];
+      c[i] = {};
+      return { ...e, cards: c };
+    });
+  }
+
+  function setScope(v: VolumeScope) {
+    setForm((f) => ({ ...f, scope: v }));
+    setErrors(NO_ERRORS);
+  }
+
   function go(to: number) {
-    setErrors({});
+    setErrors(NO_ERRORS);
     setModeError(false);
     setStep(to);
     setReached((r) => Math.max(r, to));
-    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+    bodyRef.current?.scrollTo({ top: 0 });
   }
 
-  function errorsFor(i: number): Partial<Record<FieldKey, string>> {
-    const all = readForm(form).errors;
-    const e: Partial<Record<FieldKey, string>> = {};
-    for (const k of STEP_FIELDS[i] ?? []) if (all[k]) e[k] = all[k];
-    return e;
+  /** What still needs fixing on one step (only that step's boxes). */
+  function errorsFor(i: number): FormErrors {
+    if (i === 0) return { stores: readForm(form).errors.stores, cards: [] };
+    if (i === 1) return { cards: cards.map((c) => pickErrors(readCard(c).errors, STORE_STEP_FIELDS)) };
+    if (i === 3) return { cards: cards.map((c) => pickErrors(readCard(c).errors, EXTRA_STEP_FIELDS)) };
+    return NO_ERRORS;
   }
 
   function calculate() {
     const { inputs } = readForm(form);
     if (!inputs || !form.mode) {
       // Send them to the first step that still needs something.
-      const bad = STEP_FIELDS.findIndex((_, i) => (i === 3 ? !form.mode : Object.keys(errorsFor(i)).length > 0));
-      const to = bad < 0 ? 0 : bad;
+      const to = [0, 1, 2, 3].find((i) => (i === 2 ? !form.mode : countErrors(errorsFor(i)) > 0)) ?? 0;
       go(to);
       setErrors(errorsFor(to));
-      setModeError(to === 3);
+      setModeError(to === 2);
       return;
     }
     setCalc({ inputs, date: todayLabel() });
@@ -268,20 +303,20 @@ export default function ProfitSimulatorClient() {
   }
 
   function next() {
-    if (step === 3) {
+    if (step === 2) {
       if (!form.mode) {
         setModeError(true);
         return;
       }
-      go(4);
+      go(3);
       return;
     }
     const e = errorsFor(step);
-    if (Object.keys(e).length) {
+    if (countErrors(e) > 0) {
       setErrors(e);
       return;
     }
-    if (step === 4) calculate();
+    if (step === 3) calculate();
     else go(step + 1);
   }
 
@@ -292,353 +327,656 @@ export default function ProfitSimulatorClient() {
     go(0);
   }
 
-  const errorCount = Object.values(errors).filter(Boolean).length;
+  const errorCount = countErrors(errors);
   const name = form.dealership.trim();
-  const viewInputs: SimInputs | null = calc
+  const viewInputs: GroupInputs | null = calc
     ? { ...calc.inputs, acquireFeePerCar: view === "software" ? 0 : ACQUIRE_FEE_PER_CAR }
     : null;
 
   return (
     <div className="pc-command ps-root space-y-4">
-      <header className="pc-head ps-no-print">
-        <div>
-          <p className="pc-kicker">Demo</p>
-          <h1 className="pc-title">Profit Simulator</h1>
-          <p className="pc-meta">
-            A few quick steps about your store, then see what DealerACQ could add. Nothing you type is saved.
-          </p>
-        </div>
-      </header>
+      <section className="pc-panel ps-launch ps-no-print">
+        <p className="pc-kicker">Demo</p>
+        <h1 className="pc-title">Profit Simulator</h1>
+        <p className="pc-meta">
+          A few quick steps about your stores, then see what DealerACQ could add. Nothing you type is saved.
+        </p>
+        <button type="button" className="pc-pill is-active ps-calc" onClick={openPopup}>
+          {calc ? "Open your results" : reached > 0 ? "Pick up where you left off" : "Start your Profit Simulator"}
+        </button>
+      </section>
 
-      <ol className="ps-steps ps-no-print" aria-label="Steps">
-        {STEPS.map((label, i) => {
-          const canJump = i !== step && i <= reached && (i !== RESULTS || calc != null);
-          return (
-            <li key={label} className={cn(i === step && "is-current", i < step && "is-done")}>
-              <button
-                type="button"
-                disabled={!canJump}
-                aria-current={i === step ? "step" : undefined}
-                onClick={() => (i === RESULTS ? calculate() : go(i))}
-              >
-                <span className="ps-step-num">{i === RESULTS ? "✓" : i + 1}</span>
-                <span className="ps-step-label">{label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-
-      {step < RESULTS ? (
-        <form
-          className="space-y-4 ps-no-print"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            next();
-          }}
-        >
-          {step === 0 ? (
-            <section className="pc-panel ps-step">
-              <p className="pc-panel-label">Get started on your Profit Simulator</p>
-              <p className="ps-body">
-                Tell us a little about your Pre-Owned department, pick how you&apos;d use DealerACQ, and see the
-                profit it could add, with a PDF you can keep.
-              </p>
-              <div className="ps-grid">
-                <Field
-                  label="Dealership or group name"
-                  hint="Optional. Shown at the top of the PDF."
-                  value={form.dealership}
-                  onChange={set("dealership")}
-                  inputMode="text"
-                />
-                <Field
-                  label="Number of stores"
-                  value={form.stores}
-                  onChange={set("stores")}
-                  error={errors.stores}
-                  inputMode="numeric"
-                />
-              </div>
-            </section>
-          ) : null}
-
-          {step === 1 ? (
-            <section className="pc-panel ps-step">
-              <p className="pc-panel-label">Your Pre-Owned department today</p>
-              <ScopeToggle
-                value={form.unitsScope}
-                onChange={(v) => setForm((f) => ({ ...f, unitsScope: v }))}
-                stores={stores}
-              />
-              <div className="ps-grid">
-                <Field
-                  label={
-                    stores > 1
-                      ? form.unitsScope === "group"
-                        ? "Used cars sold a month, whole group"
-                        : "Used cars sold a month, per store"
-                      : "Used cars sold a month"
-                  }
-                  hint={
-                    stores > 1 && form.unitsScope === "group"
-                      ? "Split evenly across your stores."
-                      : undefined
-                  }
-                  value={form.currentUnits}
-                  onChange={set("currentUnits")}
-                  error={errors.currentUnits}
-                />
-                <Field
-                  label="Average front gross"
-                  prefix="$"
-                  value={form.currentFront}
-                  onChange={set("currentFront")}
-                  error={errors.currentFront}
-                />
-                <Field
-                  label="Average back gross"
-                  prefix="$"
-                  value={form.currentBack}
-                  onChange={set("currentBack")}
-                  error={errors.currentBack}
-                />
-                <Field
-                  label="Dealer pack per car"
-                  hint="Optional. Added back to gross on every car."
-                  prefix="$"
-                  value={form.pack}
-                  onChange={set("pack")}
-                  error={errors.pack}
-                />
-                <TotalBox label="Total gross per car" value={grossPerCar} hint="Front + back + pack" />
-              </div>
-            </section>
-          ) : null}
-
-          {step === 2 ? (
-            <section className="pc-panel ps-step">
-              <p className="pc-panel-label">More profit from each car</p>
-              <p className="ps-body">
-                Optional. Recon is profit for your service department, and trade-ins are more cars to sell. Leave
-                recon blank or set trade-ins to 0 to leave them out.
-              </p>
-              <div className="ps-grid">
-                <Field
-                  label="Recon per car"
-                  hint="What your shop bills to recondition a car."
-                  prefix="$"
-                  value={form.reconPerCar}
-                  onChange={set("reconPerCar")}
-                  error={errors.reconPerCar}
-                />
-                <Field
-                  label="Profit margin on recon"
-                  hint="Your service department's margin on that work."
-                  suffix="%"
-                  value={form.reconMarginPct}
-                  onChange={set("reconMarginPct")}
-                  error={errors.reconMarginPct}
-                />
-                <Field
-                  label="Cars bought that bring a trade"
-                  hint="Starts at 30%, a real DealerACQ group's history."
-                  suffix="%"
-                  value={form.tradePct}
-                  onChange={set("tradePct")}
-                  error={errors.tradePct}
-                />
-                <Field
-                  label="Trades you retail"
-                  hint="Starts at 55%. The rest are wholesaled and count as $0."
-                  suffix="%"
-                  value={form.tradeRetailPct}
-                  onChange={set("tradeRetailPct")}
-                  error={errors.tradeRetailPct}
-                />
-                <RetailTradeShare form={form} />
-              </div>
-            </section>
-          ) : null}
-
-          {step === 3 ? (
-            <section className="pc-panel ps-step">
-              <p className="pc-panel-label">How would you like to use DealerACQ?</p>
-              <div className="ps-choices" role="radiogroup" aria-label="How you'd use DealerACQ">
-                {MODE_CARDS.map((c) => (
-                  <button
-                    key={c.mode}
-                    type="button"
-                    role="radio"
-                    aria-checked={form.mode === c.mode}
-                    className={cn("ps-choice", form.mode === c.mode && "is-on")}
-                    onClick={() => {
-                      setForm((f) => ({ ...f, mode: c.mode }));
-                      setModeError(false);
-                    }}
-                  >
-                    <span className="ps-choice-kicker">{c.kicker}</span>
-                    <span className="ps-choice-title">{c.title}</span>
-                    <span className="ps-choice-body">{c.body}</span>
-                    <span className="ps-choice-price">{c.price}</span>
-                  </button>
-                ))}
-              </div>
-              <p className="ps-hint">{softwarePriceLine(stores)}</p>
-              {modeError ? (
-                <p className="ps-error" role="alert">
-                  Pick one to continue.
+      <dialog ref={dialogRef} className="ps-modal" aria-labelledby="ps-modal-title" onClose={() => setOpen(false)}>
+        {open ? (
+          <div className="ps-modal-frame">
+            <div className="ps-modal-head ps-no-print">
+              <div className="ps-modal-title-row">
+                <p id="ps-modal-title" className="ps-modal-title">
+                  Profit Simulator{name ? <span className="ps-modal-name"> · {name}</span> : null}
                 </p>
-              ) : null}
-            </section>
-          ) : null}
-
-          {step === 4 ? (
-            <section className="pc-panel ps-step">
-              <p className="pc-panel-label">{t.buyLabel}</p>
-              <ScopeToggle
-                value={form.acqScope}
-                onChange={(v) => setForm((f) => ({ ...f, acqScope: v }))}
-                stores={stores}
-              />
-              <div className="ps-grid">
-                <Field
-                  label={
-                    stores > 1 ? `${t.buyLabel}, ${form.acqScope === "group" ? "whole group" : "per store"}` : t.buyLabel
-                  }
-                  hint={t.buyHint}
-                  value={form.acqUnits}
-                  onChange={set("acqUnits")}
-                  error={errors.acqUnits}
-                />
-                <TotalBox
-                  label={t.buyGross}
-                  value={grossPerCar}
-                  hint={`Assumed the same as your own cars. The results show ${RANGE_PCT}% lower and higher too.`}
-                />
+                <button type="button" className="ps-modal-close" aria-label="Close" onClick={closePopup}>
+                  ✕
+                </button>
               </div>
-              <BreakEvenHint form={form} />
-            </section>
-          ) : null}
+              <ol className="ps-steps" aria-label="Steps">
+                {STEPS.map((label, i) => {
+                  const canJump = i !== step && i <= reached && (i !== RESULTS || calc != null);
+                  return (
+                    <li key={label} className={cn(i === step && "is-current", i < step && "is-done")}>
+                      <button
+                        type="button"
+                        disabled={!canJump}
+                        aria-current={i === step ? "step" : undefined}
+                        onClick={() => (i === RESULTS ? calculate() : go(i))}
+                      >
+                        <span className="ps-step-num">{i === RESULTS ? "✓" : i + 1}</span>
+                        <span className="ps-step-label">{label}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
 
-          <div className="ps-actions">
-            {step > 0 ? (
-              <button type="button" className="pc-pill" onClick={() => go(step - 1)}>
-                ← Back
-              </button>
-            ) : null}
-            <button type="submit" className="pc-pill is-active ps-calc">
-              {step === 4 ? "Calculate impact" : "Next →"}
-            </button>
-            {errorCount > 0 ? (
-              <p className="ps-error" role="alert">
-                Fill in the {errorCount === 1 ? "box" : `${errorCount} boxes`} marked in red.
-              </p>
-            ) : null}
-            <span className="ps-step-count">
-              Step {step + 1} of {RESULTS}
-            </span>
-          </div>
-        </form>
-      ) : null}
-
-      {step === RESULTS && calc && viewInputs ? (
-        <>
-          <PrintHeader title={`${name ? `${name}: ` : ""}${COPY[view].printTitle}`} date={calc.date} />
-          <div className="ps-results-bar ps-no-print">
-            <div className="ps-scope" role="radiogroup" aria-label="How you'd use DealerACQ">
-              {MODE_CARDS.map((c) => (
-                <button
-                  key={c.mode}
-                  type="button"
-                  role="radio"
-                  aria-checked={view === c.mode}
-                  className={cn("pc-pill", view === c.mode && "is-active")}
-                  onClick={() => {
-                    // Keep the steps in step with the results, so Change numbers shows the same choice.
-                    setView(c.mode);
-                    setForm((f) => ({ ...f, mode: c.mode }));
+            <div className="ps-modal-body" ref={bodyRef}>
+              {step < RESULTS ? (
+                <form
+                  id="ps-step-form"
+                  className="space-y-4"
+                  noValidate
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    next();
                   }}
                 >
-                  {c.title}
-                </button>
-              ))}
+                  {step === 0 ? (
+                    <section className="ps-step">
+                      <h2 className="ps-step-title">Get started on your Profit Simulator</h2>
+                      <p className="ps-body">
+                        Tell us about your Pre-Owned department, pick how you&apos;d use DealerACQ, and see the
+                        profit it could add, with a PDF you can keep.
+                      </p>
+                      <div className="ps-grid">
+                        <Field
+                          label="Dealership or group name"
+                          hint="Optional. Shown at the top of the PDF."
+                          value={form.dealership}
+                          onChange={setTop("dealership")}
+                          inputMode="text"
+                        />
+                        <Field
+                          label="Number of stores"
+                          value={form.stores}
+                          onChange={setTop("stores")}
+                          error={errors.stores}
+                          inputMode="numeric"
+                        />
+                      </div>
+                    </section>
+                  ) : null}
+
+                  {step === 1 ? (
+                    <section className="ps-step">
+                      <h2 className="ps-step-title">
+                        {stores > 1 ? "Your stores today" : "Your Pre-Owned department today"}
+                      </h2>
+                      {stores > 1 ? (
+                        <div className="ps-scope" role="radiogroup" aria-label="Enter numbers per store or for the group">
+                          {(
+                            [
+                              ["store", "Each store on its own"],
+                              ["group", `One set for all ${stores} stores`],
+                            ] as [VolumeScope, string][]
+                          ).map(([v, label]) => (
+                            <button
+                              key={v}
+                              type="button"
+                              role="radio"
+                              aria-checked={form.scope === v}
+                              className={cn("pc-pill", form.scope === v && "is-active")}
+                              onClick={() => setScope(v)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                      {stores > 1 && !byStore ? (
+                        <p className="ps-body">
+                          Type the group&apos;s total cars sold and its averages for everything else. Cars are split
+                          evenly across your stores.
+                        </p>
+                      ) : null}
+                      <div className="space-y-4">
+                        {cards.map((card, i) => (
+                          <StoreCard
+                            key={i}
+                            index={i}
+                            card={card}
+                            errors={errors.cards[i] ?? {}}
+                            byStore={byStore}
+                            groupOf={!byStore && stores > 1 ? stores : 0}
+                            set={(k) => setCard(i, k)}
+                            onCopy={byStore && i > 0 ? () => copyFromAbove(i) : undefined}
+                            aboveName={i > 0 ? cardName(cards[i - 1], i - 1) : ""}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ) : null}
+
+                  {step === 2 ? (
+                    <section className="ps-step">
+                      <h2 className="ps-step-title">How would you like to use DealerACQ?</h2>
+                      <div className="ps-choices" role="radiogroup" aria-label="How you'd use DealerACQ">
+                        {MODE_CARDS.map((c) => (
+                          <button
+                            key={c.mode}
+                            type="button"
+                            role="radio"
+                            aria-checked={form.mode === c.mode}
+                            className={cn("ps-choice", form.mode === c.mode && "is-on")}
+                            onClick={() => {
+                              setForm((f) => ({ ...f, mode: c.mode }));
+                              setModeError(false);
+                            }}
+                          >
+                            <span className="ps-choice-kicker">{c.kicker}</span>
+                            <span className="ps-choice-title">{c.title}</span>
+                            <span className="ps-choice-body">{c.body}</span>
+                            <span className="ps-choice-price">{c.price}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <p className="ps-hint">{softwarePriceLine(stores)}</p>
+                      {modeError ? (
+                        <p className="ps-error" role="alert">
+                          Pick one to continue.
+                        </p>
+                      ) : null}
+                    </section>
+                  ) : null}
+
+                  {step === 3 ? (
+                    <ExtraCarsStep
+                      form={form}
+                      cards={cards}
+                      byStore={byStore}
+                      stores={stores}
+                      errors={errors}
+                      t={t}
+                      set={(i) => setCard(i, "acqUnits")}
+                    />
+                  ) : null}
+                </form>
+              ) : null}
+
+              {step === RESULTS && calc && viewInputs ? (
+                <div className="space-y-4">
+                  <PrintHeader title={`${name ? `${name}: ` : ""}${COPY[view].printTitle}`} date={calc.date} />
+                  <div className="ps-scope ps-no-print" role="radiogroup" aria-label="How you'd use DealerACQ">
+                    {MODE_CARDS.map((c) => (
+                      <button
+                        key={c.mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={view === c.mode}
+                        className={cn("pc-pill", view === c.mode && "is-active")}
+                        onClick={() => {
+                          // Keep the steps in step with the results, so Change numbers shows the same choice.
+                          setView(c.mode);
+                          setForm((f) => ({ ...f, mode: c.mode }));
+                        }}
+                      >
+                        {c.title}
+                      </button>
+                    ))}
+                  </div>
+                  <Results inputs={viewInputs} t={COPY[view]} />
+                  <section className="pc-panel ps-no-print">
+                    <p className="pc-panel-label">See it in a real example</p>
+                    {view === "software" ? (
+                      <p className="ps-body">
+                        Buy-Box scores every model your store sells on front, back, turn and trades, so your
+                        buyers know which cars to go after.{" "}
+                        <Link href="/app/buy-box" className="ps-link">
+                          Open Buy-Box
+                        </Link>
+                      </p>
+                    ) : (
+                      <p className="ps-body">
+                        The Impact tab shows a dealer group&apos;s Pre-Owned results before and since DealerACQ
+                        started buying for it.{" "}
+                        <Link href="/app/acquire/performance?tab=impact" className="ps-link">
+                          Open Acquire Performance → Impact
+                        </Link>
+                      </p>
+                    )}
+                  </section>
+                </div>
+              ) : null}
             </div>
-            <div className="ps-results-actions">
-              <button type="button" className="pc-pill" onClick={() => go(4)}>
-                ← Change numbers
-              </button>
-              <button type="button" className="pc-pill" onClick={startOver}>
-                Start over
-              </button>
+
+            <div className="ps-modal-foot ps-no-print">
+              {step > 0 && step < RESULTS ? (
+                <button type="button" className="pc-pill" onClick={() => go(step - 1)}>
+                  ← Back
+                </button>
+              ) : null}
+              {step < RESULTS ? (
+                <button type="submit" form="ps-step-form" className="pc-pill is-active ps-calc">
+                  {step === 3 ? "Calculate impact" : "Next →"}
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="pc-pill" onClick={() => go(3)}>
+                    ← Change numbers
+                  </button>
+                  <button type="button" className="pc-pill" onClick={startOver}>
+                    Start over
+                  </button>
+                  <button type="button" className="pc-pill is-active" onClick={() => window.print()}>
+                    Save as PDF
+                  </button>
+                </>
+              )}
+              {errorCount > 0 ? (
+                <p className="ps-error" role="alert">
+                  Fill in the {errorCount === 1 ? "box" : `${errorCount} boxes`} marked in red.
+                </p>
+              ) : null}
+              {step < RESULTS ? (
+                <span className="ps-step-count">
+                  Step {step + 1} of {RESULTS}
+                </span>
+              ) : (
+                <span className="ps-step-count">In the print window, choose &quot;Save as PDF&quot;.</span>
+              )}
             </div>
           </div>
-          <Results inputs={viewInputs} stale={false} onRecalculate={calculate} t={COPY[view]} />
-          <section className="pc-panel ps-no-print">
-            <p className="pc-panel-label">See it in a real example</p>
-            {view === "software" ? (
-              <p className="ps-body">
-                Buy-Box scores every model your store sells on front, back, turn and trades, so your buyers know
-                which cars to go after.{" "}
-                <Link href="/app/buy-box" className="ps-link">
-                  Open Buy-Box
-                </Link>
-              </p>
-            ) : (
-              <p className="ps-body">
-                The Impact tab shows a dealer group&apos;s Pre-Owned results before and since DealerACQ started
-                buying for it.{" "}
-                <Link href="/app/acquire/performance?tab=impact" className="ps-link">
-                  Open Acquire Performance → Impact
-                </Link>
-              </p>
-            )}
-          </section>
-        </>
-      ) : null}
+        ) : null}
+      </dialog>
     </div>
   );
 }
 
-/** Step 5: how many cars a month cover the cost, before the dealer even calculates. */
+/** One store's numbers (or the whole group's): cars and gross, then recon and trades. */
+function StoreCard({
+  index,
+  card,
+  errors,
+  byStore,
+  groupOf,
+  set,
+  onCopy,
+  aboveName,
+}: {
+  index: number;
+  card: StoreForm;
+  errors: CardErrors;
+  byStore: boolean;
+  /** Number of stores when one set of numbers covers the whole group; 0 otherwise. */
+  groupOf: number;
+  set: (key: keyof StoreForm) => (v: string) => void;
+  onCopy?: () => void;
+  aboveName: string;
+}) {
+  const perStore = groupOf ? (parseAmount(card.currentUnits) ?? 0) / groupOf : 0;
+  return (
+    <div className="ps-store">
+      {byStore ? (
+        <div className="ps-store-head">
+          <span className="ps-store-num">{index + 1}</span>
+          <div className="ps-store-name">
+            <Field
+              label="Store name"
+              value={card.name}
+              onChange={set("name")}
+              inputMode="text"
+              placeholder={`Store ${index + 1}`}
+            />
+          </div>
+          {onCopy ? (
+            <button type="button" className="pc-pill is-soft ps-copy" onClick={onCopy}>
+              Copy numbers from {aboveName}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <p className="ps-group-label">Sales and gross</p>
+      <div className="ps-grid">
+        <Field
+          label={groupOf ? "Used cars sold a month, whole group" : "Used cars sold a month"}
+          hint={groupOf && Number.isFinite(perStore) && perStore > 0 ? `${fmtN(perStore, 1)} a store.` : undefined}
+          value={card.currentUnits}
+          onChange={set("currentUnits")}
+          error={errors.currentUnits}
+        />
+        <Field
+          label="Average front gross"
+          prefix="$"
+          value={card.currentFront}
+          onChange={set("currentFront")}
+          error={errors.currentFront}
+        />
+        <Field
+          label="Average back gross"
+          prefix="$"
+          value={card.currentBack}
+          onChange={set("currentBack")}
+          error={errors.currentBack}
+        />
+        <Field
+          label="Dealer pack per car"
+          hint="Optional. Added back to gross."
+          prefix="$"
+          value={card.pack}
+          onChange={set("pack")}
+          error={errors.pack}
+        />
+        <TotalBox label="Total gross per car" value={typedGrossPerCar(card)} hint="Front + back + pack" />
+      </div>
+      <p className="ps-group-label">Recon and trades</p>
+      <div className="ps-grid">
+        <Field
+          label="Recon per car"
+          hint="Optional. What your shop bills."
+          prefix="$"
+          value={card.reconPerCar}
+          onChange={set("reconPerCar")}
+          error={errors.reconPerCar}
+        />
+        <Field
+          label="Profit margin on recon"
+          hint="Your service department's margin."
+          suffix="%"
+          value={card.reconMarginPct}
+          onChange={set("reconMarginPct")}
+          error={errors.reconMarginPct}
+        />
+        <Field
+          label="Trade percentage"
+          hint="Cars bought that bring a trade. 0 leaves trades out."
+          suffix="%"
+          value={card.tradePct}
+          onChange={set("tradePct")}
+          error={errors.tradePct}
+        />
+        <Field
+          label="Trades you retail"
+          hint="The rest are wholesaled and count as $0."
+          suffix="%"
+          value={card.tradeRetailPct}
+          onChange={set("tradeRetailPct")}
+          error={errors.tradeRetailPct}
+        />
+        <div className="ps-field">
+          <p className="ps-label">Cars that add a retail trade</p>
+          <div className="ps-total" aria-live="polite">
+            {retailTradeLine(card)}
+          </div>
+          <p className="ps-hint">Trade % × retailed %</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A card's numbers for the live breakdown, ignoring boxes that aren't filled in yet. */
+function looseStore(card: StoreForm, name: string): StoreInputs | null {
+  const n = (raw: string) => {
+    const v = parseAmount(raw);
+    return v != null && Number.isFinite(v) ? v : 0;
+  };
+  const front = parseAmount(card.currentFront);
+  const back = parseAmount(card.currentBack);
+  if (front == null || back == null || !Number.isFinite(front) || !Number.isFinite(back)) return null;
+  const tradePct = n(card.tradePct);
+  return {
+    name,
+    currentUnits: n(card.currentUnits),
+    currentFront: front,
+    currentBack: back,
+    pack: n(card.pack),
+    acqUnits: n(card.acqUnits),
+    reconPerCar: parseAmount(card.reconMarginPct) != null ? n(card.reconPerCar) : 0,
+    reconMarginPct: n(card.reconMarginPct),
+    includeTrades: tradePct > 0,
+    tradePct,
+    tradeRetailPct: n(card.tradeRetailPct),
+  };
+}
+
+/** Step 4: the extra cars a month, what one is worth, and the break-even. */
+function ExtraCarsStep({
+  form,
+  cards,
+  byStore,
+  stores,
+  errors,
+  t,
+  set,
+}: {
+  form: SimForm;
+  cards: StoreForm[];
+  byStore: boolean;
+  stores: number;
+  errors: FormErrors;
+  t: Copy;
+  set: (i: number) => (v: string) => void;
+}) {
+  const loose = cards.map((c, i) => looseStore(c, cardName(c, i)));
+  const ready = loose.every((s) => s != null);
+  const columns: { name: string; b: CarBreakdown }[] = ready
+    ? (loose as StoreInputs[]).map((s) => ({ name: s.name, b: extraCarBreakdown(s) }))
+    : [];
+  if (ready && columns.length > 1) {
+    columns.push({ name: "Group average", b: groupBreakdown(loose as StoreInputs[]) });
+  }
+
+  return (
+    <section className="ps-step">
+      <h2 className="ps-step-title">{t.buyLabel}</h2>
+      <p className="ps-body">{t.buyHint}</p>
+      {byStore ? (
+        <div className="ps-extra-list">
+          {cards.map((c, i) => (
+            <Field
+              key={i}
+              label={cardName(c, i)}
+              value={c.acqUnits}
+              onChange={set(i)}
+              error={errors.cards[i]?.acqUnits}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="ps-grid">
+          <Field
+            label={stores > 1 ? "Extra cars a month, whole group" : "Extra cars a month"}
+            hint={stores > 1 ? "Split evenly across your stores." : undefined}
+            value={cards[0]?.acqUnits ?? ""}
+            onChange={set(0)}
+            error={errors.cards[0]?.acqUnits}
+          />
+        </div>
+      )}
+
+      {columns.length ? (
+        <>
+          <p className="ps-compare-note">
+            Two ways to show what one extra car is worth. Pick the one you like and the other goes away.
+          </p>
+          <div className="ps-breakdown-options">
+            <div>
+              <p className="ps-option-tag">Option A · List</p>
+              <BreakdownList columns={columns} t={t} />
+            </div>
+            <div>
+              <p className="ps-option-tag">Option B · Bar</p>
+              <BreakdownBars columns={columns} t={t} />
+            </div>
+          </div>
+        </>
+      ) : null}
+      <BreakEvenHint form={form} />
+    </section>
+  );
+}
+
+type BreakdownLine = { key: keyof CarBreakdown; label: string; sub: (b: CarBreakdown) => string | null };
+
+const LINES: BreakdownLine[] = [
+  { key: "front", label: "Front gross", sub: () => null },
+  { key: "back", label: "Back gross", sub: () => null },
+  { key: "pack", label: "Dealer pack", sub: () => null },
+  { key: "recon", label: "Recon profit", sub: () => "Recon per car × your margin" },
+  {
+    key: "trade",
+    label: "Trade profit",
+    sub: (b) =>
+      b.retailTradePct > 0
+        ? `${fmtN(b.retailTradePct, 1)}% add a retail trade × ${fmt$(b.perTrade)} (its gross and recon)`
+        : "No trades counted",
+  },
+];
+
+/** Option A: a receipt-style list, one column per store. */
+function BreakdownList({ columns, t }: { columns: { name: string; b: CarBreakdown }[]; t: Copy }) {
+  const one = columns.length === 1;
+  return (
+    <div className="pc-table-wrap">
+      <table className="pc-table ps-table ps-receipt">
+        <thead>
+          <tr>
+            <th>{t.buyGross}</th>
+            {columns.map((c) => (
+              <th key={c.name}>{one ? "Per car" : c.name}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {LINES.map((l) => (
+            <tr key={l.key}>
+              <td>
+                {l.label}
+                {one && l.sub(columns[0].b) ? <span className="ps-sub">{l.sub(columns[0].b)}</span> : null}
+              </td>
+              {columns.map((c) => (
+                <td key={c.name}>{fmt$(c.b[l.key])}</td>
+              ))}
+            </tr>
+          ))}
+          <tr className="ps-strong">
+            <td>Total per extra car</td>
+            {columns.map((c) => (
+              <td key={c.name}>{fmt$(c.b.total)}</td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Option B: one bar per store, split into the same parts, with each part labeled. */
+function BreakdownBars({ columns, t }: { columns: { name: string; b: CarBreakdown }[]; t: Copy }) {
+  const max = Math.max(1, ...columns.map((c) => c.b.total));
+  return (
+    <div className="ps-bd">
+      <div className="ps-bd-legend">
+        {LINES.map((l, i) => (
+          <span key={l.key}>
+            <i className={`ps-bd-swatch ps-bd-s${i + 1}`} /> {l.label}
+          </span>
+        ))}
+      </div>
+      {columns.map((c) => (
+        <div key={c.name} className="ps-bd-row">
+          <div className="ps-bd-top">
+            <span className="ps-bd-name">{columns.length === 1 ? t.buyGross : c.name}</span>
+            <span className="ps-bd-total">{fmt$(c.b.total)}</span>
+          </div>
+          <div
+            className="ps-bd-track"
+            role="img"
+            aria-label={`${c.name}: ${LINES.map((l) => `${l.label} ${fmt$(c.b[l.key])}`).join(", ")}`}
+          >
+            {LINES.map((l, i) =>
+              c.b[l.key] > 0 ? (
+                <div
+                  key={l.key}
+                  className={`ps-bd-seg ps-bd-s${i + 1}`}
+                  style={{ width: `${(c.b[l.key] / max) * 100}%` }}
+                  title={`${l.label}: ${fmt$(c.b[l.key])}`}
+                />
+              ) : null
+            )}
+          </div>
+          <div className="ps-bd-values">
+            {LINES.map((l, i) => (
+              <span key={l.key}>
+                <i className={`ps-bd-swatch ps-bd-s${i + 1}`} /> {fmt$(c.b[l.key])}
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Step 4: how many cars a month cover the cost, before the dealer even calculates. */
 function BreakEvenHint({ form }: { form: SimForm }) {
-  const { inputs } = readForm({ ...form, acqUnits: form.acqUnits.trim() ? form.acqUnits : "0" });
+  const filled: SimForm = {
+    ...form,
+    cards: form.cards.map((c) => ({ ...c, acqUnits: c.acqUnits.trim() ? c.acqUnits : "0" })),
+  };
+  const { inputs } = readForm(filled);
   if (!inputs) return null;
-  const n = breakEvenUnitsPerStore(inputs);
+  const g = simulateGroup(inputs);
   const t = COPY[form.mode || "acquire"];
-  if (n == null) {
+  if (g.breakEven == null) {
+    const bad = g.byStore.filter((b) => b.breakEven == null).map((b) => b.name);
     return (
       <p className="ps-breakeven is-bad">
-        <strong>No break-even:</strong> at this gross, the cars don&apos;t earn enough to cover {t.costPossessive}{" "}
-        cost.
+        <strong>No break-even{inputs.byStore ? ` at ${bad.join(", ")}` : ""}:</strong> at this gross, the cars
+        don&apos;t earn enough to cover {t.costPossessive} cost.
       </p>
     );
   }
-  const group = inputs.stores > 1 ? ` (${fmtN(n * inputs.stores)} for the group)` : "";
   return (
     <p className="ps-breakeven">
       <strong>
-        Break-even: {n} {n === 1 ? "car" : "cars"} a month{inputs.stores > 1 ? " per store" : ""}
-        {group}.
+        Break-even: <BreakEvenCount g={g} />.
       </strong>{" "}
       Every car past that is profit after {t.costPossessive} cost.
     </p>
   );
 }
 
-function Results({
-  inputs,
-  stale,
-  onRecalculate,
-  t,
-}: {
-  inputs: SimInputs;
-  stale: boolean;
-  onRecalculate: () => void;
-  t: Copy;
-}) {
-  const r = simulate(inputs);
+/** "1 car a month", "1 car a month per store (3 for the group)" or "6 cars a month for the group (Linn 1, …)". */
+function BreakEvenCount({ g }: { g: GroupResult }) {
+  const n = g.breakEven ?? 0;
+  const carsWord = (x: number) => `${x} ${x === 1 ? "car" : "cars"}`;
+  if (g.stores === 1) return <>{carsWord(n)} a month</>;
+  const each = g.byStore.map((b) => b.breakEven ?? 0);
+  if (each.every((x) => x === each[0])) {
+    return (
+      <>
+        {carsWord(each[0])} a month per store ({n} for the group)
+      </>
+    );
+  }
+  return (
+    <>
+      {carsWord(n)} a month for the group ({g.byStore.map((b) => `${b.name} ${b.breakEven}`).join(", ")})
+    </>
+  );
+}
+
+function Results({ inputs, t }: { inputs: GroupInputs; t: Copy }) {
+  const r = simulateGroup(inputs);
   const scope = r.stores > 1 ? `all ${r.stores} stores` : "your store";
   const addedUnits = r.withAcq.units - r.today.units;
   const addedGross = r.withAcq.gross - r.today.gross;
@@ -663,7 +1001,7 @@ function Results({
       change: delta$(r.withAcq.back - r.today.back),
     },
   ];
-  if (inputs.pack > 0) {
+  if (r.today.pack > 0 || r.withAcq.pack > 0) {
     rows.push({
       label: "Packs added back a month",
       today: fmt$(r.today.pack),
@@ -680,17 +1018,8 @@ function Results({
 
   return (
     <div className="space-y-4" aria-live="polite">
-      {stale ? (
-        <div className="ps-stale ps-no-print">
-          <span>You changed some numbers. These results are from your last calculation.</span>
-          <button type="button" className="pc-pill is-soft" onClick={onRecalculate}>
-            Recalculate
-          </button>
-        </div>
-      ) : null}
-
       <section className="pc-panel ps-print-only">
-        <p className="pc-panel-label">The numbers used (per store)</p>
+        <p className="pc-panel-label">The numbers used</p>
         <InputsSummary inputs={inputs} t={t} />
       </section>
 
@@ -724,13 +1053,16 @@ function Results({
             <div className="pc-kpi-sub">{perThousand(r.roiMultiple)} back per $1,000 spent</div>
           </div>
         </div>
-        <BreakEven inputs={inputs} t={t} />
+        <BreakEven r={r} t={t} />
       </section>
+
+      {inputs.byStore ? <ByStorePanel r={r} t={t} /> : null}
 
       <section className="pc-panel">
         <p className="pc-panel-label">Today vs {t.withLabel.toLowerCase()}, a month</p>
         <p className="ps-hint ps-table-note">
-          {cap(t.extraCars)} at your own gross: {fmt$(r.acqGrossPerCar)} a car.
+          {cap(t.extraCars)} at your own gross: {fmt$(r.acqGrossPerCar)} a car
+          {inputs.byStore ? " on average" : ""}.
         </p>
         <div className="pc-table-wrap">
           <table className="pc-table ps-table">
@@ -781,7 +1113,7 @@ function Results({
                 <td>{fmt$(r.added.acqGross)}</td>
                 <td>{fmt$(r.added.acqGross * 12)}</td>
               </tr>
-              {inputs.includeTrades ? (
+              {r.added.tradesTaken > 0 ? (
                 <tr>
                   <td>
                     Gross on retailed trade-ins
@@ -857,33 +1189,31 @@ function Results({
         Estimate based on the numbers entered, not a guarantee. {t.disclaimer} Results can differ with the
         market, the cars bought and how they are sold.
       </p>
-
-      <SavePdfButton />
     </div>
   );
 }
 
 /** How many purchases a month pay for DealerACQ; everything past that is profit. */
-function BreakEven({ inputs, t }: { inputs: SimInputs; t: Copy }) {
-  const n = breakEvenUnitsPerStore(inputs);
-  const perStore = inputs.stores > 1 ? " per store" : "";
-  const entered = inputs.acqUnits;
-  if (n == null) {
+function BreakEven({ r, t }: { r: GroupResult; t: Copy }) {
+  const entered = r.added.acqUnits;
+  if (r.breakEven == null) {
+    const bad = r.byStore.filter((b) => b.breakEven == null).map((b) => b.name);
     return (
       <p className="ps-breakeven is-bad">
-        <strong>No break-even:</strong>{" "}
-        {(inputs.acquireFeePerCar ?? ACQUIRE_FEE_PER_CAR) > 0
-          ? `at this gross, each car earns less than DealerACQ's ${fmt$(inputs.acquireFeePerCar ?? ACQUIRE_FEE_PER_CAR)} fee.`
-          : "at this gross, the extra cars don't make money."}
+        <strong>No break-even{r.stores > 1 && bad.length < r.stores ? ` at ${bad.join(", ")}` : ""}:</strong>{" "}
+        {r.cost.acquireFees > 0
+          ? `at this gross, a car earns too little to cover DealerACQ's ${fmt$(ACQUIRE_FEE_PER_CAR)} fee and the software.`
+          : "at this gross, the extra cars don't cover the software."}
       </p>
     );
   }
+  const n = r.breakEven;
   const covered = entered >= n;
   const extra = entered - n;
   return (
     <p className={cn("ps-breakeven", !covered && "is-bad")}>
       <strong>
-        Break-even: {n} {n === 1 ? "car" : "cars"} a month{perStore}.
+        Break-even: <BreakEvenCount g={r} />.
       </strong>{" "}
       {covered
         ? extra > 0
@@ -894,16 +1224,61 @@ function BreakEven({ inputs, t }: { inputs: SimInputs; t: Copy }) {
   );
 }
 
+/** Each store's share: what it sells, what it adds, and its own break-even. */
+function ByStorePanel({ r, t }: { r: GroupResult; t: Copy }) {
+  const fee = r.cost.acquireFees / Math.max(1, r.added.acqUnits);
+  return (
+    <section className="pc-panel">
+      <p className="pc-panel-label">Store by store, a month</p>
+      <div className="pc-table-wrap">
+        <table className="pc-table ps-table">
+          <thead>
+            <tr>
+              <th>Store</th>
+              <th>Cars today</th>
+              <th>Extra cars</th>
+              <th>Profit per extra car</th>
+              <th>Added profit</th>
+              <th>Net after {t.cost}</th>
+              <th>Break-even</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.byStore.map((b, i) => {
+              const net = b.result.added.profit - b.result.added.acqUnits * fee - r.cost.softwareFeePerStore;
+              return (
+                <tr key={i}>
+                  <td>{b.name}</td>
+                  <td>{cars(b.result.today.units)}</td>
+                  <td>{cars(b.result.added.acqUnits)}</td>
+                  <td>{fmt$(extraCarBreakdown(b.inputs).total)}</td>
+                  <td>{fmt$(b.result.added.profit)}</td>
+                  <td className={net >= 0 ? "ps-pos" : "ps-neg"}>{delta$(net)}</td>
+                  <td>{b.breakEven == null ? "None" : `${b.breakEven} ${b.breakEven === 1 ? "car" : "cars"}`}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="ps-hint ps-table-note">
+        Profit per extra car counts front, back, pack, recon and trade profit. Each store carries its share of the
+        software ({fmt$(r.cost.softwareFeePerStore)}).
+      </p>
+    </section>
+  );
+}
+
 const SCENARIOS: { key: ScenarioKey; label: string }[] = [
   { key: "low", label: `Low (−${RANGE_PCT}%)` },
   { key: "expected", label: "Expected" },
   { key: "high", label: `High (+${RANGE_PCT}%)` },
 ];
 
-/** The headline numbers if DealerACQ cars gross 25% less or more than the store's own cars. */
-function RangePanel({ inputs, t }: { inputs: SimInputs; t: Copy }) {
-  const results = SCENARIOS.map((s) => ({ ...s, r: simulate(inputs, SCENARIO_FACTORS[s.key]) }));
-  const rows: { label: string; value: (r: SimResult) => string; tone?: (r: SimResult) => string | undefined }[] = [
+/** The headline numbers if the extra cars gross 25% less or more than the stores' own cars. */
+function RangePanel({ inputs, t }: { inputs: GroupInputs; t: Copy }) {
+  const results = SCENARIOS.map((s) => ({ ...s, r: simulateGroup(inputs, SCENARIO_FACTORS[s.key]) }));
+  const rows: { label: string; value: (r: GroupResult) => string; tone?: (r: GroupResult) => string | undefined }[] = [
     { label: t.buyGross, value: (r) => fmt$(r.acqGrossPerCar) },
     { label: "Added gross a month", value: (r) => delta$(r.withAcq.gross - r.today.gross) },
     {
@@ -951,22 +1326,58 @@ function RangePanel({ inputs, t }: { inputs: SimInputs; t: Copy }) {
   );
 }
 
-function InputsSummary({ inputs, t }: { inputs: SimInputs; t: Copy }) {
+/** The numbers typed in, on the PDF: a list for one set, a table for store by store. */
+function InputsSummary({ inputs, t }: { inputs: GroupInputs; t: Copy }) {
+  const pct = (v: number) => `${fmtN(v, 0)}%`;
+  const recon = (s: StoreInputs) => (s.reconPerCar > 0 ? `${fmt$(s.reconPerCar)} at ${pct(s.reconMarginPct)}` : "—");
+  const trades = (s: StoreInputs) => (s.includeTrades ? `${pct(s.tradePct)}, ${pct(s.tradeRetailPct)} retailed` : "—");
+  if (inputs.byStore) {
+    return (
+      <div className="space-y-2">
+        <p className="ps-hint">How you&apos;d use DealerACQ: {t.modeName}</p>
+        <table className="pc-table ps-table">
+          <thead>
+            <tr>
+              <th>Store</th>
+              <th>Cars sold</th>
+              <th>Front / back</th>
+              <th>Pack</th>
+              <th>Recon</th>
+              <th>Trades</th>
+              <th>Extra cars</th>
+            </tr>
+          </thead>
+          <tbody>
+            {inputs.stores.map((s, i) => (
+              <tr key={i}>
+                <td>{s.name}</td>
+                <td>{cars(s.currentUnits)}</td>
+                <td>
+                  {fmt$(s.currentFront)} / {fmt$(s.currentBack)}
+                </td>
+                <td>{s.pack > 0 ? fmt$(s.pack) : "—"}</td>
+                <td>{recon(s)}</td>
+                <td>{trades(s)}</td>
+                <td>{cars(s.acqUnits)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  const s = inputs.stores[0];
+  const n = inputs.stores.length;
   const items: [string, string][] = [
     ["How you'd use DealerACQ", t.modeName],
-    ["Stores", fmtN(inputs.stores)],
-    ["Cars sold a month", cars(inputs.currentUnits)],
-    ["Average front / back gross", `${fmt$(inputs.currentFront)} / ${fmt$(inputs.currentBack)}`],
+    ["Stores", fmtN(n)],
+    [n > 1 ? "Cars sold a month, group" : "Cars sold a month", cars(s.currentUnits * n)],
+    ["Average front / back gross", `${fmt$(s.currentFront)} / ${fmt$(s.currentBack)}`],
   ];
-  if (inputs.pack > 0) items.push(["Dealer pack per car", fmt$(inputs.pack)]);
-  items.push([t.summaryBuy, cars(inputs.acqUnits)]);
-  if (inputs.reconPerCar > 0) {
-    items.push(["Recon per car / margin", `${fmt$(inputs.reconPerCar)} / ${fmtN(inputs.reconMarginPct, 0)}%`]);
-  }
-  if (inputs.includeTrades) {
-    items.push([t.summaryTrade, `${fmtN(inputs.tradePct, 0)}%`]);
-    items.push(["Trades retailed", `${fmtN(inputs.tradeRetailPct, 0)}%`]);
-  }
+  if (s.pack > 0) items.push(["Dealer pack per car", fmt$(s.pack)]);
+  items.push([n > 1 ? `${t.summaryBuy}, group` : t.summaryBuy, cars(s.acqUnits * n)]);
+  if (s.reconPerCar > 0) items.push(["Recon per car / margin", recon(s)]);
+  if (s.includeTrades) items.push(["Trade percentage", trades(s)]);
   return (
     <dl className="ps-summary">
       {items.map(([k, v]) => (

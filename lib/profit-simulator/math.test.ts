@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_FORM,
+  EMPTY_STORE,
+  extraCarBreakdown,
+  groupBreakdown,
+  simulateGroup,
+  type SimForm,
+  type StoreInputs,
   SCENARIO_FACTORS,
   breakEvenUnitsPerStore,
   parseAmount,
@@ -224,71 +230,147 @@ describe("parseAmount", () => {
 });
 
 describe("readForm", () => {
-  const filled = {
-    ...EMPTY_FORM,
-    // Trades start filled in (30% / 55%); most tests here leave them out.
+  // Trades start filled in (30% / 55%); most tests here leave them out.
+  const card = {
+    ...EMPTY_STORE,
     tradePct: "",
-    stores: "2",
     currentUnits: "100",
     currentFront: "$1,400",
     currentBack: "1600",
     acqUnits: "20",
   };
+  const one: SimForm = { ...EMPTY_FORM, stores: "1", cards: [card] };
 
   it("starts blank and asks for every required box", () => {
     const { inputs, errors } = readForm(EMPTY_FORM);
     expect(inputs).toBeNull();
-    expect(Object.keys(errors).sort()).toEqual(
-      ["acqUnits", "currentBack", "currentFront", "currentUnits", "stores"].sort()
+    expect(errors.stores).toBeDefined();
+    expect(Object.keys(errors.cards[0]).sort()).toEqual(
+      ["acqUnits", "currentBack", "currentFront", "currentUnits"].sort()
     );
   });
 
   it("accepts a filled form; pack, recon and trades are optional", () => {
-    const { inputs, errors } = readForm(filled);
-    expect(errors).toEqual({});
-    expect(inputs).toMatchObject({ stores: 2, currentFront: 1400, pack: 0, reconPerCar: 0, tradePct: 0 });
-    expect(readForm({ ...filled, pack: "$450" }).inputs?.pack).toBe(450);
-    expect(readForm({ ...filled, pack: "-5" }).errors.pack).toBeDefined();
+    const { inputs, errors } = readForm(one);
+    expect(errors.stores).toBeUndefined();
+    expect(errors.cards).toEqual([{}]);
+    expect(inputs?.stores).toHaveLength(1);
+    expect(inputs?.stores[0]).toMatchObject({ currentFront: 1400, pack: 0, reconPerCar: 0, tradePct: 0 });
+    expect(readForm({ ...one, cards: [{ ...card, pack: "-5" }] }).errors.cards[0].pack).toBeDefined();
   });
 
   it("starts trades at Jim Butler's 30% with a trade and 55% retailed", () => {
-    const on = readForm({ ...filled, tradePct: EMPTY_FORM.tradePct }).inputs;
-    expect(on).toMatchObject({ includeTrades: true, tradePct: 30, tradeRetailPct: 55 });
+    const on = readForm({ ...one, cards: [{ ...card, tradePct: EMPTY_STORE.tradePct }] }).inputs;
+    expect(on?.stores[0]).toMatchObject({ includeTrades: true, tradePct: 30, tradeRetailPct: 55 });
   });
 
-  it("counts trades when the share is above 0, and then needs the retailed share", () => {
-    expect(readForm({ ...filled, tradePct: "0" }).inputs?.includeTrades).toBe(false);
-    expect(readForm({ ...filled, tradePct: "120" }).errors.tradePct).toBeDefined();
-    expect(readForm({ ...filled, tradePct: "50", tradeRetailPct: "" }).errors.tradeRetailPct).toBeDefined();
-    expect(readForm({ ...filled, tradePct: "50", tradeRetailPct: "150" }).errors.tradeRetailPct).toBeDefined();
-    // No trades: the retailed box doesn't matter.
-    expect(readForm({ ...filled, tradePct: "0", tradeRetailPct: "" }).errors).toEqual({});
-    const ok = readForm({ ...filled, tradePct: "50", tradeRetailPct: "50" }).inputs;
-    expect(ok).toMatchObject({ includeTrades: true, tradePct: 50, tradeRetailPct: 50 });
-  });
-
-  it("splits group totals evenly across the stores", () => {
-    const g = readForm({ ...filled, currentUnits: "300", unitsScope: "group", acqUnits: "40", acqScope: "group" }).inputs;
-    expect(g).toMatchObject({ stores: 2, currentUnits: 150, acqUnits: 20 });
-    // Per store (the default) is used as typed.
-    expect(readForm(filled).inputs).toMatchObject({ currentUnits: 100, acqUnits: 20 });
-  });
-
-  it("charges the $500 fee only when DealerACQ buys the cars", () => {
-    expect(readForm({ ...filled, mode: "acquire" }).inputs?.acquireFeePerCar).toBe(500);
-    expect(readForm({ ...filled, mode: "software" }).inputs?.acquireFeePerCar).toBe(0);
+  it("counts trades when the percentage is above 0, and then needs the retailed share", () => {
+    const with_ = (c: Partial<typeof card>) => readForm({ ...one, cards: [{ ...card, ...c }] });
+    expect(with_({ tradePct: "0" }).inputs?.stores[0].includeTrades).toBe(false);
+    expect(with_({ tradePct: "120" }).errors.cards[0].tradePct).toBeDefined();
+    expect(with_({ tradePct: "50", tradeRetailPct: "" }).errors.cards[0].tradeRetailPct).toBeDefined();
+    expect(with_({ tradePct: "0", tradeRetailPct: "" }).inputs).not.toBeNull();
   });
 
   it("needs both recon boxes or neither", () => {
-    expect(readForm({ ...filled, reconPerCar: "1200" }).errors.reconMarginPct).toBeDefined();
-    expect(readForm({ ...filled, reconMarginPct: "50" }).errors.reconPerCar).toBeDefined();
-    expect(readForm({ ...filled, reconPerCar: "1200", reconMarginPct: "50" }).inputs?.reconPerCar).toBe(1200);
+    const with_ = (c: Partial<typeof card>) => readForm({ ...one, cards: [{ ...card, ...c }] });
+    expect(with_({ reconPerCar: "1200" }).errors.cards[0].reconMarginPct).toBeDefined();
+    expect(with_({ reconMarginPct: "50" }).errors.cards[0].reconPerCar).toBeDefined();
+    expect(with_({ reconPerCar: "1200", reconMarginPct: "50" }).inputs?.stores[0].reconPerCar).toBe(1200);
   });
 
   it("rejects bad counts but allows a negative front gross", () => {
-    expect(readForm({ ...filled, stores: "1.5" }).errors.stores).toBeDefined();
-    expect(readForm({ ...filled, stores: "0" }).errors.stores).toBeDefined();
-    expect(readForm({ ...filled, acqUnits: "-5" }).errors.acqUnits).toBeDefined();
-    expect(readForm({ ...filled, currentFront: "-250" }).inputs?.currentFront).toBe(-250);
+    expect(readForm({ ...one, stores: "1.5" }).errors.stores).toBeDefined();
+    expect(readForm({ ...one, stores: "0" }).errors.stores).toBeDefined();
+    expect(readForm({ ...one, cards: [{ ...card, acqUnits: "-5" }] }).errors.cards[0].acqUnits).toBeDefined();
+    expect(readForm({ ...one, cards: [{ ...card, currentFront: "-250" }] }).inputs?.stores[0].currentFront).toBe(-250);
+  });
+
+  it("splits whole-group numbers evenly across the stores", () => {
+    const g = readForm({ ...one, stores: "3", scope: "group", cards: [{ ...card, currentUnits: "300", acqUnits: "30" }] });
+    expect(g.inputs?.byStore).toBe(false);
+    expect(g.inputs?.stores.map((s) => [s.currentUnits, s.acqUnits])).toEqual([[100, 10], [100, 10], [100, 10]]);
+  });
+
+  it("reads each store's own card, by name", () => {
+    const f: SimForm = {
+      ...one,
+      stores: "2",
+      scope: "store",
+      cards: [
+        { ...card, name: " Linn " },
+        { ...card, name: "", currentFront: "900" },
+      ],
+    };
+    const r = readForm(f);
+    expect(r.inputs?.byStore).toBe(true);
+    expect(r.inputs?.stores.map((s) => [s.name, s.currentFront])).toEqual([["Linn", 1400], ["Store 2", 900]]);
+    // A store left blank is flagged on its own card.
+    const missing = readForm({ ...f, cards: [f.cards[0], EMPTY_STORE] });
+    expect(missing.inputs).toBeNull();
+    expect(missing.errors.cards[0]).toEqual({});
+    expect(missing.errors.cards[1].currentUnits).toBeDefined();
+  });
+
+  it("charges the $500 fee only when DealerACQ buys the cars", () => {
+    expect(readForm({ ...one, mode: "acquire" }).inputs?.acquireFeePerCar).toBe(500);
+    expect(readForm({ ...one, mode: "software" }).inputs?.acquireFeePerCar).toBe(0);
+  });
+});
+
+describe("simulateGroup", () => {
+  const store = (over: Partial<StoreInputs> = {}): StoreInputs => ({ ...base, name: "S", ...over });
+
+  it("matches simulate when every store is the same", () => {
+    const i: SimInputs = { ...base, stores: 3, pack: 500, includeTrades: true, tradePct: 30, tradeRetailPct: 55, reconPerCar: 1200, reconMarginPct: 50 };
+    const { stores: _n, ...one } = i;
+    const g = simulateGroup({ stores: [0, 1, 2].map(() => ({ ...one, name: "S" })), byStore: false });
+    const s = simulate(i);
+    for (const k of ["net", "roiMultiple", "acqGrossPerCar", "storeGrossPerCar", "reconProfitPerCar"] as const) {
+      expect(g[k]).toBeCloseTo(s[k] as number, 6);
+    }
+    expect(g.added.profit).toBeCloseTo(s.added.profit, 6);
+    expect(g.cost).toEqual(s.cost);
+    expect(g.breakEven).toBe(3 * (breakEvenUnitsPerStore(i) ?? 0));
+  });
+
+  it("adds up stores with different numbers, and prices the software by store count", () => {
+    const g = simulateGroup({
+      stores: [store({ acqUnits: 10 }), store({ currentFront: 400, currentBack: 600, acqUnits: 5 })],
+      byStore: true,
+    });
+    // 10 × $3,000 + 5 × $1,000 = $35,000; 15 cars × $500 + 2 × $2,500 software.
+    expect(g.added.acqGross).toBe(35000);
+    expect(g.cost).toEqual({ acquireFees: 7500, softwareFeePerStore: 2500, software: 5000, total: 12500 });
+    expect(g.net).toBe(22500);
+    expect(g.acqGrossPerCar).toBeCloseTo(35000 / 15, 6);
+    expect(g.byStore.map((b) => b.breakEven)).toEqual([1, 5]);
+    expect(g.breakEven).toBe(6);
+  });
+
+  it("has no group break-even when a store can't cover its cost", () => {
+    const g = simulateGroup({ stores: [store(), store({ currentFront: 100, currentBack: 100 })], byStore: true });
+    expect(g.byStore[1].breakEven).toBeNull();
+    expect(g.breakEven).toBeNull();
+  });
+});
+
+describe("extraCarBreakdown", () => {
+  it("lists each part of one extra car, adding up to what the break-even uses", () => {
+    const i = { ...base, pack: 500, includeTrades: true, tradePct: 30, tradeRetailPct: 55, reconPerCar: 1200, reconMarginPct: 50 };
+    const b = extraCarBreakdown(i);
+    expect(b).toMatchObject({ front: 1400, back: 1600, pack: 500, recon: 600, perTrade: 4100 });
+    expect(b.retailTradePct).toBeCloseTo(16.5, 6);
+    expect(b.trade).toBeCloseTo(676.5, 6);
+    expect(b.total).toBeCloseTo(1400 + 1600 + 500 + 600 + 676.5, 6);
+    // The same total, as a group's profit per extra car.
+    const g = simulateGroup({ stores: [{ ...i, name: "S" }], byStore: false, acquireFeePerCar: 0 });
+    expect(g.added.profit / i.acqUnits).toBeCloseTo(b.total, 6);
+  });
+
+  it("averages a group by each store's extra cars", () => {
+    const a = { ...base, name: "A", acqUnits: 30 };
+    const b = { ...base, name: "B", currentFront: 400, currentBack: 600, acqUnits: 10 };
+    expect(groupBreakdown([a, b]).total).toBeCloseTo((30 * 3000 + 10 * 1000) / 40, 6);
   });
 });
